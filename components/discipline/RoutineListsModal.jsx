@@ -27,9 +27,10 @@
  */
 
 import React, { useState } from "react";
-import { Copy, Plus, Trash2 } from "lucide-react";
+import { Copy, Plus, Trash2, ListChecks } from "lucide-react";
 import { T, HAIRLINE } from "@/lib/ui/tokens";
-import { Modal, Input, Select, PillButton, ScrollArea } from "@/components/ui/form";
+import { TYPE, TABULAR } from "@/lib/ui/type";
+import { Modal, Input, Select, PillButton, ScrollArea, PreviewLine, PreviewRule } from "@/components/ui/form";
 import { useStrategies } from "@/lib/hooks/useUserData";
 import {
   addList,
@@ -56,8 +57,47 @@ export default function RoutineListsModal({ open, store, checks = {}, onChange, 
     setDraft("");
   };
 
+  /* L'aperçu de la fiche montre la liste ACTIVE : c'est elle que la page et la
+     barre d'état feront cocher en sortant d'ici. Dans la colonne de droite,
+     elle n'est qu'une pastille pleine parmi des lignes identiques — facile à
+     changer d'un clic distrait sans le remarquer. */
+  const pvActive = store.lists.find(l => l.id === store.activeId) || null;
+  const pvProg = pvActive ? listProgress(pvActive, checks) : null;
+  const pvStrategy = pvActive?.strategyId ? (strategies || []).find(s => s.id === pvActive.strategyId) : null;
+  const pvBound = store.lists.filter(l => l.strategyId).length;
+  const preview = (
+    <>
+      <div style={{
+        width: 48, height: 48, borderRadius: "50%", flexShrink: 0, background: T.white, color: T.brand,
+        display: "inline-flex", alignItems: "center", justifyContent: "center",
+      }}>
+        <ListChecks size={20} strokeWidth={1.75} />
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <div style={{ ...TYPE.title3, color: pvActive?.name?.trim() ? T.text : T.textMut, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {pvActive?.name?.trim() || (pvActive ? "Liste sans nom" : "Aucune liste active")}
+        </div>
+        <div style={{ ...TYPE.label, color: T.textSub }}>
+          {pvStrategy ? pvStrategy.name : "Aucune stratégie"}
+        </div>
+      </div>
+      <PreviewRule />
+      {pvProg && (
+        <PreviewLine label="Aujourd'hui">
+          <span style={TABULAR}>{pvProg.done}/{pvProg.total} règle{pvProg.total > 1 ? "s" : ""} cochée{pvProg.done > 1 ? "s" : ""}</span>
+        </PreviewLine>
+      )}
+      <PreviewLine label="Listes">
+        <span style={TABULAR}>{store.lists.length} liste{store.lists.length > 1 ? "s" : ""}</span>
+      </PreviewLine>
+      <PreviewLine label="Liées à une stratégie">
+        <span style={TABULAR}>{pvBound} sur {store.lists.length}</span>
+      </PreviewLine>
+    </>
+  );
+
   return (
-    <Modal open={open} title="Listes de routine" onClose={onClose} width={620}>
+    <Modal open={open} title="Listes de routine" onClose={onClose} width={620} preview={preview}>
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <p style={{ fontSize: 12, color: T.textSub, lineHeight: 1.55, margin: 0 }}>
           Une liste par façon de trader. Celle qui est active se coche depuis la

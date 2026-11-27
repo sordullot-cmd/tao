@@ -14,6 +14,7 @@ import { useUndo } from "@/lib/contexts/UndoContext";
 import { useKeyboardShortcuts } from "@/lib/hooks/useKeyboardShortcuts";
 import { t, useLang } from "@/lib/i18n";
 import { T as BaseT } from "@/lib/ui/tokens";
+import { TABULAR, TYPE } from "@/lib/ui/type";
 import { CARD, HAIRLINE, FIELD_BG } from "@/components/ui/da";
 import DrawingCanvas, { strokeMaxY } from "@/components/notes/DrawingCanvas";
 import DrawingToolbar from "@/components/notes/DrawingToolbar";
@@ -42,7 +43,7 @@ import { SkeletonScreen, SkeletonToolbar, Skeleton } from "@/components/ui/Skele
 const NotePreview = dynamic(() => import("@/components/notes/NotePreview"), {
   ssr: false,
   loading: () => (
-    <div style={{ padding: 20, fontSize: 13, color: "var(--color-text-muted, #6B6B6B)" }}>
+    <div style={{ padding: 20, ...TYPE.body, color: BaseT.textMut }}>
       Rendu des formules…
     </div>
   ),
@@ -51,6 +52,15 @@ const NotePreview = dynamic(() => import("@/components/notes/NotePreview"), {
 const T = { ...BaseT };
 
 const STORAGE_KEY = "tao_notes";
+
+/* Retrait horizontal commun à toutes les bandes de la page — recherche,
+   lignes de la liste, barre d'outils et vignettes de l'éditeur. C'est celui du
+   texte de la note (`padding: 20` de la zone d'écriture, que le calque de
+   coloration et le menu « / » recopient) : les bandes s'alignent donc sur la
+   première lettre écrite. Monter à 24 comme les cartes coupées des autres
+   pages aurait obligé à déplacer ces trois couches ensemble, pour deux pixels
+   d'écart que l'œil ne compare jamais d'une carte à l'autre. */
+const BAND_X = 20;
 
 /* Pastille d'action de la barre d'outils de l'éditeur (épingler, dessiner,
    image, supprimer). Ronde et de 32 px comme les commandes des autres pages de
@@ -823,12 +833,12 @@ export default function NotesPage() {
         <div className="tao-notes-layout" style={{ display: "grid", gridTemplateColumns: "minmax(240px, 320px) 1fr", gap: 12, flex: 1, minHeight: 0 }}>
           <div style={{ ...CARD, padding: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
             {/* Champ de recherche, dans son bandeau à filet dilué. */}
-            <div style={{ padding: 12, borderBottom: `1px solid ${HAIRLINE}` }}>
+            <div style={{ padding: `16px ${BAND_X}px`, borderBottom: `1px solid ${HAIRLINE}` }}>
               <Skeleton height={34} radius={999} />
             </div>
             <div style={{ flex: 1, overflow: "hidden" }}>
               {Array.from({ length: 8 }).map((_, i) => (
-                <div key={i} style={{ padding: "10px 12px", borderBottom: `1px solid ${HAIRLINE}` }}>
+                <div key={i} style={{ padding: `12px ${BAND_X}px`, borderBottom: `1px solid ${HAIRLINE}` }}>
                   <Skeleton width="72%" height={13} />
                   <div style={{ marginTop: 6 }}><Skeleton width={64} height={11} /></div>
                 </div>
@@ -868,7 +878,7 @@ export default function NotesPage() {
             display: "inline-flex", alignItems: "center", gap: 6,
             padding: "8px 16px", minHeight: 34, borderRadius: 999, border: "none",
             background: T.text, color: T.textInverted,
-            fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit",
+            ...TYPE.body, fontWeight: 500, cursor: "pointer", fontFamily: "inherit",
           }}
         >
           <Plus size={13} strokeWidth={1.75} />
@@ -884,13 +894,13 @@ export default function NotesPage() {
             `HAIRLINE` : une bordure franche redécouperait la carte en boîtes. */}
         <div className="tao-notes-list" style={{ ...CARD, padding: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
           {/* Search */}
-          <div style={{ padding: 12, borderBottom: `1px solid ${HAIRLINE}` }}>
+          <div style={{ padding: `16px ${BAND_X}px`, borderBottom: `1px solid ${HAIRLINE}` }}>
             <div style={{ position: "relative" }}>
               <Search size={14} strokeWidth={1.75} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: T.textMut }} />
               <input type="text" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher..."
                 style={{
                   width: "100%", height: 34, padding: "0 12px 0 34px", border: "none",
-                  borderRadius: 999, background: FIELD_BG, fontSize: 13, outline: "none",
+                  borderRadius: 999, background: FIELD_BG, ...TYPE.body, outline: "none",
                   fontFamily: "inherit", color: T.text,
                 }} />
             </div>
@@ -898,7 +908,7 @@ export default function NotesPage() {
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
                 {activeTag && (
                   <button onClick={() => setActiveTag(null)}
-                    style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "8px 16px", minHeight: 34, borderRadius: 999, border: "none", background: FIELD_BG, fontSize: 13, cursor: "pointer", color: T.textSub, fontFamily: "inherit" }}>
+                    style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "8px 16px", minHeight: 34, borderRadius: 999, border: "none", background: FIELD_BG, ...TYPE.body, cursor: "pointer", color: T.textSub, fontFamily: "inherit" }}>
                     <X size={10} strokeWidth={2} /> Tout
                   </button>
                 )}
@@ -909,7 +919,7 @@ export default function NotesPage() {
                       padding: "8px 16px", minHeight: 34, borderRadius: 999, border: "none",
                       background: activeTag === tag ? T.text : FIELD_BG,
                       color: activeTag === tag ? T.textInverted : T.textSub,
-                      fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit",
+                      ...TYPE.body, fontWeight: 500, cursor: "pointer", fontFamily: "inherit",
                       transition: "background 120ms ease, color 120ms ease",
                     }}>
                     #{tag}
@@ -922,7 +932,7 @@ export default function NotesPage() {
           {/* List */}
           <div style={{ flex: 1, overflowY: "auto" }}>
             {filtered.length === 0 ? (
-              <div style={{ padding: 24, textAlign: "center", color: T.textMut, fontSize: 13 }}>
+              <div style={{ padding: `24px ${BAND_X}px`, textAlign: "center", color: T.textMut, ...TYPE.body }}>
                 {notes.length === 0 ? "Aucune note encore" : "Rien ne correspond"}
               </div>
             ) : filtered.map((n, i) => {
@@ -932,7 +942,7 @@ export default function NotesPage() {
                 <div key={n.id}
                   onClick={() => setSelectedId(n.id)}
                   style={{
-                    padding: "10px 12px", borderBottom: i < filtered.length - 1 ? `1px solid ${HAIRLINE}` : "none",
+                    padding: `12px ${BAND_X}px`, borderBottom: i < filtered.length - 1 ? `1px solid ${HAIRLINE}` : "none",
                     cursor: "pointer",
                     background: active ? T.rowHighlight : "transparent",
                     transition: "background 120ms ease",
@@ -942,18 +952,23 @@ export default function NotesPage() {
                 >
                   <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
                     {n.pinned && <Pin size={11} strokeWidth={2} style={{ flexShrink: 0, color: T.textMut, fill: T.textMut }} />}
-                    <div style={{ fontSize: 13, fontWeight: 500, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{firstLine(n.content)}</div>
+                    <div style={{ ...TYPE.body, fontWeight: 500, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{firstLine(n.content)}</div>
                   </div>
                   <div style={{ display: "flex", gap: 6, marginTop: 6, alignItems: "center", flexWrap: "wrap" }}>
-                    <span style={{ fontSize: 11, color: T.textMut }}>{new Date(n.updatedAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</span>
+                    <span style={{ ...TYPE.caption, ...TABULAR, color: T.textMut }}>{new Date(n.updatedAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</span>
                     {(n.drawing?.strokes || []).length > 0 && (
                       <PenLine size={11} strokeWidth={2} style={{ color: T.textMut, flexShrink: 0 }} aria-label="Contient un dessin" />
                     )}
                     {/* Variable de boucle nommée `tag` et non `t` : `t` est la
                         fonction de traduction du module, la masquer ici a déjà
-                        piégé plus d'une modification. */}
+                        piégé plus d'une modification.
+
+                        Le tag en simple texte gris, sans pastille bleue : dans
+                        une liste, dix lignes portant chacune deux ou trois
+                        pastilles teintées faisaient une colonne de couleur qui
+                        prenait le pas sur les titres — c'est eux qu'on parcourt. */}
                     {tags.slice(0, 3).map(tag => (
-                      <span key={tag} style={{ fontSize: 11, color: T.blue, background: T.blueBg, padding: "2px 8px", borderRadius: 999, fontWeight: 500 }}>#{tag}</span>
+                      <span key={tag} style={{ ...TYPE.caption, color: T.textSub }}>#{tag}</span>
                     ))}
                   </div>
                 </div>
@@ -966,9 +981,9 @@ export default function NotesPage() {
         <div className="tao-notes-editor" style={{ ...CARD, position: "relative", padding: selected ? 0 : 20, display: "flex", flexDirection: "column", minHeight: 0 }}>
           {selected ? (
             <>
-              <div style={{ padding: "10px 14px", borderBottom: `1px solid ${HAIRLINE}`, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+              <div style={{ padding: `10px ${BAND_X}px`, borderBottom: `1px solid ${HAIRLINE}`, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                  <div style={{ fontSize: 12, color: T.textMut }}>Mis à jour {new Date(selected.updatedAt).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div>
+                  <div style={{ ...TYPE.label, ...TABULAR, fontWeight: 400, color: T.textMut }}>Mis à jour {new Date(selected.updatedAt).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div>
                 </div>
                 <div style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
                   <button onClick={togglePreview}
@@ -980,7 +995,7 @@ export default function NotesPage() {
                       background: preview ? T.text : T.white,
                       border: preview ? "none" : `1px solid ${T.border}`,
                       color: preview ? T.textInverted : T.text,
-                      cursor: "pointer", fontSize: 12, fontWeight: 500, fontFamily: "inherit",
+                      cursor: "pointer", ...TYPE.label, fontFamily: "inherit",
                       display: "inline-flex", alignItems: "center", gap: 6, marginRight: 4,
                     }}
                   >
@@ -1036,7 +1051,7 @@ export default function NotesPage() {
                 </div>
               </div>
               {(selected.images || []).length > 0 && (
-                <div style={{ padding: "10px 14px", borderBottom: `1px solid ${HAIRLINE}`, display: "flex", flexWrap: "wrap", gap: 8 }}>
+                <div style={{ padding: `12px ${BAND_X}px`, borderBottom: `1px solid ${HAIRLINE}`, display: "flex", flexWrap: "wrap", gap: 8 }}>
                   {(selected.images || []).map(img => (
                     <div key={img.id} style={{ position: "relative", width: 96, height: 96, borderRadius: 12, overflow: "hidden", background: T.accentBg }}>
                       <img src={img.src} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", cursor: "zoom-in" }}
@@ -1316,7 +1331,7 @@ export default function NotesPage() {
                           padding: "7px 8px", borderRadius: 8, border: "none",
                           background: on ? FIELD_BG : "transparent",
                           color: T.text, cursor: "pointer", textAlign: "left",
-                          fontFamily: "inherit", fontSize:13,
+                          fontFamily: "inherit", ...TYPE.body,
                           transition: "var(--tr-ui)",
                         }}
                       >
@@ -1333,7 +1348,7 @@ export default function NotesPage() {
                         </span>
                         {/* Repère de droite : la syntaxe du bloc, le nombre
                             d'usages du tag, ou le fait que la note sera créée. */}
-                        <span style={{ flex: "none", fontSize: 11, color: T.textMut }}>
+                        <span style={{ flex: "none", ...TYPE.caption, color: T.textMut }}>
                           {suggest.kind === "slash" ? item.hint
                             : suggest.kind === "tag" ? item.count
                             : item.isNew ? "nouvelle" : ""}
@@ -1354,8 +1369,8 @@ export default function NotesPage() {
               <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 48, height: 48, borderRadius: 12, background: T.accentBg, marginBottom: 10 }}>
                 <Sparkles size={22} strokeWidth={1.75} color={T.text} />
               </div>
-              <div style={{ fontSize: 20, fontWeight: 500, color: T.text }}>Capture tes idées</div>
-              <div style={{ fontSize: 14, lineHeight: 1.5, textAlign: "center", maxWidth: 380, color: T.textSub }}>
+              <div style={{ ...TYPE.title3, color: T.text }}>Capture tes idées</div>
+              <div style={{ ...TYPE.callout, fontWeight: 400, lineHeight: 1.5, textAlign: "center", maxWidth: 380, color: T.textSub }}>
                 Sélectionne une note existante ou crée-en une nouvelle. Utilise <code style={{ background: T.accentBg, padding: "1px 5px", borderRadius: "var(--radius-field)" }}>#tag</code> pour trier.
               </div>
             </div>

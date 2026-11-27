@@ -10,7 +10,8 @@
 
 import React from "react";
 import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Check } from "lucide-react";
-import { T, FIELD_BG } from "@/lib/ui/tokens";
+import { T, FIELD_BG, HAIRLINE, tileRadius } from "@/lib/ui/tokens";
+import { TYPE } from "@/lib/ui/type";
 import { dotRing } from "@/lib/ui/color";
 import { fmt } from "@/lib/ui/format";
 import { periodStart } from "@/lib/ui/period";
@@ -39,6 +40,28 @@ export { HAIRLINE, FIELD_BG, WRITING_BG } from "@/lib/ui/tokens";
  * l'encre — il s'inverse avec le thème comme le reste de la DA.
  */
 export const TILE_HOVER = `inset 0 0 0 999px ${FIELD_BG}`;
+
+/* ── Bandeau et cartes coupées de filets ─────────────────────────────────────
+   La grammaire du bandeau de la fiche d'un compte, reprise par le Daily flow
+   et la page d'import : une seule carte découpée en cellules par des filets,
+   chaque cellule titrée en petites capitales grises, son chiffre en grand. */
+
+/** Titre d'une cellule : en retrait, pour que le contenu tienne le premier plan. */
+export const CELL_TITLE = { ...TYPE.caption2, textTransform: "uppercase", color: T.textMut };
+
+/**
+ * Carte coupée de filets. Le filet est une ombre de 1 px à GAUCHE et en HAUT
+ * de chaque cellule (`SPLIT_CELL`), rognée par l'`overflow: hidden` de la
+ * carte : la première colonne perd celui de gauche, la première rangée celui
+ * du haut. Une cellule qui passe à la ligne sur un écran étroit garde donc un
+ * trait horizontal au-dessus d'elle au lieu d'un trait vertical collé au bord
+ * — ce qu'une `border-left` fixe aurait dessiné.
+ */
+export const SPLIT = { ...CARD, padding: 0, display: "flex", flexWrap: "wrap", alignItems: "stretch" };
+export const SPLIT_CELL = {
+  flex: "1 1 320px", minWidth: 0, padding: "20px 24px", boxSizing: "border-box",
+  boxShadow: `-1px 0 0 ${HAIRLINE}, 0 -1px 0 ${HAIRLINE}`,
+};
 
 /* Champs, formulaires et modales : voir components/ui/form.jsx. Réexportés
    ici pour que `from "@/components/ui/da"` reste le point d'entrée unique des
@@ -407,8 +430,12 @@ export function DirectionTag({ direction }) {
  * marques, on ne peut pas les redistribuer dans l'app.
  */
 export const SYMBOL_LOGOS = [
-  { match: /^(mnq|nq|nasdaq|ndx|us100)/i, name: "Nasdaq",       badge: "100", color: "#0BA1E2" },
-  { match: /^(mes|es|spx|us500)/i,        name: "S&P 500",      badge: "500", color: "#E03C31" },
+  /* Indices américains : le drapeau des États-Unis, comme sur les plateformes
+     de cotation. Le disque « 100 » / « 500 » ne se distinguait du Dow ou du
+     FTSE que par sa teinte. `iconZoom` rogne la marge grise que le fichier
+     garde autour de son disque — sans lui, un liseré clair cerclait la vignette. */
+  { match: /^(mnq|nq|nasdaq|ndx|us100)/i, name: "Nasdaq",       badge: "100", color: "#0BA1E2", icon: "/symbols/usd.jpg", iconZoom: 1.1 },
+  { match: /^(mes|es|spx|us500)/i,        name: "S&P 500",      badge: "500", color: "#E03C31", icon: "/symbols/usd.jpg", iconZoom: 1.1 },
   { match: /^(mym|ym|dow|us30)/i,         name: "Dow Jones",    badge: "30",  color: "#1B3A6B" },
   { match: /^(m2k|rty|russell)/i,         name: "Russell 2000", badge: "2K",  color: "#7A4FBF" },
   { match: /^(ftse|uk100)/i,             name: "FTSE 100",     badge: "100", color: "#00205B" },
@@ -560,7 +587,8 @@ export function SymbolBadge({ symbol, size = 32 }) {
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={known.icon} alt="" width={size} height={size}
-             style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+             style={{ width: "100%", height: "100%", objectFit: "cover", display: "block",
+                      transform: known.iconZoom ? `scale(${known.iconZoom})` : undefined }} />
       </span>
     );
   }
@@ -609,11 +637,27 @@ export function SymbolBadge({ symbol, size = 32 }) {
  */
 /* L'écart vignette ↔ symbole : 14 et non 8. Le disque plein est une masse
    sombre, pas un glyphe — à 8 px le code paraissait posé contre lui. */
-export function SymbolCell({ symbol, size = 32, gap = 14, nameSize = 16 }) {
+/* `framed` pose le disque dans un carré arrondi à filet fin : dans une liste
+   dense (trades récents du tableau de bord), le disque nu se perdait à 20 px,
+   le cadre lui donne l'assise d'une icône. Les arrondis suivent la taille
+   (`tileRadius`), comme les vignettes de broker. */
+export function SymbolCell({ symbol, size = 32, gap = 14, nameSize = 16, framed = false }) {
   const { name } = symbolLabel(symbol);
+  const frame = size + 8;
   return (
     <span style={{display:"inline-flex",alignItems:"center",gap,minWidth:0}}>
-      <SymbolBadge symbol={symbol} size={size} />
+      {framed ? (
+        <span style={{
+          width:frame, height:frame, flexShrink:0, borderRadius:tileRadius(frame),
+          display:"inline-flex", alignItems:"center", justifyContent:"center",
+          /* Moitié du gris de survol : à pleine teinte, le carré pesait plus
+             lourd que le logo qu'il encadre. Un mélange plutôt qu'une valeur :
+             il suit le thème sombre avec son token. */
+          background:`color-mix(in srgb, ${T.accentBg} 50%, transparent)`, boxShadow:`inset 0 0 0 1px ${T.border}`,
+        }}>
+          <SymbolBadge symbol={symbol} size={size} />
+        </span>
+      ) : <SymbolBadge symbol={symbol} size={size} />}
       <span style={{fontSize:nameSize,fontWeight:500,lineHeight:"17.05px",color:T.text,
                     minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
         {name}
@@ -1109,6 +1153,34 @@ export function AreaDotsDefs({
 /** Attributs à étaler sur le path d'une aire tramée par <AreaDotsDefs id>. */
 export const areaDotsFill = (id) => ({ fill: `url(#${id}-dots)`, mask: `url(#${id}-mask)` });
 
+/**
+ * Traîne de la trame après le dernier point : la courbe s'arrête avant les
+ * graduations, mais une aire coupée net à la verticale du dernier point se
+ * lisait comme un graphique tronqué. La trame continue donc au niveau atteint
+ * jusqu'au bord et s'évapore en chemin.
+ * Le fondu horizontal est porté par un <g> : le path porte déjà le masque
+ * vertical de la trame, et un élément n'en prend qu'un.
+ */
+export function AreaDotsTail({ id, x, y, width, height }) {
+  if (!(width > x)) return null;
+  return (
+    <>
+      <defs>
+        <linearGradient id={`${id}-tail`} x1={x} y1="0" x2={width} y2="0" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="1" />
+          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+        </linearGradient>
+        <mask id={`${id}-tail-mask`} maskUnits="userSpaceOnUse" x={x} y="0" width={width - x} height={height}>
+          <rect x={x} y="0" width={width - x} height={height} fill={`url(#${id}-tail)`} />
+        </mask>
+      </defs>
+      <g mask={`url(#${id}-tail-mask)`}>
+        <path d={`M ${x} ${y} L ${width} ${y} L ${width} ${height} L ${x} ${height} Z`} {...areaDotsFill(id)} stroke="none" />
+      </g>
+    </>
+  );
+}
+
 /* ─── Opacité « après le curseur » ────────────────────────────────────────────
    Au survol d'un graphique, tout ce qui se trouve à DROITE du curseur retombe à
    une opacité basse : ce qui est déjà lu reste plein, la suite s'efface.
@@ -1189,6 +1261,18 @@ export function hoverFadeStyle(ratio, widthPx = null) {
 }
 
 /**
+ * Largeur (px) que le tracé passe DERRIÈRE la barre latérale : la marge
+ * négative de fond perdu, relue telle que le navigateur l'a résolue.
+ * `--content-left` est un `calc()` de plusieurs variables — le relire en
+ * chaîne ne donnerait pas de pixels ; la marge calculée, si.
+ */
+export function bleedLeadOf(el) {
+  if (!el || typeof window === "undefined") return 0;
+  const m = parseFloat(window.getComputedStyle(el).marginLeft);
+  return Number.isFinite(m) && m < 0 ? -m : 0;
+}
+
+/**
  * Courbe de P&L cumulé de la DA.
  *
  * `bleedLeft` : la courbe reprend toute la réserve gauche de la page
@@ -1197,11 +1281,36 @@ export function hoverFadeStyle(ratio, widthPx = null) {
  * gouttière droite, elle, reste. C'est le comportement voulu partout où le
  * graphique est posé à même le fond gris ; à désactiver s'il est un jour placé
  * dans une carte, où la marge négative le ferait déborder de son contenant.
+ *
+ * Le premier VRAI point, lui, ne démarre qu'après cette réserve : sous la
+ * barre, la courbe n'est qu'un prolongement à plat de son premier niveau. Un
+ * point posé au bord gauche tombait sous la barre — impossible à survoler, et
+ * son infobulle avec.
+ *
+ * `reserveRight` (px) : bande de droite laissée à un contenu posé PAR-DESSUS
+ * le graphique (la carte des trades sur la page d'un compte). Le dernier point
+ * s'arrête avant elle, puis la courbe file à plat jusqu'au bord droit et passe
+ * sous ce contenu : on lit une continuité, pas un graphique coupé net au bord
+ * d'une carte. Les graduations se rangent à gauche de la bande.
+ *
+ * `guides` : seuils horizontaux en pointillés — [{ value, color, label }], dans
+ * l'unité de `cum`. La page d'un compte de prop firm y pose la cible et le
+ * plancher : la courbe dit où l'on est, les deux traits disent entre quoi.
+ * Ils entrent dans l'échelle verticale, sinon une cible loin au-dessus de la
+ * courbe sortirait du cadre — précisément quand on a besoin de la voir.
+ *
+ * `valueOffset` : décale les graduations (pas le tracé) — le capital de
+ * départ, pour lire l'axe en valeur du compte plutôt qu'en P&L cumulé.
+ *
+ * `axisLeft` : quatre graduations RONDES à gauche (50k, 50.5k, 51k…) au lieu
+ * de cinq valeurs tombées au hasard de l'étendue à droite. L'échelle s'élargit
+ * jusqu'aux graduations extrêmes, pour qu'elles bordent le tracé.
  */
-export function PnlChart({ points, others, color, bleedLeft = true }) {
+export function PnlChart({ points, others, color, bleedLeft = true, reserveRight = 0, guides = [], valueOffset = 0, lineWidth = 4, dots = null, axisLeft = false }) {
   const ref = React.useRef(null);
   const [width, setWidth] = React.useState(1160);
   const [hover, setHover] = React.useState(null);
+  const [lead, setLead] = React.useState(0);
   /* Les <defs> SVG sont référencées par id : il doit être unique, sinon deux
      graphiques sur la même page partagent la trame et le masque du premier. */
   const uid = React.useId().replace(/:/g, "");
@@ -1212,8 +1321,11 @@ export function PnlChart({ points, others, color, bleedLeft = true }) {
     const ro = new ResizeObserver(entries => {
       const w = Math.round(entries[0].contentRect.width);
       if (w > 0) setWidth(w);
+      // La barre change de largeur avec la fenêtre (repliée, mobile…).
+      setLead(bleedLeadOf(el));
     });
     ro.observe(el);
+    setLead(bleedLeadOf(el));
     return () => ro.disconnect();
   }, []);
 
@@ -1239,7 +1351,16 @@ export function PnlChart({ points, others, color, bleedLeft = true }) {
      tassaient les séries actives contre le bord.) */
   const t1 = msOf(points[points.length - 1].date);
   const lastIdx = Math.max(points.length - 1, 1);
-  const xAt = (i) => (i / lastIdx) * W;
+  const reserve = Math.max(0, Math.min(Number(reserveRight) || 0, W - 120));
+  const plotW = W - reserve;
+  /* Graduations à gauche : la courbe démarre après leur colonne, sinon le
+     premier point passerait sous le libellé. */
+  const lead0 = bleedLeft ? Math.min(lead, Math.max(0, plotW - 240)) : 0;
+  const padL = lead0 + (axisLeft ? 52 : 0);
+  /* Graduations à droite : le dernier point s'arrête avant leur colonne
+     (libellé de ~45 px + respiration), sinon la courbe passe sur les chiffres. */
+  const padR = axisLeft ? 0 : 60;
+  const xAt = (i) => padL + (i / lastIdx) * (plotW - padR - padL);
 
   /* ─── Les autres séries sur ce même axe ────────────────────────────────────
      L'axe compte les RANGS de la série principale, mais les autres séries ont
@@ -1276,7 +1397,8 @@ export function PnlChart({ points, others, color, bleedLeft = true }) {
         held = sorted[cursor].cum;
         cursor += 1;
       }
-      const samples = [{ x: xAt(0), v: held }];
+      // Même départ à plat que la principale, depuis le bord, sous la barre.
+      const samples = [...(lead0 > 0 ? [{ x: 0, v: held }] : []), { x: xAt(0), v: held }];
       for (let i = 1; i < points.length; i += 1) {
         const x0 = xAt(i - 1), x1 = xAt(i);
         // Les points de cette série tombés dans l'intervalle de temps du segment.
@@ -1300,8 +1422,32 @@ export function PnlChart({ points, others, color, bleedLeft = true }) {
 
   const values = points.map(p => p.cum);
   otherProjected.forEach(s => s.samples.forEach(p => values.push(p.v)));
-  const yMax = Math.max(...values);
-  const yMin = Math.min(...values);
+  const shownGuides = (guides || []).filter(g => Number.isFinite(Number(g?.value)));
+  shownGuides.forEach(g => values.push(Number(g.value)));
+  let yMax = Math.max(...values);
+  let yMin = Math.min(...values);
+  const off = Number(valueOffset) || 0;
+  /* Pas « rond » (1, 2, 2,5, 5 × 10ⁿ) : le plus petit dont quatre graduations
+     couvrent toute l'étendue. Calculé en valeur du compte (`off`), sinon un
+     capital de 50 000 décalerait toutes les graduations hors des ronds. */
+  let niceTicks = null;
+  if (axisLeft) {
+    const lo = yMin + off, hi = yMax + off;
+    const raw = Math.max((hi - lo) / 3, 1);
+    let mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    let step = null, start = 0;
+    while (step == null) {
+      for (const m of [1, 2, 2.5, 5]) {
+        const st = m * mag;
+        const s0 = Math.floor(lo / st) * st;
+        if (s0 + 3 * st >= hi) { step = st; start = s0; break; }
+      }
+      mag *= 10;
+    }
+    niceTicks = { step, values: [3, 2, 1, 0].map(k => start + k * step) };
+    yMax = start + 3 * step - off;
+    yMin = start - off;
+  }
   const ySpan = (yMax - yMin) || 1;
   const yFor = (v) => plotBottom - ((v - yMin) / ySpan) * plotH;
 
@@ -1309,9 +1455,19 @@ export function PnlChart({ points, others, color, bleedLeft = true }) {
   // ici ET sur sa carte de la liste. La couleur suit le compte, pas le P&L.
   const lineColor = color || T.kraken;
   const coords = points.map((p, i) => [xAt(i), yFor(p.cum)]);
-  const pathD = coords.map((c, i) => `${i === 0 ? "M" : "L"} ${c[0].toFixed(2)} ${c[1].toFixed(2)}`).join(" ");
+  /* Prolongement à plat jusqu'au bord droit quand une bande est réservée :
+     le niveau atteint par le dernier trade, rien de plus — aucun point n'y est
+     ajouté, le survol s'arrête au dernier trade réel. */
+  const lastY = coords[coords.length - 1][1];
+  const endX = reserve > 0 ? W : coords[coords.length - 1][0];
+  /* Pendant symétrique à gauche : sous la barre latérale, la courbe arrive à
+     plat au niveau du premier trade — un départ visuel, sans point. */
+  const startX = lead0 > 0 ? 0 : coords[0][0];
+  const pathD = (lead0 > 0 ? `M 0 ${coords[0][1].toFixed(2)} ` : "")
+    + coords.map((c, i) => `${i === 0 && lead0 === 0 ? "M" : "L"} ${c[0].toFixed(2)} ${c[1].toFixed(2)}`).join(" ")
+    + (reserve > 0 ? ` L ${endX.toFixed(2)} ${lastY.toFixed(2)}` : "");
   // Aire fermée sous la courbe : c'est elle qui porte la trame de points.
-  const areaD = `${pathD} L ${coords[coords.length - 1][0].toFixed(2)} ${H} L ${coords[0][0].toFixed(2)} ${H} Z`;
+  const areaD = `${pathD} L ${endX.toFixed(2)} ${H} L ${startX.toFixed(2)} ${H} Z`;
 
   /* Seuil d'opacité « après le curseur » : son abscisse, en fraction de la
      largeur. `null` hors survol = aucun masque. On relit l'abscisse déjà calculée
@@ -1334,6 +1490,12 @@ export function PnlChart({ points, others, color, bleedLeft = true }) {
   const fmtTick = (v) => {
     const sign = v < 0 ? "-" : "";
     const abs = Math.abs(v);
+    if (niceTicks && abs >= 1000) {
+      /* Autant de décimales que le pas en demande (250 → 50.25k), zéros de
+         queue retirés : 51k plutôt que 51.00k. */
+      const dec = Math.max(0, Math.min(3, Math.ceil(-Math.log10(niceTicks.step / 1000) - 1e-9)));
+      return `${sign}${String(Number((abs / 1000).toFixed(dec)))}k`;
+    }
     if (abs >= 1000) return `${sign}${(abs / 1000).toFixed(abs >= 10000 ? 0 : 1)}k`;
     return `${sign}${Math.round(abs)}`;
   };
@@ -1342,10 +1504,12 @@ export function PnlChart({ points, others, color, bleedLeft = true }) {
      d'avant (16 → 348) décalaient le premier repère de 7 px vers le haut et le
      dernier de 15 px vers le bas : les traits ne tombaient pas sur leur
      graduation. */
-  const ticks = Array.from({ length: GRID_TICKS }, (_, i) => {
-    const ratio = i / (GRID_TICKS - 1);
-    return { value: yMax - ratio * ySpan, top: topY - 7 + ratio * plotH };
-  });
+  const ticks = niceTicks
+    ? niceTicks.values.map(v => ({ value: v - off, top: yFor(v - off) - 7 }))
+    : Array.from({ length: GRID_TICKS }, (_, i) => {
+      const ratio = i / (GRID_TICKS - 1);
+      return { value: yMax - ratio * ySpan, top: topY - 7 + ratio * plotH };
+    });
 
 
   return (
@@ -1393,17 +1557,47 @@ export function PnlChart({ points, others, color, bleedLeft = true }) {
             const inner = i > 0 && i < ticks.length - 1;
             return (
               <div key={i} style={{
-                position: "absolute", left: 0, right: 0, top: tk.top,
+                // Graduations de gauche après la barre, sinon elle les cache.
+                position: "absolute", left: axisLeft ? lead0 : 0, right: reserve, top: tk.top,
                 height: 14, display: "flex", alignItems: "center", gap: 8,
               }}>
-                <span style={{ flex: 1, height: 1, background: inner ? T.text : "transparent", opacity: 0.05, ...(fade || {}) }} />
-                <span style={{ fontSize: 14, color: T.text, opacity: 0.4, lineHeight: 1, whiteSpace: "nowrap" }}>
-                  {fmtTick(tk.value)}
+                {!axisLeft && <span style={{ flex: 1, height: 1, background: inner ? T.text : "transparent", opacity: 0.05, ...(fade || {}) }} />}
+                <span style={{ fontSize: axisLeft ? 12 : 14, color: T.text, opacity: 0.4, lineHeight: 1, whiteSpace: "nowrap", ...(axisLeft ? { width: padL - 8 } : null) }}>
+                  {fmtTick(tk.value + off)}
                 </span>
+                {axisLeft && <span style={{ flex: 1, height: 1, background: inner ? T.text : "transparent", opacity: 0.05, ...(fade || {}) }} />}
               </div>
             );
           })}
         </div>
+
+        {/* Seuils (cible, plancher), dans le trait du graphique : la courbe
+            est épaisse et sa trame faite de points ronds, alors le seuil est
+            un chapelet de gros points ronds (tracé dans le SVG, plus bas), et
+            sa valeur écrite seule, à la couleur du seuil. Les étiquettes passent au-dessus de tout (zIndex) : elles
+            ne se perdent pas dans la trame. */}
+        {shownGuides.length > 0 && (
+          <div style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 1 }}>
+            {shownGuides.map((g, i) => {
+              const c = g.color || T.textMut;
+              const y = yFor(Number(g.value));
+              /* La valeur seule : la couleur dit déjà cible (vert) ou
+                 plancher (rouge). */
+              return (g.name || g.label) ? (
+                <span key={i} style={{
+                  position: "absolute", top: y, right: reserve > 0 ? reserve + 56 : (axisLeft ? 0 : 56),
+                  transform: "translateY(-50%)",
+                  display: "inline-flex", alignItems: "center", gap: 4,
+                  padding: "3px 0",
+                  fontSize: 11, lineHeight: 1, fontWeight: 500, color: c,
+                  whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums",
+                }}>
+                  {g.label || g.name}
+                </span>
+              ) : null;
+            })}
+          </div>
+        )}
 
         <svg
           width="100%" height="100%" viewBox={`0 0 ${W} ${H}`}
@@ -1413,7 +1607,7 @@ export function PnlChart({ points, others, color, bleedLeft = true }) {
           <defs>
             {/* Trame de l'aire : points à la couleur de la courbe, estompés vers
                 le bas — l'aire s'efface au lieu de s'arrêter net sur le bord. */}
-            <AreaDotsDefs id={uid} color={lineColor} top={topY} bottom={plotBottom} width={W} height={H} />
+            <AreaDotsDefs id={uid} color={lineColor} top={topY} bottom={plotBottom} width={W} height={H} {...dots} />
             {/* Seuil d'opacité de ce qui suit le curseur. */}
             <HoverFadeDefs id={uid} ratio={fadeRatio} width={W} height={H} />
           </defs>
@@ -1442,18 +1636,52 @@ export function PnlChart({ points, others, color, bleedLeft = true }) {
               );
             })}
 
-            {/* Compte affiché — aire tramée + trait épais */}
+            {/* Compte affiché — aire tramée + trait épais (`lineWidth`, affiné sur la fiche de compte où la courbe partage la ligne avec les trades) */}
             <path d={areaD} {...areaDotsFill(uid)} stroke="none" />
+            {reserve === 0 && <AreaDotsTail id={uid} x={endX} y={lastY} width={W} height={H} />}
             <path
               d={pathD}
               stroke={lineColor}
-              strokeWidth="4"
+              strokeWidth={lineWidth}
               fill="none"
               strokeLinecap="round"
               strokeLinejoin="round"
               vectorEffect="non-scaling-stroke"
             />
           </g>
+
+          {/* Seuils : gros points ronds espacés, à l'épaisseur de la courbe —
+              le même trait « feutre » que le reste du graphique. Hors du groupe
+              estompé : un seuil vaut pour toute la période, avant comme après
+              le curseur. */}
+          {shownGuides.map((g, i) => {
+            const y = yFor(Number(g.value));
+            const x1 = padL + 2, x2 = W - (reserve > 0 || axisLeft ? 2 : 50);
+            const c = g.color || T.textMut;
+            /* Les points apparaissent petit à petit depuis la gauche : le seuil
+               naît discrètement et prend toute son encre en arrivant à son
+               étiquette, au bout de la ligne. */
+            return (
+              <React.Fragment key={`guide-${i}`}>
+                <defs>
+                  <linearGradient id={`${uid}-guide${i}`} gradientUnits="userSpaceOnUse" x1={x1} y1={y} x2={x2} y2={y}>
+                    <stop offset="0%" stopColor={c} stopOpacity="0" />
+                    <stop offset="70%" stopColor={c} stopOpacity="0.55" />
+                    <stop offset="100%" stopColor={c} stopOpacity="0.7" />
+                  </linearGradient>
+                </defs>
+              <line
+                x1={x1} x2={x2} y1={y} y2={y}
+                stroke={`url(#${uid}-guide${i})`}
+                strokeWidth={2}
+                strokeDasharray="0 7"
+                strokeLinecap="round"
+                vectorEffect="non-scaling-stroke"
+                pointerEvents="none"
+              />
+              </React.Fragment>
+            );
+          })}
 
           {/* Hors du groupe : le repère du curseur reste à pleine encre — c'est
               lui qui matérialise la démarcation. */}
@@ -1484,7 +1712,7 @@ export function PnlChart({ points, others, color, bleedLeft = true }) {
             const prevX = i > 0 ? coords[i - 1][0] : null;
             const nextX = i < coords.length - 1 ? coords[i + 1][0] : null;
             const x0 = Math.max(0, prevX == null ? 0 : (c[0] + prevX) / 2);
-            const x1 = Math.min(W, nextX == null ? W : (c[0] + nextX) / 2);
+            const x1 = Math.min(plotW, nextX == null ? plotW : (c[0] + nextX) / 2);
             return (
               <rect
                 key={`hover-${i}`}

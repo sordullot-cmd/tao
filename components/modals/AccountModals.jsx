@@ -19,10 +19,13 @@
 import React from "react";
 import ReactDOM from "react-dom";
 import { X, Trash2, Lock, Check, Link2, ArrowRight } from "lucide-react";
-import { T } from "@/lib/ui/tokens";
-import { t, useLang } from "@/lib/i18n";
+import { T, FIELD_BG, HAIRLINE } from "@/lib/ui/tokens";
 import { backdropDismiss } from "@/lib/hooks/useBackdropDismiss";
 import { useEscapeDismiss } from "@/lib/hooks/useEscapeDismiss";
+import { LogoTile } from "@/components/ui/accountRows";
+import { TYPE } from "@/lib/ui/type";
+import { FIELD, FIELD_FOCUS_RING, Modal as DAModal, PillButton, Field as DAField, PreviewLine, PreviewRule } from "@/components/ui/form";
+import { t, useLang } from "@/lib/i18n";
 import SearchableSelect from "@/components/ui/SearchableSelect";
 import {
   PROP_FIRM_PRESETS,
@@ -59,86 +62,43 @@ function accountTypeSizeLabel(acc) {
 
 /* ─────────────────────────── Primitives ─────────────────────────── */
 
-export function ModalShell({ title, subtitle, onClose, children, footer, width = 480 }) {
-  // Avant le retour anticipé : un hook ne peut pas être appelé conditionnellement.
-  useEscapeDismiss(onClose);
-  if (typeof document === "undefined") return null;
-  return ReactDOM.createPortal(
-    <div
-      {...backdropDismiss(onClose)}
-      style={{
-        position: "fixed", inset: 0, background: "rgba(0,0,0,.45)", zIndex: 10000,
-        display: "flex", alignItems: "center", justifyContent: "center", padding: 16,
-        overflowY: "auto",
-      }}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="anim-modal"
-        style={{
-          background: T.white, borderRadius: 14, width: "100%", maxWidth: width,
-          boxShadow: "var(--elev-overlay)", border: `1px solid ${T.border}`,
-          display: "flex", flexDirection: "column", maxHeight: "calc(100vh - 32px)",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "20px 20px 0" }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 16, fontWeight: 600, color: T.text, letterSpacing: -0.1 }}>{title}</div>
-            {subtitle && (
-              <div style={{ fontSize: 12, color: T.textMut, marginTop: 4, lineHeight: 1.5 }}>{subtitle}</div>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t("common.close")}
-            style={{
-              display: "inline-flex", alignItems: "center", justifyContent: "center",
-              width: 32, height: 32, borderRadius: 8, border: "none",
-              background: "transparent", color: T.textMut, cursor: "pointer", flexShrink: 0,
-            }}
-            onMouseEnter={(e) => { e.currentTarget.style.background = T.accentBg; }}
-            onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
-          >
-            <X size={16} strokeWidth={1.75} />
-          </button>
-        </div>
-
-        {/* `minHeight: 0` : sans lui, un enfant flex refuse de descendre sous sa
-            hauteur de contenu et le corps ne défile jamais — il déborde. */}
-        <div className="scroll-thin" style={{ padding: 20, display: "flex", flexDirection: "column", gap: 16, overflowY: "auto", minHeight: 0 }}>
-          {children}
-        </div>
-
-        {footer && (
-          <div style={{ padding: "0 20px 20px", display: "flex", alignItems: "center", gap: 10, justifyContent: "flex-end" }}>
-            {footer}
-          </div>
-        )}
-      </div>
-    </div>,
-    document.body
-  );
-}
-
-export function Field({ label, hint, children }) {
+/* La fenêtre de la direction artistique (`Modal`, components/ui/form.jsx),
+   la même que partout ailleurs sur le site — Daily flow, Habitudes, Focus :
+   déplaçable par sa poignée, sans titre en en-tête, le pied d'actions sous un
+   filet. Les modales de comptes avaient la leur, titrée et cernée d'un
+   liseré, et se reconnaissaient comme venues d'une autre application.
+   Le titre reste le nom accessible de la fenêtre ; le sous-titre, qui disait
+   ce qu'on modifie, ouvre le corps. */
+export function ModalShell({ title, subtitle, onClose, children, footer, width = 480, preview }) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <label style={{ fontSize: 12, fontWeight: 500, color: T.textSub }}>{label}</label>
+    <DAModal title={title} onClose={onClose} footer={footer} width={width}
+      /* La phrase qui dit ce qu'on règle va sous le titre, dans la colonne de
+         gauche de la fiche : en tête des champs, elle repoussait le premier. */
+      preview={(subtitle || preview) ? (
+        <>
+          {/* L'aperçu d'abord (sa vignette ouvre la colonne, comme sur les
+              autres fiches), la phrase d'explication en pied. */}
+          {preview}
+          {subtitle && <div style={{ ...TYPE.label, color: T.textSub, lineHeight: 1.5, marginTop: preview ? "auto" : 0 }}>{subtitle}</div>}
+        </>
+      ) : undefined}>
       {children}
-      {hint && <div style={{ fontSize: 11, color: T.textMut, lineHeight: 1.5 }}>{hint}</div>}
-    </div>
+    </DAModal>
   );
 }
 
-const inputStyle = {
-  width: "100%", padding: "9px 12px", borderRadius: 8,
-  border: `1px solid ${T.border}`, background: T.white,
-  fontSize: 13, color: T.text, fontFamily: "inherit", outline: "none",
-};
+/* Libellé au-dessus, aide dessous : les conventions de `Field` dans
+   components/ui/form.jsx — casse normale atténuée, pas de capitales, qui
+   répétées sur six champs crieraient. */
+export function Field({ label, hint, children }) {
+  /* Le champ étiqueté commun : il suit le style de contrôles du site. */
+  return <DAField label={label} hint={hint}>{children}</DAField>;
+}
+
+/* Le champ PLEIN de la direction artistique (`FIELD`) : aplat gris, pas de
+   liseré, anneau d'accent au focus. Le champ bordé d'avant était le dernier
+   du site, il faisait de ces modales un formulaire d'un autre âge. */
+const inputStyle = FIELD;
 
 export function TextInput({ value, onChange, placeholder, type = "text", ...rest }) {
   return (
@@ -148,17 +108,27 @@ export function TextInput({ value, onChange, placeholder, type = "text", ...rest
       placeholder={placeholder}
       onChange={(e) => onChange(e.target.value)}
       style={inputStyle}
-      onFocus={(e) => { e.currentTarget.style.borderColor = T.border2; }}
-      onBlur={(e) => { e.currentTarget.style.borderColor = T.border; }}
+      onFocus={(e) => { e.currentTarget.style.boxShadow = FIELD_FOCUS_RING; }}
+      onBlur={(e) => { e.currentTarget.style.boxShadow = "none"; }}
       {...rest}
     />
   );
 }
 
-/** Sélecteur en pilules (type de compte). */
+/**
+ * Sélecteur d'options (type de compte, taille) : des ONGLETS SOULIGNÉS, dans
+ * l'esprit des champs. Les options en texte sur une ligne fine, celle qui est
+ * choisie passe à l'encre avec un trait d'accent dessous — le même trait que
+ * le focus d'un champ. Les pilules puis la barre à segments en faisaient des
+ * boutons posés les uns à côté des autres, plus visibles que les champs qu'ils
+ * accompagnent.
+ */
 export function PillGroup({ options, value, onChange, ariaLabel }) {
   return (
-    <div role="radiogroup" aria-label={ariaLabel} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+    <div role="radiogroup" aria-label={ariaLabel} style={{
+      display: "flex", flexWrap: "wrap", columnGap: 20, rowGap: 0,
+      borderBottom: `1px solid ${T.border}`,
+    }}>
       {options.map((opt) => {
         const active = value === opt.id;
         return (
@@ -169,13 +139,18 @@ export function PillGroup({ options, value, onChange, ariaLabel }) {
             aria-checked={active}
             onClick={() => onChange(opt.id)}
             style={{
-              padding: "8px 16px", minHeight: 34, borderRadius: 999,
-              border: `1px solid ${active ? T.text : T.border}`,
-              background: active ? T.text : T.white,
-              color: active ? T.bg : T.text,
-              fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit",
-              transition: "background 140ms ease, border-color 140ms ease, color 140ms ease",
+              /* Le trait d'accent se pose SUR la ligne du groupe (marge
+                 négative) : il la remplace sous l'option choisie au lieu de
+                 s'y ajouter un pixel plus haut. */
+              marginBottom: -1, padding: "8px 0", border: "none",
+              borderBottom: `2px solid ${active ? "var(--accent)" : "transparent"}`,
+              background: "transparent",
+              color: active ? T.text : T.textSub,
+              ...TYPE.body, fontWeight: active ? 600 : 500, cursor: "pointer", fontFamily: "inherit",
+              transition: "color 140ms ease, border-color 140ms ease",
             }}
+            onMouseEnter={(e) => { if (!active) e.currentTarget.style.color = T.text; }}
+            onMouseLeave={(e) => { if (!active) e.currentTarget.style.color = T.textSub; }}
           >
             {opt.label}
           </button>
@@ -201,40 +176,22 @@ export function SizePicker({ value, onChange, sizes = ACCOUNT_SIZES }) {
   );
 }
 
+/* Les boutons de la direction artistique (`PillButton`), ceux des autres
+   modales du site : l'action principale en encre pleine, l'annulation en
+   fantôme, le destructif sur un aplat rouge doux. */
 export function PrimaryBtn({ children, onClick, disabled, tone = "text" }) {
-  const bg = tone === "danger" ? T.red : T.text;
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      style={{
-        padding: "8px 16px", minHeight: 34, borderRadius: 999,
-        border: `1px solid ${bg}`, background: bg, color: "#fff",
-        fontSize: 14, fontWeight: 500, fontFamily: "inherit",
-        cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.5 : 1,
-      }}
-    >
+    <PillButton variant={tone === "danger" ? "danger" : "primary"} onClick={onClick} disabled={disabled}>
       {children}
-    </button>
+    </PillButton>
   );
 }
 
 export function GhostBtn({ children, onClick, tone }) {
-  const color = tone === "danger" ? T.red : T.text;
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={{
-        padding: "8px 16px", minHeight: 34, borderRadius: 999,
-        border: `1px solid ${tone === "danger" ? T.redBd : T.border}`,
-        background: T.white, color,
-        fontSize: 14, fontWeight: 500, fontFamily: "inherit", cursor: "pointer",
-      }}
-    >
+    <PillButton variant={tone === "danger" ? "danger" : "ghost"} onClick={onClick}>
       {children}
-    </button>
+    </PillButton>
   );
 }
 
@@ -252,9 +209,11 @@ export function firmErrorLabel(e) {
 function ErrorLine({ children }) {
   if (!children) return null;
   return (
-    <div style={{
-      fontSize: 12, color: T.red, background: T.redBg,
-      border: `1px solid ${T.redBd}`, borderRadius: 8, padding: "8px 10px", lineHeight: 1.5,
+    /* Un aplat rouge très doux, sans liseré : l'erreur doit se voir pendant la
+       saisie, pas encadrer le formulaire. */
+    <div role="alert" style={{
+      ...TYPE.label, color: T.red, background: T.redBg,
+      borderRadius: "var(--radius-field)", padding: "10px 12px", lineHeight: 1.5,
     }}>
       {children}
     </div>
@@ -398,10 +357,59 @@ export function PropFirmModal({ firm = null, accounts = [], userId, onClose, onS
     }
   };
 
+  /* L'aperçu suit la saisie : la firme telle qu'elle apparaîtra dans la liste.
+     Le logo vient de la marque RETENUE, pas seulement de celle cliquée — un nom
+     tapé (« Apex 50k ») rattache déjà, et l'aperçu doit le montrer avant
+     l'enregistrement plutôt que de laisser croire que la firme restera anonyme.
+     Les retraits marqués sont décomptés tout de suite : c'est le nombre qui
+     restera, pas celui d'avant. */
+  const previewName = name.trim() || t("firms.namePh");
+  const keptCount = accounts.length - removeIds.size;
+  const countLabel = (n) => (n === 1 ? t("firms.oneAccount") : t("firms.nAccounts").replace("{n}", String(n)));
+  const preview = (
+    <>
+      <LogoTile src={firmLogo({ name, brand: effectiveBrand || null })} size={48} name={previewName} />
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <div style={{
+          ...TYPE.title3, color: name.trim() ? T.text : T.textMut,
+          overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+        }}>{previewName}</div>
+        <div style={{ ...TYPE.label, color: T.textSub }}>
+          {isEdit ? `${t("firms.badge")} · ${countLabel(keptCount)}` : t("firms.badge")}
+        </div>
+      </div>
+      <PreviewRule />
+      <PreviewLine label={t("firms.platform")}>
+        {platform && resolvePlatformIcon(platform) && (
+          <LogoTile src={resolvePlatformIcon(platform)} size={16} name={platformName(platform)} />
+        )}
+        {platform
+          ? platformName(platform) || platform
+          : <span style={{ color: T.textMut, fontWeight: 400 }}>{t("firms.noPlatform")}</span>}
+      </PreviewLine>
+      <PreviewLine label={t("firms.accountsTitle")}>
+        {isEdit ? (
+          <>
+            {countLabel(keptCount)}
+            {removeIds.size > 0 && <span style={{ color: T.red }}>−{removeIds.size}</span>}
+          </>
+        ) : (
+          <span style={{ color: T.textMut, fontWeight: 400 }}>{t("firms.noAccountYet")}</span>
+        )}
+      </PreviewLine>
+      {isEdit && (
+        <PreviewLine label={t("firms.heroLabel")}>
+          {heroMode === "pnl" ? t("firms.heroPnl") : t("firms.heroValue")}
+        </PreviewLine>
+      )}
+    </>
+  );
+
   return (
     <ModalShell
       title={isEdit ? t("firms.editTitle") : t("firms.createTitle")}
       subtitle={isEdit ? t("firms.editSub") : t("firms.createSub")}
+      preview={preview}
       onClose={onClose}
       footer={
         <>
@@ -672,10 +680,66 @@ export function AttachAccountsModal({ firm, accounts = [], firms = [], onClose, 
     }
   };
 
+  /* L'aperçu résume la SÉLECTION, pas la liste : combien de comptes la firme
+     aura après validation, et lesquels arrivent. Dans une liste qui défile, les
+     cases cochées sortent du champ de vision — on ne savait plus ce qu'on
+     s'apprêtait à rattacher sans remonter la liste. Quatre noms au plus : au-delà
+     l'aperçu deviendrait une seconde liste, le reste se compte. */
+  const countLabel = (n) => (n === 1 ? t("firms.oneAccount") : t("firms.nAccounts").replace("{n}", String(n)));
+  const ownedCount = (accounts || []).filter((a) => a && a.firm_id === firm.id).length;
+  const pickedAccounts = candidates.filter((a) => picked.has(a.id));
+  const PREVIEW_MAX = 4;
+  const preview = (
+    <>
+      <LogoTile src={firmLogo(firm)} size={48} name={firm.name} />
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <div style={{ ...TYPE.title3, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {firm.name}
+        </div>
+        <div style={{ ...TYPE.label, color: T.textSub }}>
+          {firm.platform ? platformName(firm.platform) || t("firms.badge") : t("firms.badge")}
+        </div>
+      </div>
+      <PreviewRule />
+      <PreviewLine label={t("firms.accountsTitle")}>
+        {countLabel(ownedCount + picked.size)}
+        {picked.size > 0 && <span style={{ color: T.textSub }}>+{picked.size}</span>}
+      </PreviewLine>
+      <PreviewLine label={`+ ${countLabel(picked.size)}`}>
+        {pickedAccounts.length === 0 ? (
+          <span style={{ color: T.textMut, fontWeight: 400 }}>—</span>
+        ) : (
+          <span style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
+            {pickedAccounts.slice(0, PREVIEW_MAX).map((acc) => {
+              const from = acc.firm_id ? firmNameOf(acc.firm_id) : "";
+              return (
+                <span key={acc.id} style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                  <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", flexShrink: 0, background: accountColor(acc) }} />
+                  <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {acc.name || acc.eval_account_size || t("accountsPage.account")}
+                  </span>
+                  {/* Un compte qui quitte une autre firme garde son origine sous
+                      les yeux : le déplacement ne doit jamais passer inaperçu. */}
+                  {from && (
+                    <span style={{ ...TYPE.caption, color: T.textMut, flexShrink: 0, whiteSpace: "nowrap" }}>{from}</span>
+                  )}
+                </span>
+              );
+            })}
+            {pickedAccounts.length > PREVIEW_MAX && (
+              <span style={{ ...TYPE.caption, color: T.textMut }}>+{pickedAccounts.length - PREVIEW_MAX}</span>
+            )}
+          </span>
+        )}
+      </PreviewLine>
+    </>
+  );
+
   return (
     <ModalShell
       title={t("firms.attachTitle")}
       subtitle={t("firms.attachSub").replace("{name}", firm.name || "")}
+      preview={preview}
       width={520}
       onClose={onClose}
       footer={
@@ -826,6 +890,95 @@ export function AttachAccountsModal({ firm, accounts = [], firms = [], onClose, 
  * @param {Function} props.onSaved
  * @param {Function=} props.onDelete Affiche l'action de suppression en édition.
  */
+/**
+ * Fiche d'édition : l'APERÇU à gauche, les champs à droite. Exportée : la
+ * modale d'un compte l'a inaugurée, celle d'un objectif la reprend.
+ *
+ * Le compte qu'on règle se voit pendant qu'on le règle — logo, nom, type et
+ * taille, firme, plateforme —, tel qu'il apparaîtra dans la liste des comptes.
+ * Dans une colonne de champs seule, on remplissait un formulaire sans jamais
+ * voir à quoi il aboutissait. L'aperçu se lit sur un aplat gris, les champs
+ * sur le blanc : deux surfaces, deux rôles. Sous ~640 px, l'aperçu passe
+ * au-dessus des champs (`flex-wrap`).
+ */
+export function PreviewSheet({ title, subtitle, onClose, footer, preview, children }) {
+  useEscapeDismiss(onClose);
+  if (typeof document === "undefined") return null;
+  return ReactDOM.createPortal(
+    <div
+      {...backdropDismiss(onClose)}
+      className="anim-backdrop"
+      style={{
+        position: "fixed", inset: 0, background: "rgba(13, 13, 13, 0.32)", zIndex: 10000,
+        display: "flex", alignItems: "center", justifyContent: "center", padding: 16,
+        overflowY: "auto", fontFamily: "var(--font-sans)",
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="anim-modal"
+        style={{
+          width: "min(760px, 100%)", maxHeight: "calc(100vh - 32px)",
+          background: T.white, borderRadius: "var(--radius-modal)", boxShadow: "var(--elev-overlay)",
+          overflow: "hidden", display: "flex", flexDirection: "column",
+        }}
+      >
+        <div style={{ display: "flex", flexWrap: "wrap", minHeight: 0, flex: 1, overflowY: "auto" }} className="scroll-thin">
+          {/* L'aperçu */}
+          <aside style={{
+            flex: "1 1 220px", minWidth: 0, background: FIELD_BG, padding: "28px 24px",
+            display: "flex", flexDirection: "column", gap: 16,
+          }}>
+            {preview}
+          </aside>
+
+          {/* Les champs */}
+          <div style={{ flex: "2 1 360px", minWidth: 0, padding: "24px 24px 20px", display: "flex", flexDirection: "column", gap: 18 }}>
+            <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
+              <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
+                <div style={{ ...TYPE.title3, color: T.text }}>{title}</div>
+                {subtitle && <div style={{ ...TYPE.label, color: T.textSub, lineHeight: 1.5 }}>{subtitle}</div>}
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={t("common.close")}
+                style={{
+                  display: "inline-flex", alignItems: "center", justifyContent: "center",
+                  width: 32, height: 32, margin: "-6px -8px 0 0", borderRadius: 999, border: "none",
+                  background: "transparent", color: T.textMut, cursor: "pointer", flexShrink: 0,
+                }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = FIELD_BG; e.currentTarget.style.color = T.text; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = T.textMut; }}
+              >
+                <X size={16} strokeWidth={1.75} />
+              </button>
+            </div>
+            {children}
+          </div>
+        </div>
+
+        {footer && (
+          <div style={{
+            flexShrink: 0, padding: "14px 24px", borderTop: `1px solid ${HAIRLINE}`,
+            display: "flex", alignItems: "center", gap: 8, justifyContent: "flex-end", flexWrap: "wrap",
+          }}>
+            {footer}
+          </div>
+        )}
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+/* `PreviewLine` vit dans components/ui/form.jsx, commune à toutes les fiches ;
+   réexportée ici pour les appelants qui la prenaient de ce fichier. */
+export { PreviewLine };
+
 export function AccountModal({
   account = null,
   firms = [],
@@ -904,26 +1057,50 @@ export function AccountModal({
     }
   };
 
+  /* L'aperçu suit la saisie : ce qu'on tape est ce qu'on verra dans la liste. */
+  const typeLabel = { eval: t("addTrade.eval"), funded: t("addTrade.funded"), live: t("addTrade.live"), demo: t("addTrade.demo"), failed: "Échec" }[type] || type;
+  const effectivePlatform = linkedFirm ? (linkedFirm.platform || "") : platform;
+  const previewLogo = (linkedFirm && firmLogo(linkedFirm)) || resolvePlatformIcon(effectivePlatform) || null;
+  const previewName = name.trim() || t("accountModal.namePh");
+  const previewSize = isSized ? (size ? `${String(size).toUpperCase()}` : null) : (balance ? `${balance}` : null);
+  const preview = (
+    <>
+      <LogoTile src={previewLogo} size={48} name={previewName} />
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <div style={{
+          ...TYPE.title3, color: name.trim() ? T.text : T.textMut,
+          overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+        }}>{previewName}</div>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, ...TYPE.label, color: T.textSub }}>
+          <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", background: accountColor({ account_type: type }) }} />
+          {[typeLabel, previewSize].filter(Boolean).join(" · ")}
+        </div>
+      </div>
+      <div style={{ height: 1, background: HAIRLINE }} />
+      <PreviewLine label={t("accountModal.firm")}>
+        {linkedFirm ? linkedFirm.name : t("accountModal.noFirm")}
+      </PreviewLine>
+      <PreviewLine label={t("accountModal.platform")}>
+        {effectivePlatform ? platformName(effectivePlatform) : t("firms.noPlatform")}
+      </PreviewLine>
+    </>
+  );
+
   return (
-    <ModalShell
+    <PreviewSheet
       title={isEdit ? t("accountModal.editTitle") : t("accountModal.createTitle")}
       subtitle={isEdit ? t("accountModal.editSub") : t("accountModal.createSub")}
       onClose={onClose}
+      preview={preview}
       footer={
         <>
+          {/* Le destructif en texte rouge, à l'opposé des deux autres : il se
+              trouve sans rivaliser avec l'enregistrement. Le bouton commun,
+              pour suivre le style de contrôles du site. */}
           {isEdit && onDelete && (
-            <button
-              type="button"
-              onClick={() => onDelete(account)}
-              style={{
-                display: "inline-flex", alignItems: "center", gap: 6, marginRight: "auto",
-                padding: "8px 16px", minHeight: 34, borderRadius: 999,
-                border: `1px solid ${T.redBd}`, background: T.white, color: T.red,
-                fontSize: 14, fontWeight: 500, fontFamily: "inherit", cursor: "pointer",
-              }}
-            >
+            <PillButton variant="ghost" onClick={() => onDelete(account)} style={{ marginRight: "auto", color: T.red }}>
               <Trash2 size={13} strokeWidth={1.75} /> {t("common.delete")}
-            </button>
+            </PillButton>
           )}
           <GhostBtn onClick={onClose}>{t("common.cancel")}</GhostBtn>
           <PrimaryBtn onClick={submit} disabled={busy || !name.trim()}>
@@ -995,9 +1172,8 @@ export function AccountModal({
         {linkedFirm ? (
           <div style={{
             display: "flex", alignItems: "center", gap: 8,
-            padding: "9px 12px", minHeight: 40, borderRadius: "var(--radius-field)",
-            border: `1px solid ${T.border}`, background: T.accentBg,
-            fontSize: 13, color: T.textSub,
+            padding: "10px 14px", minHeight: 40, borderRadius: "var(--radius-field)",
+            background: FIELD_BG, ...TYPE.body, color: T.textSub,
           }}>
             {/* Ce champ parle de la plateforme d'EXÉCUTION : son icône est celle
                 de la plateforme, pas celle de la firme — sans plateforme
@@ -1027,7 +1203,7 @@ export function AccountModal({
           />
         )}
       </Field>
-    </ModalShell>
+    </PreviewSheet>
   );
 }
 
@@ -1046,7 +1222,7 @@ export function ConfirmModal({ title, message, confirmLabel, onConfirm, onClose,
         </>
       }
     >
-      <div style={{ fontSize: 13, color: T.textSub, lineHeight: 1.6 }}>{message}</div>
+      <div style={{ ...TYPE.body, color: T.textSub, lineHeight: 1.6 }}>{message}</div>
       {extra}
     </ModalShell>
   );

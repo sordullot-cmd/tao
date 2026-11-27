@@ -20,7 +20,7 @@ import { useApp } from "@/lib/contexts/AppContext";
 import { useUndo } from "@/lib/contexts/UndoContext";
 import { getPlaceholderAccountId, isPlaceholderAccount } from "@/lib/utils/placeholderAccount";
 import { readArchivedMeta, writeArchivedMeta, isArchivedAccount } from "@/lib/utils/archivedAccounts";
-import { CONTRACTS_KEY, CONTRACTS_CLOUD_KEY, normalizeStore, withContract, accountsToFail, accountsToRevive, isFailedAccount, FAILED_TYPE, FAILED_GROUP } from "@/lib/accountContracts";
+import { CONTRACTS_KEY, CONTRACTS_CLOUD_KEY, normalizeStore, withContract, accountsToFail, accountsToRevive, isFailedAccount, FAILED_TYPE } from "@/lib/accountContracts";
 import { updateTradingAccount } from "@/lib/propFirms";
 import StrategyPage from "@/components/StrategyPage";
 import StrategyDetailPage from "@/components/StrategyDetailPage";
@@ -62,7 +62,6 @@ import StudyPage from "@/components/pages/StudyPage";
 import BrokersPage from "@/components/pages/BrokersPage";
 import AccountsPage from "@/components/pages/AccountsPage";
 import AccountDetailPage from "@/components/pages/AccountDetailPage";
-import PropFirmDetailPage from "@/components/pages/PropFirmDetailPage";
 import { usePropFirms } from "@/lib/hooks/usePropFirms";
 import LoadingScreen from "@/components/ui/LoadingScreen";
 import QuickAccountSelector from "@/components/QuickAccountSelector";
@@ -116,8 +115,6 @@ import {
   ArrowRightLeft as LucideArrowRightLeft,
   Landmark as LucideLandmark,
   ChartPie as LucideChartPie,
-  ShieldOff as LucideShieldOff,
-  Activity as LucideActivity,
   Settings as LucideSettings,
   LogOut as LucideLogOut,
 } from "lucide-react";
@@ -231,8 +228,6 @@ export default function App() {
   });
   const [selectedStrategyId, setSelectedStrategyId] = useState(null);
   const [selectedAccountDetailId, setSelectedAccountDetailId] = useState(null);
-  // Firme dont on affiche les paramètres (page "firm-detail").
-  const [selectedFirmId, setSelectedFirmId] = useState(null);
   /* Section Finance — patrimoine. L'app d'origine passait ces identifiants par
      l'URL ([id], [slug], [isin]) ; tao navigue par état, comme pour les
      comptes de trading et les prop firms. */
@@ -817,18 +812,13 @@ export default function App() {
       items: [
         { id: "daily-planner", icon: LucideCalendarDays, label: t("nav.dailyPlanner") },
         { id: "agenda",        icon: LucideCalendarClock, label: t("nav.agenda") },
-        /* « Focus » suit immédiatement le calendrier : on vient d'y lire ce
-           qu'il y a à faire, et c'est là qu'on se met en état de le faire — un
-           interrupteur qu'on actionne, pas une destination qu'on consulte. Il
-           est donc à portée du moment où on décide de s'y mettre. */
-        { id: "focus",         icon: LucideShieldOff,    label: t("nav.focus") },
+        /* « Focus » et « Activité » ne sont plus dans la navigation : les
+           pages restent routées et joignables par la palette de commandes —
+           masquées ici, pas retirées. Le blocage de Focus continue de tourner,
+           il vit dans la coquille (FocusSentinel), pas dans la page. */
         /* « Objectifs » a fusionné dans « Quête de soi » : une seule entrée,
            la page porte les catégories PUIS la liste des objectifs. */
         { id: "life-rpg",      icon: Mountain,           label: t("nav.lifeRpg") },
-        /* « Activité » vient après : elle MESURE le temps là où ce qui précède
-           le prévoit ou le protège. On l'ouvre après coup, pour vérifier ce que
-           la journée est devenue — donc derrière ce qu'elle sert à vérifier. */
-        { id: "activity",      icon: LucideActivity,     label: t("nav.activity") },
         { id: "sport",         icon: LucideDumbbell,     label: "Sport" },
         { id: "notes",         icon: LucideFileText,     label: t("nav.notes") },
         /* « Révisions » n'est plus dans la navigation : la page reste routée et
@@ -1040,26 +1030,14 @@ export default function App() {
     playbook: <StrategyPage setPage={setPage} setSelectedStrategyId={setSelectedStrategyId} />,
     study: <StudyPage trades={journalTrades} strategies={strategies} />,
     brokers: <BrokersPage />,
-    accounts: <AccountsPage accountsLoading={accountsLoading} accounts={accounts} trades={trades} setPage={setPage} selectedAccountIds={selectedAccountIds} setSelectedAccountDetailId={setSelectedAccountDetailId} setSelectedFirmId={setSelectedFirmId} setAccounts={setAccounts} firms={firms} setFirms={setFirms} userId={user?.id} archivedMeta={archivedMeta} setArchivedMeta={setArchivedMeta} />,
-    "account-detail": <AccountDetailPage accountsLoading={accountsLoading} accountId={selectedAccountDetailId} accounts={accounts} firms={firms} trades={trades} strategies={strategies} setPage={setPage} setSelectedFirmId={setSelectedFirmId} setSelectedAccountDetailId={setSelectedAccountDetailId} setAccounts={setAccounts} archivedMeta={archivedMeta} setArchivedMeta={setArchivedMeta} />,
-    // `strategies` alimente la colonne « Stratégie » du tableau de trades :
-    // sans elle, la page retombe sur le cache localStorage de TradesPage.
-    /* Le groupe des comptes en échec s'ouvre comme une firme : même page,
-       sans ce qui n'a de sens que pour une firme (réglages, ajout, suppression). */
-    "failed-accounts": <PropFirmDetailPage
-        accountsLoading={accountsLoading}
-        firms={firms}
-        accounts={ownedAccounts}
-        trades={trades}
-        strategies={strategies}
-        userId={user?.id}
-        setPage={setPage}
-        setAccounts={setAccounts}
-        setFirms={setFirms}
-        setSelectedAccountDetailId={setSelectedAccountDetailId}
-        group={{ id: FAILED_GROUP, name: "Comptes échoués", accounts: ownedAccounts.filter(isFailedAccount) }}
-      />,
-    "firm-detail": <PropFirmDetailPage accountsLoading={accountsLoading} firmId={selectedFirmId} firms={firms} accounts={accounts.filter(a => !isFailedAccount(a))} trades={trades} strategies={strategies} userId={user?.id} setPage={setPage} setAccounts={setAccounts} setFirms={setFirms} setSelectedAccountDetailId={setSelectedAccountDetailId} />,
+    accounts: <AccountsPage accountsLoading={accountsLoading} accounts={accounts} trades={trades} setPage={setPage} selectedAccountIds={selectedAccountIds} setSelectedAccountDetailId={setSelectedAccountDetailId} setAccounts={setAccounts} firms={firms} setFirms={setFirms} userId={user?.id} archivedMeta={archivedMeta} setArchivedMeta={setArchivedMeta} />,
+    "account-detail": <AccountDetailPage accountsLoading={accountsLoading} accountId={selectedAccountDetailId} accounts={accounts} firms={firms} trades={trades} strategies={strategies} setPage={setPage} setSelectedAccountDetailId={setSelectedAccountDetailId} setAccounts={setAccounts} archivedMeta={archivedMeta} setArchivedMeta={setArchivedMeta} />,
+    /* Plus de page firme ni de page du groupe « échoués » : la firme est un
+       attribut du compte, et la liste montre tous les comptes à plat. Les deux
+       routes restent pour une page mémorisée d'une session antérieure — sans
+       elles, on rouvrirait l'app sur un écran vide. */
+    "failed-accounts": <AccountsPage accountsLoading={accountsLoading} accounts={accounts} trades={trades} setPage={setPage} selectedAccountIds={selectedAccountIds} setSelectedAccountDetailId={setSelectedAccountDetailId} setAccounts={setAccounts} firms={firms} setFirms={setFirms} userId={user?.id} archivedMeta={archivedMeta} setArchivedMeta={setArchivedMeta} />,
+    "firm-detail": <AccountsPage accountsLoading={accountsLoading} accounts={accounts} trades={trades} setPage={setPage} selectedAccountIds={selectedAccountIds} setSelectedAccountDetailId={setSelectedAccountDetailId} setAccounts={setAccounts} firms={firms} setFirms={setFirms} userId={user?.id} archivedMeta={archivedMeta} setArchivedMeta={setArchivedMeta} />,
     /* Ancienne route « Objectifs » : elle mène désormais à la page fusionnée,
        pour que les liens existants (palette de commandes, renvois d'autres
        pages) tombent au bon endroit plutôt que sur un doublon. */

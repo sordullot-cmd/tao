@@ -308,7 +308,14 @@ interface ProgressScope {
   from?: string | null;
   /** Retraits : l'argent sorti fait baisser le solde, pas le plancher. */
   payouts?: Payout[] | null;
+  /** Jour en cours (AAAA-MM-JJ) : sa séance n'est pas close. Défaut : aujourd'hui, heure locale. */
+  today?: string;
 }
+
+/* Date locale et non `toISOString()` : en UTC, la séance du soir à Paris
+   basculerait au lendemain et serait tenue pour close. */
+const localDay = (d: Date): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /**
  * Où en est un compte face à ses limites.
@@ -392,7 +399,17 @@ export function evalProgress(
     if (obj.maxDD > 0 && cum <= floor) fail(day, "drawdown");
     if (obj.dailyLoss > 0 && -dayPnl >= obj.dailyLoss) fail(day, "daily");
   }
-  if (current) closeDay(current);
+  /* La journée en cours n'est pas close : son P&L compte dans le solde, mais
+     ne fait PAS monter le pic. La fermer ici faisait grimper le plancher en
+     pleine séance — l'inverse exact de l'EOD. */
+  const today = scope.today ?? localDay(new Date());
+  if (current) {
+    if (current < today) closeDay(current);
+    else {
+      if (dayPnl < worstDay) worstDay = dayPnl;
+      if (dayPnl > bestDay) bestDay = dayPnl;
+    }
+  }
   for (const v of payoutsByDay.values()) cum -= v;
 
   const floor = floorOf(eodPeak);

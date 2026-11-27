@@ -56,7 +56,8 @@ import {
 
 import { T } from "@/lib/ui/tokens";
 import { vignette } from "@/lib/ui/color";
-import { CARD, StepperPill, FIELD_BG } from "@/components/ui/da";
+import { CARD, CELL_TITLE, StepperPill, FIELD_BG } from "@/components/ui/da";
+import { TABULAR, TYPE } from "@/lib/ui/type";
 import Popover from "@/components/ui/Popover";
 import { FIELD_BG as DA_FIELD_BG, WRITING_BG as DA_WRITING_BG, HAIRLINE as DA_HAIRLINE } from "@/lib/ui/tokens";
 
@@ -631,7 +632,7 @@ export default function DailyPlannerPage() {
             />
           )}
         </div>
-        <span style={{ marginLeft: "auto", fontSize: 13, color: T.textSub, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
+        <span style={{ marginLeft: "auto", ...TYPE.body, ...TABULAR, color: T.textSub, whiteSpace: "nowrap" }}>
           {habits.filter(h => habitHistory[h.id]?.[dateKey]).length}/{habits.length}
         </span>
         {/* Action principale de la page : une pilule LIBELLÉE, comme « Nouvelle
@@ -640,7 +641,7 @@ export default function DailyPlannerPage() {
             page qui porte à la fois des habitudes et des tâches du jour, c'était
             une devinette. */}
         <button onClick={openCreateHabit}
-          style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 16px", minHeight: 34, borderRadius: 999, border: "none", background: T.text, color: T.textInverted, fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit", flexShrink: 0, whiteSpace: "nowrap" }}>
+          style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 16px", minHeight: 34, borderRadius: 999, border: "none", background: T.text, color: T.textInverted, ...TYPE.body, fontWeight: 500, cursor: "pointer", fontFamily: "inherit", flexShrink: 0, whiteSpace: "nowrap" }}>
           <Plus size={14} strokeWidth={1.75} /> Nouvelle habitude
         </button>
         <div id="tao-page-header-slot" />
@@ -950,12 +951,18 @@ export default function DailyPlannerPage() {
           {/* Liste des habitudes — dans une carte, comme toutes les listes des
               nouvelles pages (les trades, les comptes) : une seule carte porte
               toute la liste, ses lignes étant des rangées et non des objets
-              autonomes. */}
+              autonomes.
+
+              Chaque habitude est sa propre carte blanche, décollée de la
+              suivante (8 px) : serrées l'une contre l'autre sous un filet,
+              elles se lisaient comme un seul bloc et l'œil ne trouvait plus où
+              finissait une habitude. Retrait de 24 px, celui des cellules de la
+              fiche d'un compte. */}
           {habits.length === 0 ? (
-            <div style={{ ...CARD, padding: "40px 24px", textAlign: "center", color: T.textMut, fontSize: 13 }}>Ajoute ta première habitude</div>
+            <div style={{ ...CARD, padding: "40px 24px", textAlign: "center", color: T.textMut, ...TYPE.body }}>Ajoute ta première habitude</div>
           ) : (
-            <div style={{ ...CARD, padding: 8, display: "flex", flexDirection: "column", gap: 0 }}>
-              {habits.map(h => {
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {habits.map((h) => {
                 const done = !!(habitHistory[h.id] && habitHistory[h.id][dateKey]);
                 const Ico = iconFor(h);
                 const color = habitColor(h);
@@ -981,12 +988,15 @@ export default function DailyPlannerPage() {
                     }}
                     onDragEnd={() => { setDragHabitId(null); setDragOverHabitId(null); }}
                     style={{
+                      ...CARD,
                       display: "flex", alignItems: "center", gap: 12,
-                      padding: "12px 16px",
-                      borderRadius: 12,
+                      padding: "14px 24px",
                       transition: "background .12s ease, box-shadow .12s ease",
                       opacity: dragHabitId === h.id ? 0.4 : 1,
-                      boxShadow: dragOverHabitId === h.id ? `inset 0 2px 0 ${T.text}` : "none",
+                      /* Le repère de dépôt s'ajoute à l'ombre de la carte au
+                         lieu de la remplacer : sinon la carte survolée perdait
+                         son relief pendant un glisser. */
+                      boxShadow: dragOverHabitId === h.id ? `inset 0 2px 0 ${T.text}, ${T.elevCard}` : T.elevCard,
                       cursor: "grab",
                     }}
                     onMouseEnter={(e) => {
@@ -995,7 +1005,7 @@ export default function DailyPlannerPage() {
                       const ed = e.currentTarget.querySelector("[data-habit-edit]"); if (ed) ed.style.opacity = 1;
                     }}
                     onMouseLeave={(e) => {
-                      e.currentTarget.style.background = "transparent";
+                      e.currentTarget.style.background = T.white;
                       const del = e.currentTarget.querySelector("[data-habit-del]"); if (del) del.style.opacity = 0;
                       const ed = e.currentTarget.querySelector("[data-habit-edit]"); if (ed) ed.style.opacity = 0;
                     }}
@@ -1028,7 +1038,7 @@ export default function DailyPlannerPage() {
                            d'un coup d'œil ce qui reste à faire, l'atténuation
                            en plus donnait à une ligne tenue l'air d'une ligne
                            désactivée. */
-                        fontSize: 13, fontWeight: 600, color: T.text,
+                        ...TYPE.body, fontWeight: 600, color: T.text,
                         textDecoration: done ? "line-through" : "none",
                         overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", lineHeight: 1.2,
                       }}>
@@ -1038,7 +1048,7 @@ export default function DailyPlannerPage() {
                       {(h.time || h.location) && (
                         <div style={{
                           display: "flex", alignItems: "center", gap: 6, marginTop: 2,
-                          fontSize: 11, color: T.textMut, lineHeight: 1.2,
+                          ...TYPE.caption, ...TABULAR, color: T.textMut, lineHeight: 1.2,
                           overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
                         }}>
                           {h.time && (
@@ -1055,7 +1065,7 @@ export default function DailyPlannerPage() {
                         </div>
                       )}
                       {h.description && (
-                        <div style={{ marginTop: 4, fontSize: 11, color: T.textMut, lineHeight: 1.4, whiteSpace: "normal", wordBreak: "break-word" }}>
+                        <div style={{ marginTop: 4, ...TYPE.caption, fontWeight: 400, color: T.textMut, lineHeight: 1.4, whiteSpace: "normal", wordBreak: "break-word" }}>
                           {h.description}
                         </div>
                       )}
@@ -1140,7 +1150,11 @@ function HabitsChart({ habits, history }) {
   const span = Math.max(1, Math.round((todayMs - startMs) / msPerDay) + 1);
   const days = [];
   for (let i = 0; i < span; i++) {
-    const d = new Date(startMs + i * msPerDay);
+    /* Pas en millisecondes : `startMs + i × 24 h` perdait une heure au passage
+       à l'heure d'hiver, chaque jour suivant tombait à 23 h la VEILLE — les
+       dates glissaient d'un cran et la courbe s'arrêtait la veille
+       d'aujourd'hui. Le constructeur par jour du mois, lui, suit le fuseau. */
+    const d = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + i);
     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const done = habits.reduce((acc, h) => acc + (history[h.id]?.[iso] ? 1 : 0), 0);
     const pct = total > 0 ? (done / total) * 100 : 0;
@@ -1149,7 +1163,12 @@ function HabitsChart({ habits, history }) {
   // Courbe SVG — style harmonisé avec les charts du Dashboard (Y labels à droite, lignes droites)
   const VB_W = 1000;
   const VB_H = 180;
-  const padL = 8, padR = 36, padT = 14, padB = 24;
+  /* Les graduations vivent dans une gouttière HORS du tracé (AXIS_W px à
+     droite) : posées par-dessus, elles recouvraient le dernier point — celui
+     du jour, caché sous « 0 % » tant que rien n'est coché. `padR` ne garde que
+     de quoi ne pas couper le repère au bord. */
+  const padL = 8, padR = 8, padT = 14, padB = 24;
+  const AXIS_W = 40;
   const chartW = VB_W - padL - padR;
   const chartH = VB_H - padT - padB;
   const points = days.map((d, i) => {
@@ -1161,33 +1180,34 @@ function HabitsChart({ habits, history }) {
   const pathD = points.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
 
   const yTicks = [0, 50, 100];
-  const xTicks = points.filter((_, i) => i === 0 || i === points.length - 1 || i % 5 === 0);
+  const lastI = points.length - 1;
+  const xTicks = points.filter((_, i) => i === 0 || i === lastI || i % 5 === 0);
+  const todayPt = points[lastI];
 
   return (
-    /* Le titre vit AU-DESSUS de la carte, sur le gris du shell — comme les
-       sections de la page Objectifs. La carte blanche ne porte plus que le
-       tracé. */
-    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      <div style={{ fontSize: 14, fontWeight: 600, color: T.text, letterSpacing: -0.1, padding: "0 4px" }}>
-        Complétion des habitudes
-      </div>
-      <div style={CARD}>
+    /* Le titre rentre DANS la carte, en petites capitales grises : c'est le
+       titre de cellule de la fiche d'un compte et du Daily flow. Posé au-dessus,
+       sur le gris du shell, en gras de 14 px, il était le seul gros titre de la
+       page — et pesait plus lourd que la courbe qu'il annonce. */
+    <div style={{ ...CARD, padding: "20px 24px", display: "flex", flexDirection: "column", gap: 12 }}>
+      <span style={CELL_TITLE}>Complétion des habitudes</span>
+      <div>
       {total === 0 || !firstIso ? (
-        <div style={{ padding: "40px 0", textAlign: "center", color: T.textMut, fontSize: 13 }}>
+        <div style={{ padding: "28px 0", textAlign: "center", color: T.textMut, ...TYPE.body }}>
           {total === 0
             ? "Ajoute des habitudes pour voir ton graphique"
             : "Coche une habitude pour lancer la courbe — elle démarre aujourd'hui"}
         </div>
       ) : (
         <div
-          style={{ position: "relative", width: "100%" }}
+          style={{ position: "relative", marginRight: AXIS_W }}
           onMouseLeave={() => setHoverIdx(null)}
           onMouseMove={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
             const x = e.clientX - rect.left;
             // Le SVG est étiré (preserveAspectRatio="none") : on convertit la
             // position souris en coordonnées du viewBox, puis le long de la zone
-            // réellement tracée [padL, padL+chartW] (padR est réservé à l'axe Y).
+            // réellement tracée [padL, padL+chartW].
             const vbX = rect.width > 0 ? (x / rect.width) * VB_W : 0;
             const ratio = chartW > 0 ? (vbX - padL) / chartW : 0;
             const idx = Math.max(0, Math.min(points.length - 1, Math.round(ratio * (points.length - 1))));
@@ -1204,6 +1224,21 @@ function HabitsChart({ habits, history }) {
               <line x1={points[hoverIdx].x} y1={padT} x2={points[hoverIdx].x} y2={padT + chartH} stroke={T.textMut} strokeWidth="1" strokeOpacity="0.5" vectorEffect="non-scaling-stroke" pointerEvents="none" />
             )}
           </svg>
+
+          {/* Repère du jour : sans lui, le bout de la courbe ne se distinguait
+              pas d'un jour passé — et à 0 % il se confondait avec l'axe. Posé
+              en HTML : dans le SVG étiré, un cercle deviendrait une ellipse. */}
+          {points.length > 1 && todayPt && (
+            <div style={{
+              position: "absolute",
+              left: `${(todayPt.x / VB_W) * 100}%`,
+              top: `${(todayPt.y / VB_H) * 100}%`,
+              transform: "translate(-50%, -50%)",
+              width: 9, height: 9, borderRadius: 999, background: T.kraken,
+              boxShadow: `0 0 0 3px ${T.white}`,
+              pointerEvents: "none",
+            }} />
+          )}
 
 
           {points.length === 1 && (
@@ -1237,7 +1272,7 @@ function HabitsChart({ habits, history }) {
                   background: T.white, color: T.text,
                   border: "none",
                   borderRadius: 12, padding: "10px 12px",
-                  fontSize: 11, lineHeight: 1.4,
+                  ...TYPE.caption, lineHeight: 1.4,
                   minWidth: 170, maxWidth: 260,
                   boxShadow: "var(--elev-overlay)",
                   pointerEvents: "none", zIndex: 5,
@@ -1245,12 +1280,12 @@ function HabitsChart({ habits, history }) {
                 }}>
                   <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginBottom: 6 }}>
                     <span style={{ fontWeight: 600, textTransform: "capitalize" }}>{dateLabel}</span>
-                    <span style={{ color: T.textMut, fontSize: 10, fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>
+                    <span style={{ ...TYPE.caption2, ...TABULAR, color: T.textMut }}>
                       {p.done}/{habits.length} · {Math.round(p.pct)}%
                     </span>
                   </div>
                   {checked.length === 0 ? (
-                    <div style={{ color: T.textMut, fontStyle: "italic", fontSize: 10 }}>
+                    <div style={{ ...TYPE.caption2, color: T.textMut, fontStyle: "italic" }}>
                       Aucune habitude cochée
                     </div>
                   ) : (
@@ -1262,7 +1297,7 @@ function HabitsChart({ habits, history }) {
                         </div>
                       ))}
                       {checked.length > 6 && (
-                        <div style={{ color: T.textMut, fontSize: 10, marginTop: 2 }}>
+                        <div style={{ ...TYPE.caption2, color: T.textMut, marginTop: 2 }}>
                           + {checked.length - 6} autre{checked.length - 6 > 1 ? "s" : ""}
                         </div>
                       )}
@@ -1274,6 +1309,7 @@ function HabitsChart({ habits, history }) {
           })()}
 
           <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: padB, pointerEvents: "none" }}>
+            {/* Pas de libellé pour aujourd'hui : le repère sur la courbe suffit. */}
             {xTicks.filter(p => !p.isToday).map(p => {
               const label = `${String(p.date.getDate()).padStart(2, "0")}/${String(p.date.getMonth() + 1).padStart(2, "0")}`;
               const isFirst = p === points[0];
@@ -1283,9 +1319,8 @@ function HabitsChart({ habits, history }) {
               return (
                 <div key={`xh-${p.iso}`} style={{
                   position: "absolute", left: `${leftPct}%`, bottom: 4,
-                  transform, fontSize: 10,
+                  transform, ...TYPE.caption2, ...TABULAR,
                   color: T.textMut,
-                  fontWeight: 500,
                   whiteSpace: "nowrap",
                 }}>
                   {label}
@@ -1294,12 +1329,12 @@ function HabitsChart({ habits, history }) {
             })}
           </div>
 
-          <div style={{ position: "absolute", top: 0, right: 0, width: 36, height: "100%", pointerEvents: "none" }}>
+          <div style={{ position: "absolute", top: 0, right: -AXIS_W, width: AXIS_W, height: "100%", pointerEvents: "none" }}>
             {yTicks.map(t => {
               const yPx = padT + chartH - (t / 100) * chartH;
               const topPct = (yPx / VB_H) * 100;
               return (
-                <div key={`yh-${t}`} style={{ position: "absolute", top: `${topPct}%`, right: 6, transform: "translateY(-50%)", fontSize: 10, color: T.textMut, fontWeight: 500 }}>{t}%</div>
+                <div key={`yh-${t}`} style={{ position: "absolute", top: `${topPct}%`, right: 6, transform: "translateY(-50%)", ...TYPE.caption2, ...TABULAR, color: T.textMut }}>{t}%</div>
               );
             })}
           </div>

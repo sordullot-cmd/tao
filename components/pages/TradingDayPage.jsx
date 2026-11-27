@@ -2,11 +2,11 @@
 
 import React from "react";
 import {
-  ArrowRight, Check, ChevronDown, ChevronRight,
+  Check, ChevronDown, ChevronRight,
   Flag, ListChecks, Moon, Pencil, Plus, ShieldCheck, Trash2, TrendingUp, X,
 } from "lucide-react";
 import { T, HAIRLINE, FIELD_BG } from "@/lib/ui/tokens";
-import { TYPE } from "@/lib/ui/type";
+import { TYPE, TABULAR } from "@/lib/ui/type";
 import { t, useLang } from "@/lib/i18n";
 import { fmt } from "@/lib/ui/format";
 import { getLocalDateString } from "@/lib/dateUtils";
@@ -53,11 +53,11 @@ import {
   unapplyTaskList,
 } from "@/lib/tradingDay";
 import { GOAL_GROUPS, GOAL_OPS, GOAL_PERIODS, GOAL_TYPES, OP_SYMBOL, evaluateGoal, goalProgress, metricOf, opOf, periodOf, validValue } from "@/lib/sessionGoals";
-import { CARD } from "@/components/ui/da";
+import { CARD, CELL_TITLE, SPLIT, SPLIT_CELL } from "@/components/ui/da";
 import { CheckBox, Field, Input, Modal, PillButton, Select } from "@/components/ui/form";
-import TradesList from "@/components/ui/tradesList";
 import Popover from "@/components/ui/Popover";
 import TradesPage from "@/components/pages/TradesPage";
+import { PreviewSheet, PreviewLine } from "@/components/modals/AccountModals";
 import DictatableTextarea from "@/components/MicDictateButton";
 
 /* ---------------------------------------------------------------------------
@@ -87,11 +87,6 @@ const bodyOf = (content) => {
   const first = lines.findIndex(l => l.trim());
   return lines.slice(first + 1).join(" ").trim();
 };
-
-/* Colonnes du recap : l'heure seule (la carte EST une journée), le compte
-   (une ligne fusionnée annonce « 2 comptes »), puis durée, lots, R et P&L.
-   Les lots d'une ligne fusionnée sont la somme des copies (`mergeExecutions`). */
-const RECAP_COLUMNS = ["symbol", "direction", "time", "account", "duration", "lots", "r", "pnl"];
 
 const readEmotionCache = () => {
   try { return JSON.parse(localStorage.getItem("tao_emotion_tags") || "{}") || {}; } catch { return {}; }
@@ -249,7 +244,7 @@ export default function TradingDayPage({ trades = [], strategies = [], accounts 
   const {
     today, rawStore, setRawStore, store, update, entry,
     routineStore, updateRoutine, routineChecks, setRoutineChecks, taskIds, taskLists, tasksDone,
-    recapState, onRecapChange, rawDayTrades, dayTrades, summary, recapped, toRecap,
+    onRecapChange, rawDayTrades, dayTrades, summary, recapped, toRecap,
     notes, setNotes, applied, goals, goalTrades,
     disciplineOk, recapOk, wrapOk, steps,
   } = useTradingDay(trades);
@@ -288,15 +283,17 @@ export default function TradingDayPage({ trades = [], strategies = [], accounts 
     {
       title: t("day.step.discipline"),
       badge: t("day.xOfY").replace("{d}", String(tasksDone.done)).replace("{n}", String(tasksDone.total)),
-      /* Deux blocs et non une carte coupée en deux colonnes : objectifs et
-         tâches ne se lisent pas pareil — les uns se calculent, les autres se
-         cochent — et chacun a son ajout, ses sets, sa progression. */
+      /* Deux cartes décollées, et non une carte coupée d'un filet : objectifs
+         et tâches ne se lisent pas pareil — les uns se calculent, les autres
+         se cochent — et chacun a son ajout, ses sets, sa progression. Collés,
+         ils se confondaient en un seul bloc. Le dedans garde la grammaire du
+         bandeau (titres en capitales, chiffre en grand). */
       split: true,
       body: (
-        <TwoColumns gap={16}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "flex-start" }}>
           {/* `data-row` et non `data-card` : la règle d'effacement des actions
               sans le soulèvement au survol, qui ferait bouger tout le bloc. */}
-          <div data-row style={{ ...CARD, padding: 20, minWidth: 0 }}>
+          <div data-row style={{ ...CARD, flex: "1 1 320px", minWidth: 0, padding: "20px 24px", boxSizing: "border-box" }}>
             <GoalsColumn
               sets={store.goalSets}
               applied={applied}
@@ -308,7 +305,7 @@ export default function TradingDayPage({ trades = [], strategies = [], accounts 
               onDelete={deleteGoalSet}
             />
           </div>
-          <div data-row style={{ ...CARD, padding: 20, minWidth: 0 }}>
+          <div data-row style={{ ...CARD, flex: "1 1 320px", minWidth: 0, padding: "20px 24px", boxSizing: "border-box" }}>
             <TasksColumn
               lists={routineStore.lists}
               applied={taskLists}
@@ -327,7 +324,7 @@ export default function TradingDayPage({ trades = [], strategies = [], accounts 
               }}
             />
           </div>
-        </TwoColumns>
+        </div>
       ),
     },
     {
@@ -338,11 +335,7 @@ export default function TradingDayPage({ trades = [], strategies = [], accounts 
       split: true,
       body: (
         <RecapPanel
-          dayTrades={dayTrades}
           rawDayTrades={rawDayTrades}
-          summary={summary}
-          recapped={recapped}
-          recapState={recapState}
           accounts={accounts}
           strategies={strategies}
           onRecapChange={onRecapChange}
@@ -382,19 +375,34 @@ export default function TradingDayPage({ trades = [], strategies = [], accounts 
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16, fontFamily: "var(--font-sans)" }} className="anim-1">
-      {/* Les trois étapes en carrés de taille fixe, le résumé de la journée
-          prend le reste de la rangée : rectangle de la même hauteur, toujours
-          à droite. Une grille et non un flex qui passe à la ligne : le résumé
-          y tombait sous les carrés dès que la zone de contenu se resserrait.
-          Il ne descend qu'en mobile (globals.css). */}
-      <div className="tao-day-head" style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: 24, alignItems: "stretch" }}>
-        <div role="tablist" aria-label={t("nav.day")} style={{ display: "flex", gap: 24 }}>
+      {/* La découpe du bandeau de la page d'un compte — une seule pièce
+          coupée par des filets plutôt que quatre cartes —, mais tout sur le
+          blanc : les étapes d'abord, qu'on vient faire, le bilan en dernier,
+          qui en est le résultat. Pas d'aplat d'accent : il éteignait le vert,
+          le rouge et l'ambre des pastilles et du P&L. Le `flex-wrap` passe le
+          bilan sous les étapes quand la largeur manque, sans media query. */}
+      <section
+        aria-label={t("day.summaryTitle")}
+        style={{
+          ...CARD, borderRadius: 10, color: T.text, overflow: "hidden",
+          display: "flex", alignItems: "stretch", flexWrap: "wrap",
+          minHeight: 146, padding: 0, boxSizing: "border-box",
+        }}
+      >
+        <div
+          role="tablist"
+          aria-label={t("nav.day")}
+          style={{
+            flex: "2 1 480px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
+            rowGap: 14, minWidth: 0, padding: "14px 16px", boxSizing: "border-box",
+          }}
+        >
           {steps.map((s, i) => (
-            <StepCard key={i} {...s} open={openStep === i} onToggle={() => toggle(i)} />
+            <StepTile key={i} {...s} first={i === 0} open={openStep === i} dim={openStep !== -1 && openStep !== i} onToggle={() => toggle(i)} />
           ))}
         </div>
-        <DaySummaryCard summary={summary} />
-      </div>
+        <DaySummary summary={summary} />
+      </section>
 
       {panel && (
         <section
@@ -433,8 +441,8 @@ export default function TradingDayPage({ trades = [], strategies = [], accounts 
    la chaîne ne dirait plus rien de la routine.
 
    Même grammaire que les carrés de la page : tuile grise et icône à l'accent,
-   pastilles à liseré, barre toujours à l'accent. Aucun vert pour une étape
-   réussie : la coche et le maillon à l'accent suffisent à le dire. */
+   barre toujours à l'accent. Aucun vert pour une étape réussie : la coche et
+   le maillon à l'accent suffisent à le dire. */
 const RING = 40;
 const RING_R = 18;
 const RING_LEN = 2 * Math.PI * RING_R;
@@ -465,8 +473,10 @@ export function DayFlowSummary({ trades = [], onOpen, header = null }) {
 
   return (
     <div style={{ ...CARD, display: "flex", flexDirection: "column", padding: 0 }}>
-      {header && <div style={{ padding: "16px 16px 0" }}>{header}</div>}
-      <div role="group" aria-label={t("nav.dailyFlow")} style={{ display: "grid", gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))`, padding: "16px 8px 12px" }}>
+      {/* Retrait de 24 px, celui des cellules de la fiche d'un compte : le
+          titre s'aligne sur les cartes du tableau de bord posées dessous. */}
+      {header && <div style={{ padding: "16px 24px 0" }}>{header}</div>}
+      <div role="group" aria-label={t("nav.dailyFlow")} style={{ display: "grid", gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))`, padding: "16px 16px 16px" }}>
         {steps.map((s, i) => {
           const Icon = s.icon;
           const state = stateOf(i);
@@ -485,7 +495,7 @@ export function DayFlowSummary({ trades = [], onOpen, header = null }) {
               aria-label={`${s.title} — ${state === "locked" ? `${t("day.locked")}, ${t("day.lockedHint")}` : status}`}
               aria-current={state === "current" ? "step" : undefined}
               style={{
-                position: "relative", display: "flex", flexDirection: "column", alignItems: "center", gap: 8,
+                position: "relative", display: "flex", flexDirection: "column", alignItems: "center", gap: 10,
                 minWidth: 0, padding: "4px 4px 6px", border: "none", background: "transparent",
                 cursor: onOpen ? "pointer" : "default", fontFamily: "inherit", color: T.text,
               }}
@@ -519,15 +529,17 @@ export function DayFlowSummary({ trades = [], onOpen, header = null }) {
                 {state === "done" ? <Check size={17} strokeWidth={2.5} /> : <Icon size={17} strokeWidth={1.75} />}
               </span>
 
-              <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, minWidth: 0, width: "100%", textAlign: "center" }}>
+              {/* Le titre en petites capitales grises, le statut dessous en
+                  chiffre : la lecture des cellules du nouveau style, posée
+                  sous le rond au lieu d'un libellé de bouton en gras. */}
+              <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3, minWidth: 0, width: "100%", textAlign: "center" }}>
                 <span style={{
-                  ...TYPE.label, fontWeight: state === "current" ? 600 : 500,
-                  color: state === "locked" ? T.textMut : T.text,
+                  ...CELL_TITLE, color: state === "current" ? T.textSub : T.textMut,
                   overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%",
                 }}>{s.title}</span>
                 <span style={{
-                  ...TYPE.caption, fontVariantNumeric: "tabular-nums",
-                  color: state === "locked" ? T.textMut : T.textSub,
+                  ...TYPE.callout, ...TABULAR, fontWeight: state === "current" ? 600 : 500,
+                  color: state === "locked" ? T.textMut : T.text,
                   overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%",
                 }}>{status}</span>
               </span>
@@ -538,10 +550,10 @@ export function DayFlowSummary({ trades = [], onOpen, header = null }) {
       {/* Ce qui reste à faire, en deux lignes qui se déplient : le compte se
           lit fermé, la liste s'ouvre sur place. Les tâches se cochent d'ici
           — c'est la même coche que la page Discipline —, les trades mènent à
-          la page, où le recap a son panneau. */}
-      {/* Fond blanc comme la carte : un liseré suffit à grouper les deux
-          lignes, un aplat gris les faisait lire comme un champ désactivé. */}
-      <div style={{ margin: "0 12px 12px", borderRadius: 12, background: T.white, border: `1px solid ${HAIRLINE}`, overflow: "hidden" }}>
+          la page, où le recap a son panneau.
+          Deux bandes de la carte sous un filet pleine largeur, plutôt qu'un
+          encadré arrondi dans la carte : c'était une carte dans la carte. */}
+      <div style={{ borderTop: `1px solid ${HAIRLINE}` }}>
         <TodoRow
           icon={ListChecks}
           label={t("day.stat.tasks")}
@@ -568,7 +580,8 @@ export function DayFlowSummary({ trades = [], onOpen, header = null }) {
               </button>
             ))}
         </TodoRow>
-        <div aria-hidden style={{ height: 1, margin: "0 14px", background: HAIRLINE }} />
+      </div>
+      <div style={{ borderTop: `1px solid ${HAIRLINE}` }}>
         <TodoRow
           icon={TrendingUp}
           label={t("day.stat.toRecap")}
@@ -593,8 +606,8 @@ export function DayFlowSummary({ trades = [], onOpen, header = null }) {
                 >
                   <span style={{ ...TYPE.body, fontWeight: 600, color: T.text }}>{tr.symbol}</span>
                   <span style={{ ...TYPE.label, color: T.textSub, textTransform: "capitalize" }}>{tr.direction}</span>
-                  {at && <span style={{ ...TYPE.label, color: T.textMut, fontVariantNumeric: "tabular-nums" }}>{at}</span>}
-                  <span style={{ ...TYPE.body, marginLeft: "auto", color: pnlColor(pnl), fontVariantNumeric: "tabular-nums" }}>{signed(pnl)}</span>
+                  {at && <span style={{ ...TYPE.label, ...TABULAR, color: T.textMut }}>{at}</span>}
+                  <span style={{ ...TYPE.body, ...TABULAR, marginLeft: "auto", color: pnlColor(pnl) }}>{signed(pnl)}</span>
                   <ChevronRight size={13} aria-hidden style={{ color: T.textMut, flexShrink: 0 }} />
                 </button>
               );
@@ -606,15 +619,15 @@ export function DayFlowSummary({ trades = [], onOpen, header = null }) {
 }
 
 const TODO_ITEM = {
-  width: "100%", display: "flex", alignItems: "center", gap: 10, minHeight: 36, padding: "0 14px",
+  width: "100%", display: "flex", alignItems: "center", gap: 10, minHeight: 36, padding: "0 24px",
   border: "none", background: "transparent", cursor: "pointer", fontFamily: "inherit", textAlign: "left",
   transition: "background var(--dur-fast) var(--ease-out)",
 };
 
 /* Une ligne « à faire » : l'icône, ce qu'on compte et où on en est, puis le
-   nombre qui attend. Le nombre est la seule chose en couleur — ambre tant
-   qu'il reste quelque chose, une coche grise sinon : à zéro, rien à signaler.
-   Toute la ligne est le bouton qui déplie la liste. */
+   nombre qui attend — un point ambre devant tant qu'il reste quelque chose,
+   une coche grise sinon : à zéro, rien à signaler. Toute la ligne est le
+   bouton qui déplie la liste. */
 function TodoRow({ icon: Icon, label, sub, count, open, onToggle, children }) {
   const id = React.useId();
   return (
@@ -625,7 +638,7 @@ function TodoRow({ icon: Icon, label, sub, count, open, onToggle, children }) {
         aria-controls={id}
         onClick={onToggle}
         style={{
-          width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "12px 14px",
+          width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "12px 24px",
           border: "none", background: "transparent", cursor: "pointer", fontFamily: "inherit", textAlign: "left",
         }}
       >
@@ -640,11 +653,10 @@ function TodoRow({ icon: Icon, label, sub, count, open, onToggle, children }) {
           <span style={{ ...TYPE.caption, color: T.textSub, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sub}</span>
         </span>
         {count > 0 ? (
-          <span style={{
-            minWidth: 24, height: 24, padding: "0 7px", borderRadius: 999, flexShrink: 0, boxSizing: "border-box",
-            display: "inline-flex", alignItems: "center", justifyContent: "center",
-            border: `1px solid ${T.amber}`, color: T.amber, ...TYPE.label, fontWeight: 600, fontVariantNumeric: "tabular-nums",
-          }}>{count}</span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, flexShrink: 0, ...TYPE.callout, ...TABULAR, fontWeight: 600, color: T.text }}>
+            <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", background: T.amber }} />
+            {count}
+          </span>
         ) : (
           <Check size={15} strokeWidth={2.25} aria-hidden style={{ color: T.textMut, flexShrink: 0 }} />
         )}
@@ -663,76 +675,63 @@ function TodoRow({ icon: Icon, label, sub, count, open, onToggle, children }) {
 }
 
 function TodoEmpty({ children }) {
-  return <div style={{ ...TYPE.label, color: T.textMut, padding: "6px 14px 4px" }}>{children}</div>;
+  return <div style={{ ...TYPE.label, color: T.textMut, padding: "6px 24px 4px" }}>{children}</div>;
 }
 
 /* ── Cartes d'étape ──────────────────────────────────────────────────────── */
 
-function StepCard({ icon: Icon, title, subtitle, done, big, unit, line, progress, badge, open, onToggle }) {
+/* Une étape, cellule du bandeau. Sur le blanc, les pastilles retrouvent leurs
+   teintes (ambre à faire, rouge franchi) : c'est ce que l'aplat d'accent
+   éteignait. */
+function StepTile({ title, done, big, unit, line, progress, badge, open, dim, onToggle, first }) {
   return (
-    /* Toute la carte est l'onglet : un bouton « Ouvrir » en bas doublait un
-       geste que le carré entier invite déjà à faire. Un `div` et non un
-       `button`, qui n'accepte pas les blocs qu'elle contient ; le clavier
-       (Entrée, Espace) est donc repris à la main. */
-    <div
-      role="tab"
-      tabIndex={0}
-      aria-selected={open}
-      aria-label={`${title} — ${open ? t("day.hide") : t("day.openBtn")}`}
-      onClick={onToggle}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onToggle(); }
-      }}
-      style={{
-      ...CARD, display: "flex", flexDirection: "column", gap: 14, minWidth: 0, padding: 16,
-      cursor: "pointer", outlineOffset: 2,
-      /* Carrée : la hauteur suit la largeur de la colonne. L'en-tête reste en
-         haut, le chiffre et la barre descendent en bas (`marginTop: auto`). */
-      aspectRatio: "1 / 1", width: 240, flexShrink: 0, boxSizing: "border-box",
-      /* Pas de liseré sur l'étape ouverte : son bouton, passé en plein, et le
-         panneau déplié juste dessous suffisent à la désigner. */
-    }}>
-      {/* La pastille et la coche sur la ligne du titre, à droite : posées sur
-          une rangée à elles au-dessus, elles flottaient sans rien à quoi
-          s'aligner. Une coche une fois l'étape faite, aucun rang numéroté. */}
-      <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
-        <span aria-hidden style={{
-          width: 36, height: 36, borderRadius: 10, flexShrink: 0, background: FIELD_BG,
-          display: "inline-flex", alignItems: "center", justifyContent: "center", color: T.brand,
-        }}>
-          <Icon size={17} strokeWidth={1.75} />
-        </span>
-        <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flex: 1 }}>
-          <span style={{ ...TYPE.headline, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</span>
-          <span style={{ ...TYPE.label, color: T.textSub, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{subtitle}</span>
-        </span>
-        {(badge || done) && (
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-            {badge && <Badge tone={badge.tone}>{badge.text}</Badge>}
-            {done && (
-              /* La même pastille ovale que « 2 à relire » : une étape finie se
-                 lit au même endroit et dans la même forme qu'une étape en cours,
-                 seule la coche change. Ni aplat ni vert : une étape réussie
-                 n'a pas à crier plus fort que celle qui reste à faire. */
-              <Badge>
-                <Check size={11} strokeWidth={2.5} aria-hidden style={{ marginRight: 3 }} />
-                {t("day.done")}
-              </Badge>
-            )}
+    /* Le filet appartient à la cellule, la zone cliquable à son intérieur. */
+    <div style={{ borderLeft: first ? "none" : `1px solid ${HAIRLINE}`, paddingLeft: first ? 0 : 8, paddingRight: 8, minWidth: 0, display: "flex" }}>
+      {/* Toute la cellule est l'onglet. Un `div` et non un `button`, qui
+          n'accepte pas les blocs qu'elle contient ; le clavier (Entrée,
+          Espace) est donc repris à la main. */}
+      <div
+        role="tab"
+        tabIndex={0}
+        aria-selected={open}
+        aria-label={`${title} — ${open ? t("day.hide") : t("day.openBtn")}`}
+        onClick={onToggle}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onToggle(); }
+        }}
+        style={{
+          flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 3,
+          padding: "8px 12px", borderRadius: 8, cursor: "pointer", outlineOffset: 2,
+          /* L'étape ouverte ne porte aucun décor : ce sont les AUTRES qui
+             s'effacent. Un aplat gris ou un trait d'accent ajoutaient un objet
+             de plus au bandeau ; ici rien ne s'ajoute. Rien d'ouvert, tout
+             reste net. Le survol les rallume en partie : elles restent
+             cliquables et doivent le montrer. */
+          opacity: dim ? 0.45 : 1,
+          transition: "opacity var(--dur-base) var(--ease-out)",
+        }}
+        onMouseEnter={(e) => { if (dim) e.currentTarget.style.opacity = "0.8"; }}
+        onMouseLeave={(e) => { if (dim) e.currentTarget.style.opacity = "0.45"; }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, marginBottom: "auto", paddingBottom: 10 }}>
+          <span style={{ ...TYPE.caption2, textTransform: "uppercase", color: T.textMut, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {title}
           </span>
-        )}
-      </div>
-
-      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0, marginTop: "auto" }}>
-        <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
-          <span style={{ ...TYPE.display, color: T.text, fontVariantNumeric: "tabular-nums" }}>{big}</span>
-          {unit && <span style={{ ...TYPE.body, color: T.textSub }}>{unit}</span>}
+          {badge && <Badge tone={badge.tone}>{badge.text}</Badge>}
+          {done && (
+            <Badge>
+              <Check size={12} strokeWidth={2.5} aria-hidden style={{ color: T.green, marginRight: -2 }} />
+              {t("day.done")}
+            </Badge>
+          )}
         </div>
-        <span style={{ ...TYPE.label, color: T.textSub, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{line}</span>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 6, minWidth: 0 }}>
+          <span style={{ ...TYPE.title2, ...TABULAR, color: T.text, whiteSpace: "nowrap" }}>{big}</span>
+          {unit && <span style={{ ...TYPE.caption, color: T.textSub, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{unit}</span>}
+        </div>
+        <span style={{ ...TYPE.caption, ...TABULAR, color: T.textSub, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", marginBottom: 8 }}>{line}</span>
+        <ProgressBar value={progress} />
       </div>
-
-      <ProgressBar value={progress} />
-
     </div>
   );
 }
@@ -752,50 +751,54 @@ function ProgressBar({ value }) {
 
 /* ── Résumé de la journée ────────────────────────────────────────────────── */
 
-/* Ce qu'a donné la journée, à côté de ce qu'il reste à faire : le net en
-   grand, les trois repères qui le qualifient, et la courbe qui dit comment on
-   y est arrivé. */
-function DaySummaryCard({ summary }) {
+/* La dernière cellule du bandeau, après les étapes dont elle est le
+   résultat : ce qu'a donné la journée — le net en grand, les trois repères
+   qui le qualifient, et la courbe qui dit comment on y est arrivé. */
+function DaySummary({ summary }) {
   return (
-    <section aria-label={t("day.summaryTitle")} style={{
-      ...CARD, minWidth: 0, padding: 20,
-      display: "flex", flexDirection: "column", gap: 14,
+    <div style={{
+      flex: "1 1 300px", minWidth: 0, padding: "20px 24px", boxSizing: "border-box",
+      boxShadow: `-1px 0 0 ${HAIRLINE}, 0 -1px 0 ${HAIRLINE}`,
+      display: "flex", flexDirection: "column", gap: 10,
     }}>
-      <span style={{ ...TYPE.headline, color: T.text }}>{t("day.summaryTitle")}</span>
-      <span style={{ ...TYPE.display, color: pnlColor(summary.net), fontVariantNumeric: "tabular-nums" }}>{signed(summary.net)}</span>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 20px" }}>
+      <span style={{ ...TYPE.caption2, textTransform: "uppercase", opacity: 0.55 }}>{t("day.summaryTitle")}</span>
+      <span style={{ ...TYPE.title2, ...TABULAR, color: pnlColor(summary.net) }}>{signed(summary.net)}</span>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px" }}>
         <InlineStat label={t("common.trades")} value={String(summary.count)} />
         <InlineStat label={t("day.wonLost")} value={`${summary.wins} / ${summary.count - summary.wins}`} />
         <InlineStat label={t("common.winRate")} value={summary.winRate != null ? `${Math.round(summary.winRate)}%` : "—"} />
       </div>
-      <div style={{ marginTop: "auto" }}>
+      <div style={{ marginTop: "auto", paddingTop: 4 }}>
         <DayCurve points={summary.curve} />
       </div>
-    </section>
+    </div>
   );
 }
 
 /* ── Briques ──────────────────────────────────────────────────────────────── */
 
-/* La pastille de la page Comptes — liseré fin, pas d'aplat, pas d'icône —
-   et trois teintes seulement, une par sens : vert tenu, ambre à faire, rouge
-   franchi. Le reste en gris. Sans aucune couleur la page virait au noir et
-   blanc ; avec un aplat et une icône par pastille, elle criait. */
+/* Un état, pas une pastille : un point de couleur et son libellé, sans
+   contour. Les pastilles à liseré faisaient de chaque état un petit bouton
+   — on cherchait à cliquer dessus, et posées à côté des titres elles
+   rivalisaient avec eux. Trois teintes seulement, une par sens : vert tenu,
+   ambre à faire, rouge franchi. Le neutre n'a pas de point : un simple
+   compte (« 2 sur 5 ») n'a rien à signaler. Le texte reste gris, seul le
+   point porte la couleur : c'est assez pour l'œil, sans crier. */
 const TONES = {
-  green:   { border: T.green, ink: T.green },
-  amber:   { border: T.amber, ink: T.amber },
-  red:     { border: T.red, ink: T.red },
-  neutral: { border: T.border, ink: T.textSub },
+  green:   T.green,
+  amber:   T.amber,
+  red:     T.red,
+  neutral: null,
 };
 
 function Badge({ tone = "neutral", children }) {
-  const c = TONES[tone] || TONES.neutral;
+  const dot = TONES[tone] ?? null;
   return (
     <span style={{
-      display: "inline-flex", alignItems: "center", padding: "2px 8px", borderRadius: 999,
-      border: `1px solid ${c.border}`, background: T.bg, color: c.ink, ...TYPE.caption,
-      whiteSpace: "nowrap", flexShrink: 0,
+      display: "inline-flex", alignItems: "center", gap: 6, ...TYPE.caption,
+      color: T.textSub, whiteSpace: "nowrap", flexShrink: 0,
     }}>
+      {dot && <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", background: dot, flexShrink: 0 }} />}
       {children}
     </span>
   );
@@ -856,32 +859,32 @@ function QuietLink({ icon: Icon, children, ...rest }) {
 
 /* Deux colonnes qui s'empilent d'elles-mêmes sous 320 px chacune : pas de
    point de rupture à tenir à jour, la largeur de la carte décide. */
-function TwoColumns({ children, gap = 32 }) {
+/**
+ * En-tête de colonne, dessiné comme une étape du bandeau : le titre en
+ * capitales, le compte en grand (« 2 / 5 tenus »), puis la jauge.
+ */
+function ColumnHead({ title, done = 0, total = 0, unit, action, children }) {
   return (
-    <div style={{
-      display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))",
-      gap, alignItems: "start",
-    }}>
-      {children}
-    </div>
-  );
-}
-
-/** En-tête de colonne : titre + compte (et une action à droite), la jauge, puis ses commandes. */
-function ColumnHead({ title, count, progress, action, children }) {
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      <div style={{ display: "flex", alignItems: "baseline", gap: 8, minHeight: 28 }}>
-        <span style={{ ...TYPE.title3, fontWeight: 600, color: T.text }}>{title}</span>
-        {count && <span style={{ ...TYPE.label, color: T.textSub, fontVariantNumeric: "tabular-nums" }}>{count}</span>}
+    <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 28 }}>
+        <span style={{ ...CELL_TITLE, flex: 1, minWidth: 0 }}>{title}</span>
         {/* « Ajouter » et « Créer » ne paraissent qu'au survol du bloc (ou au
             focus clavier) — cf. `[data-card-actions]` dans globals.css, qui
             les laisse affichés sur écran tactile, faute de survol. */}
-        {action && <span data-card-actions style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 4 }}>{action}</span>}
+        {action && <span data-card-actions style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>{action}</span>}
       </div>
-      {/* La jauge seulement quand il y a de quoi la remplir : vide, elle
-          annonçait un retard là où il n'y a encore rien à faire. */}
-      {progress != null && <ProgressBar value={progress} />}
+      {/* Le chiffre et la jauge seulement quand il y a de quoi les remplir :
+          « 0 / 0 » et une barre vide annonçaient un retard là où il n'y a
+          encore rien à faire. */}
+      {total > 0 && (
+        <>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 6, minWidth: 0 }}>
+            <span style={{ ...TYPE.title2, ...TABULAR, color: T.text, whiteSpace: "nowrap" }}>{done}</span>
+            <span style={{ ...TYPE.caption, color: T.textSub, whiteSpace: "nowrap" }}>/ {total} {unit}</span>
+          </div>
+          <div style={{ marginTop: 8 }}><ProgressBar value={done / total} /></div>
+        </>
+      )}
       {children &&<div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>{children}</div>}
     </div>
   );
@@ -911,17 +914,18 @@ function Empty({ children }) {
 function SetCard({ title, meta, badge, onUnapply, onEdit, children }) {
   const [open, setOpen] = React.useState(true);
   return (
-    /* Blanc sur blanc, le set se fondait dans le bloc et ses lignes dans son
-       en-tête. Le fond teinté le détache sans ajouter de cadre, et la surface
-       blanche intérieure dit d'un coup d'œil où commencent les lignes. */
-    <div data-set style={{ background: FIELD_BG, borderRadius: 12, padding: 4 }}>
+    /* À plat sur le blanc, comme les cellules du bandeau du haut : un filet
+       au-dessus du set le détache du précédent. Le fond teinté et la surface
+       blanche intérieure faisaient du set une carte dans la carte — un
+       troisième niveau que le haut de page n'a pas. */
+    <div data-set style={{ borderTop: `1px solid ${HAIRLINE}`, paddingTop: 4 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 6, paddingRight: 4 }}>
         <button
           type="button"
           onClick={() => setOpen(v => !v)}
           aria-expanded={open}
           style={{
-            flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 8, padding: "8px 6px 8px 8px",
+            flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 8, padding: "8px 6px 8px 0",
             background: "none", border: "none", cursor: "pointer", font: "inherit", textAlign: "left",
           }}
         >
@@ -945,7 +949,9 @@ function SetCard({ title, meta, badge, onUnapply, onEdit, children }) {
         {badge}
       </div>
       {open && (
-        <div style={{ background: T.white, borderRadius: 9, overflow: "hidden" }}>
+        /* Les lignes rentrent de 14 px dans leurs cellules : la marge
+           négative les rend à l'alignement du titre du set. */
+        <div style={{ margin: "0 -14px" }}>
           {React.Children.toArray(children).map((child, i) => (
             <React.Fragment key={i}>
               {i > 0 && <div aria-hidden style={{ borderTop: `1px solid ${HAIRLINE}`, margin: "0 14px" }} />}
@@ -1118,8 +1124,9 @@ function GoalsColumn({ sets, applied, trades, progress, onApply, onUnapply, onSa
     <div style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
       <ColumnHead
         title={t("day.goals")}
-        count={t("day.xOfYMet").replace("{d}", String(progress.done)).replace("{n}", String(progress.total))}
-        progress={progress.total ? progress.done / progress.total : null}
+        done={progress.done}
+        total={progress.total}
+        unit={t("day.metLower")}
         /* Tant que le bloc est vide, ajouter EST l'action : deux vrais boutons.
            Dès qu'il a du contenu, ce n'est plus qu'un complément — deux mots
            gris à côté du titre, qui ne passent plus devant le contenu. */
@@ -1241,7 +1248,7 @@ function StatusGlyph({ kind }) {
 }
 
 function GoalLine({ title, desc, value, valueColor, glyph, status }) {
-  const tone = TONES[status?.tone] || TONES.neutral;
+  const tone = TONES[status?.tone] || T.textSub;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px" }}>
       <StatusGlyph kind={glyph} />
@@ -1253,7 +1260,7 @@ function GoalLine({ title, desc, value, valueColor, glyph, status }) {
         {value != null && (
           <span style={{ ...TYPE.callout, fontWeight: 600, color: valueColor, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{value}</span>
         )}
-        {status && <span style={{ ...TYPE.caption, color: tone.ink, whiteSpace: "nowrap" }}>{status.text}</span>}
+        {status && <span style={{ ...TYPE.caption, color: tone, whiteSpace: "nowrap" }}>{status.text}</span>}
       </span>
     </div>
   );
@@ -1321,23 +1328,65 @@ function GoalSetModal({ set, onClose, onSave, onDelete }) {
     });
   };
 
+  /* L'aperçu : le set tel qu'il s'appliquera à la séance — son nom, sa
+     fenêtre, puis chaque objectif lu comme une règle (« P&L ≥ 100 »). Dans
+     les seules listes déroulantes, on réglait trois menus par ligne sans
+     jamais relire la phrase qu'ils formaient. Une ligne encore incomplète
+     reste grisée, avec un tiret à la place du seuil. */
+  const preview = (
+    <>
+      <div style={{
+        width: 48, height: 48, borderRadius: "50%", flexShrink: 0, background: T.white, color: T.brand,
+        display: "inline-flex", alignItems: "center", justifyContent: "center",
+      }}>
+        <Flag size={20} strokeWidth={1.75} />
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <div style={{ ...TYPE.title3, color: name.trim() ? T.text : T.textMut, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {name.trim() || t("day.goalSetNamePh")}
+        </div>
+        <div style={{ ...TYPE.label, color: T.textSub }}>{t(`day.periodName.${period}`)}</div>
+      </div>
+      <div style={{ height: 1, background: HAIRLINE }} />
+      <PreviewLine label={`${t("day.goals")} · ${rows.length}`}>
+        {rows.length === 0 ? (
+          <span style={{ color: T.textMut, fontWeight: 400 }}>{t("day.noMetrics")}</span>
+        ) : (
+          <span style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
+            {parsed.map(({ r: row, value }) => (
+              <span key={row.key} style={{ display: "flex", alignItems: "baseline", gap: 6, minWidth: 0, color: value == null ? T.textMut : T.text }}>
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{t(`day.goalType.${row.type}`)}</span>
+                <span style={{ ...TABULAR, flexShrink: 0, color: T.textSub }}>{OP_SYMBOL[row.op]} {value == null ? "—" : row.raw}</span>
+              </span>
+            ))}
+          </span>
+        )}
+      </PreviewLine>
+    </>
+  );
+
   return (
-    <Modal
+    <PreviewSheet
       title={editing ? t("day.editGoalSet") : t("day.createGoalSet")}
-      width={640}
       onClose={onClose}
-      onDelete={onDelete}
-      deleteLabel={t("day.deleteSet")}
+      preview={preview}
       footer={(
         <>
+          {/* La suppression rejoint le pied, à l'opposé de l'enregistrement :
+              en texte rouge, elle se trouve sans rivaliser avec lui. */}
+          {onDelete && (
+            <PillButton variant="ghost" onClick={onDelete} style={{ marginRight: "auto", color: T.red }}>
+              <Trash2 size={13} /> {t("day.deleteSet")}
+            </PillButton>
+          )}
           <PillButton variant="ghost" onClick={onClose}>{t("day.cancel")}</PillButton>
           <PillButton variant="primary" disabled={!valid} onClick={save}>{editing ? t("day.save") : t("day.create")}</PillButton>
         </>
       )}
     >
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-        <div style={{ display: "flex", gap: 12, alignItems: "flex-end" }}>
-          <Field label={t("day.setName")} style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
+          <Field label={t("day.setName")} style={{ flex: "1 1 200px", minWidth: 0 }}>
             <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={t("day.goalSetNamePh")} />
           </Field>
           <Field label={t("day.goalPeriod")} style={{ width: 160, flexShrink: 0 }}>
@@ -1385,7 +1434,7 @@ function GoalSetModal({ set, onClose, onSave, onDelete }) {
           </div>
         </Field>
       </div>
-    </Modal>
+    </PreviewSheet>
   );
 }
 
@@ -1406,8 +1455,9 @@ function TasksColumn({ lists, applied, checks, progress, onToggle, onApply, onUn
     <div style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
       <ColumnHead
         title={t("day.tasks")}
-        count={t("day.xOfYDone").replace("{d}", String(progress.done)).replace("{n}", String(progress.total))}
-        progress={progress.total ? progress.done / progress.total : null}
+        done={progress.done}
+        total={progress.total}
+        unit={t("day.doneLower")}
         /* Tant que le bloc est vide, ajouter EST l'action : deux vrais boutons.
            Dès qu'il a du contenu, ce n'est plus qu'un complément — deux mots
            gris à côté du titre, qui ne passent plus devant le contenu. */
@@ -1465,8 +1515,45 @@ function TaskListModal({ list, onClose, onSave, onDelete }) {
   const [name, setName] = React.useState(list?.name ?? "");
   const [items, setItems] = React.useState(() => (list?.items ?? []).map(it => ({ ...it })));
   const valid = name.trim().length > 0;
+  /* L'aperçu de la fiche : la liste telle qu'elle se cochera dans l'étape du
+     jour — son nom, puis ses tâches dans l'ordre. À droite, ce ne sont que des
+     champs empilés, où une ligne laissée vide passe inaperçue ; ici elle se
+     voit, en gris. */
+  const filled = items.filter(it => it.label.trim()).length;
+  const preview = (
+    <>
+      <div style={{
+        width: 48, height: 48, borderRadius: "50%", flexShrink: 0, background: T.white, color: T.brand,
+        display: "inline-flex", alignItems: "center", justifyContent: "center",
+      }}>
+        <ListChecks size={20} strokeWidth={1.75} />
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <div style={{ ...TYPE.title3, color: name.trim() ? T.text : T.textMut, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {name.trim() || t("day.taskListNamePh")}
+        </div>
+        <div style={{ ...TYPE.label, ...TABULAR, color: T.textSub }}>{filled} {t("day.tasks").toLowerCase()}</div>
+      </div>
+      <div style={{ height: 1, background: HAIRLINE }} />
+      <PreviewLine label={`${t("day.tasks")} · ${items.length}`}>
+        {items.length === 0 ? (
+          <span style={{ color: T.textMut, fontWeight: 400 }}>{t("day.noTasks")}</span>
+        ) : (
+          <span style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
+            {items.map(it => (
+              <span key={it.id} style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, color: it.label.trim() ? T.text : T.textMut }}>
+                <Check size={12} strokeWidth={2} style={{ flexShrink: 0, color: T.textMut }} aria-hidden="true" />
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{it.label.trim() || "—"}</span>
+              </span>
+            ))}
+          </span>
+        )}
+      </PreviewLine>
+    </>
+  );
   return (
     <Modal
+      preview={preview}
       title={editing ? t("day.editTaskList") : t("day.createTaskList")}
       width={520}
       onClose={onClose}
@@ -1517,90 +1604,25 @@ function TaskListModal({ list, onClose, onSave, onDelete }) {
 
 /* ── 2. Trade recap ──────────────────────────────────────────────────────── */
 
-function RecapPanel({ dayTrades, rawDayTrades, summary, recapped, recapState, accounts, strategies, onRecapChange }) {
-  const [recapId, setRecapId] = React.useState(null);
-  const recapTrade = dayTrades.find(tr => tr.id === recapId) || null;
-  // Plus récent en haut, comme la liste repliée du tableau de bord.
-  const newestFirst = React.useMemo(() => [...dayTrades].reverse(), [dayTrades]);
-
+/* La page Trades elle-même, en mode embarqué (comme sur la fiche d'une
+   stratégie) : même tableau, mêmes colonnes, même panneau de revue à droite
+   au clic sur une ligne. Une liste maison, si proche fût-elle, finissait
+   toujours par dériver du tableau qu'on a sous les yeux le reste du temps.
+   Elle reçoit les exécutions BRUTES du jour : c'est elle qui regroupe les
+   copies d'un même ordre, comme sur la page Trades. Ses écritures de revue
+   remontent par `onRecapChange` jusqu'aux compteurs de l'étape. */
+function RecapPanel({ rawDayTrades, accounts, strategies, onRecapChange }) {
+  if (rawDayTrades.length === 0) {
+    return <div style={{ ...CARD, padding: 20 }}><Empty>{t("day.noTrades")}</Empty></div>;
+  }
   return (
-    /* Deux blocs blancs côte à côte : la liste, et le formulaire du trade
-       ouvert. On relit un trade en gardant les autres sous les yeux ; sous
-       ~760 px le formulaire passe dessous. Le panneau de la page Trades porte
-       déjà sa propre carte. */
-    <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "flex-start" }}>
-      <div style={{ ...CARD, padding: 20, flex: "1 1 480px", minWidth: 0, display: "flex", flexDirection: "column", gap: 16 }}>
-        {/* Un titre de colonne comme Objectifs et Tâches : sans lui, la ligne
-            de chiffres en petit flottait au-dessus de la liste. */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <ColumnHead title={t("day.recapTitle")} />
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 24px" }}>
-            <InlineStat label={t("common.trades")} value={String(summary.count)} />
-            <InlineStat label={t("dash.kpi.netPnL")} value={signed(summary.net)} color={pnlColor(summary.net)} />
-            <InlineStat label={t("day.winners")} value={t("day.xOfY").replace("{d}", String(summary.wins)).replace("{n}", String(summary.count))} />
-            <InlineStat label={t("day.recapped")} value={t("day.xOfY").replace("{d}", String(recapped)).replace("{n}", String(summary.count))} />
-          </div>
-        </div>
-
-        {/* La base commune à toutes les listes de trades du site — mêmes
-            colonnes — avec, au bout de chaque ligne, l'état de la revue. Ici
-            la ligne entière ouvre le formulaire ET déplie son détail (prix,
-            heures, frais) : on remplit la revue avec les chiffres du trade
-            sous les yeux. */}
-        <TradesList
-          trades={newestFirst}
-          strategies={strategies}
-          accounts={accounts}
-          columns={RECAP_COLUMNS}
-          activeId={recapId}
-          expandActive
-          onRowClick={(tr) => setRecapId(id => (id === tr.id ? null : tr.id))}
-          empty={t("day.noTrades")}
-          rowActionWidth={176}
-          style={{ minWidth: 0, boxShadow: "none" }}
-          rowAction={(tr) => {
-            const done = isTradeRecapped(tr, recapState);
-            const open = tr.id === recapId;
-            return (
-              <>
-                {done
-                  ? <Badge>{t("day.recapDone")}</Badge>
-                  : <Badge tone="amber">{t("day.needsRecap")}</Badge>}
-                <button
-                  type="button"
-                  aria-pressed={open}
-                  onClick={() => setRecapId(open ? null : tr.id)}
-                  style={{
-                    display: "inline-flex", alignItems: "center", gap: 4, minHeight: 32, padding: "0 6px",
-                    background: "none", border: "none", cursor: "pointer", fontFamily: "inherit",
-                    ...TYPE.label, fontWeight: 500, color: done ? T.textSub : T.text, whiteSpace: "nowrap",
-                  }}
-                >
-                  {done ? t("day.editRecap") : t("day.recapTrade")}
-                  {!done && <ArrowRight size={13} aria-hidden />}
-                </button>
-              </>
-            );
-          }}
-        />
-      </div>
-
-      {/* Le panneau de détail de la page Trades, tel quel : même checklist,
-          mêmes émotions, mêmes captures et notes. Il reçoit les exécutions
-          brutes du jour (sa garde « trade supprimé » les cherche par id) et
-          la ligne fusionnée à ouvrir. */}
-      {recapTrade && (
-        <TradesPage
-          panelOnly
-          embedded
-          trades={rawDayTrades}
-          strategies={strategies}
-          panelTrade={recapTrade}
-          onPanelClose={() => setRecapId(null)}
-          onRecapChange={onRecapChange}
-        />
-      )}
-    </div>
+    <TradesPage
+      embedded
+      trades={rawDayTrades}
+      strategies={strategies}
+      accounts={accounts}
+      onRecapChange={onRecapChange}
+    />
   );
 }
 
@@ -1612,10 +1634,11 @@ function WrapPanel({ today, entry, checks, journal, onJournal, onOpenStep, onGra
 
   return (
     /* À gauche ce qu'on dit de la journée (journal), à droite ce qui reste à
-       faire puis la fermeture (checklist, clôture). */
-    <TwoColumns gap={16}>
-      <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
-        <div style={{ ...CARD, padding: 20, display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
+       faire puis la fermeture (checklist, clôture) — une seule carte coupée
+       de filets, comme le bandeau du haut et l'étape Discipline. */
+    <div style={SPLIT}>
+      <div style={SPLIT_CELL}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
           <SubTitle title={t("day.journal")} aside={dayLabel} />
           <div style={{ borderRadius: 12, overflow: "hidden" }}>
             <DictatableTextarea
@@ -1630,8 +1653,8 @@ function WrapPanel({ today, entry, checks, journal, onJournal, onOpenStep, onGra
         </div>
       </div>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
-        <div style={{ ...CARD, padding: 20, display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
+      <div style={{ ...SPLIT_CELL, padding: 0, display: "flex", flexDirection: "column" }}>
+        <div style={{ padding: "20px 24px", display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
           <SubTitle title={t("day.checklist")} />
           {/* Le contrôle de fin de journée relit les étapes précédentes :
               chaque ligne y renvoie, pour finir ce qui manque sans chercher. */}
@@ -1650,8 +1673,9 @@ function WrapPanel({ today, entry, checks, journal, onJournal, onOpenStep, onGra
         </div>
 
         {/* Note et clôture dans une seule carte : on note la journée au moment
-            de la fermer, ce sont les deux gestes d'un même instant. */}
-        <div style={{ ...CARD, padding: 20, display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
+            de la fermer, ce sont les deux gestes d'un même instant. Un filet
+            la sépare de la checklist, au lieu d'une carte de plus. */}
+        <div style={{ padding: "20px 24px", display: "flex", flexDirection: "column", gap: 16, minWidth: 0, borderTop: `1px solid ${HAIRLINE}` }}>
           <SubTitle title={t("day.signOff")} />
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
@@ -1700,14 +1724,16 @@ function WrapPanel({ today, entry, checks, journal, onJournal, onOpenStep, onGra
           )}
         </div>
       </div>
-    </TwoColumns>
+    </div>
   );
 }
 
+/* Le titre de cellule du bandeau du haut (`CELL_TITLE`) : les blocs du bas
+   se lisent ainsi comme la suite du bandeau, pas comme d'autres cartes. */
 function SubTitle({ title, aside }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-      <span style={{ ...TYPE.headline, color: T.text }}>{title}</span>
+    <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 28 }}>
+      <span style={{ ...CELL_TITLE, flex: 1 }}>{title}</span>
       {aside && <span style={{ ...TYPE.label, color: T.textSub }}>{aside}</span>}
     </div>
   );

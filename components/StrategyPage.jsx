@@ -9,11 +9,13 @@ import { t, useLang } from "@/lib/i18n";
 import { useStrategies } from "@/lib/hooks/useUserData";
 import { useTrades } from "@/lib/hooks/useTradeData";
 import { useUndo } from "@/lib/contexts/UndoContext";
-import { CARD } from "@/components/ui/da";
+import { CARD, CELL_TITLE, SPLIT, SPLIT_CELL } from "@/components/ui/da";
+import { TYPE, TABULAR } from "@/lib/ui/type";
 import { T as BaseT } from "@/lib/ui/tokens";
+import { vignette } from "@/lib/ui/color";
 import { STRATEGY_COLORS, STRATEGY_COLOR_DEFAULT } from "@/lib/ui/tradingColors";
 import { FIELD_BG as DA_FIELD_BG } from "@/lib/ui/tokens";
-import { Modal as DAModal, PillButton as DAPillButton, FIELD as DA_FIELD, FIELD_AREA as DA_FIELD_AREA } from "@/components/ui/form";
+import { Modal as DAModal, PillButton as DAPillButton, FIELD as DA_FIELD, FIELD_AREA as DA_FIELD_AREA, PreviewLine, PreviewRule } from "@/components/ui/form";
 
 /* ─── TOKENS (palette monochrome partagée, dark-aware) ─────────────── */
 const T = { ...BaseT };
@@ -333,130 +335,115 @@ export default function StrategyPage({ setPage = () => {}, setSelectedStrategyId
         const bestWR  = pickBest("winRate");
         const bestPF  = pickBest("profitFactor");
 
-        /* Segment d'une barre de records : intitulé en capitales 11 px, la
-           MÉTRIQUE en 16 px semi-gras coloré — c'est elle qu'on compare — puis
-           le nom de la stratégie en 11 px atténué. Les segments se lisent comme
-           les colonnes d'un même tableau, pas comme quatre cartes empilées. */
-        /* Trois lignes de hauteurs FIXES (17 / 25 / 16) : sans elles, un suffixe
-           « par trade » ou un nom absent décalait la ligne suivante et les
-           quatre colonnes ne s'alignaient plus entre elles. C'est ce
-           désalignement qui donnait l'impression de bâclé. */
+        /* Une cellule du bandeau des records, dans la grammaire de la fiche
+           d'un compte et du Daily flow : l'intitulé en petites capitales
+           grises, la MÉTRIQUE en grand — c'est elle qu'on compare —, puis la
+           stratégie qui la détient. Chaque record MÈNE à sa stratégie : le
+           survol dessine la même pilule grise que la navigation. */
         const Cell = ({ label, strat, value, suffix, valueColor }) => {
           const open = () => { if (strat) openDetail(strat.strategy.id); };
           return (
-            <button
-              type="button"
-              disabled={!strat}
-              onClick={open}
-              /* Chaque record MÈNE à sa stratégie : le nom était affiché sans
-                 pouvoir y aller, il fallait le retrouver dans la liste. Le
-                 survol dessine la même pilule grise que la navigation. */
-              title={strat ? strat.strategy.name : undefined}
-              style={{
-                flex: "1 1 0", minWidth: 140,
-                display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 5,
-                margin: "-8px -12px", padding: "8px 12px", borderRadius: 12,
-                background: "transparent", border: "none", font: "inherit", textAlign: "left",
-                cursor: strat ? "pointer" : "default",
-                transition: "background var(--dur-fast) var(--ease-out)",
-              }}
-              onMouseEnter={(e) => { if (strat) e.currentTarget.style.background = T.accentBg; }}
-              onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
-            >
-              <span style={{
-                fontSize: 13, lineHeight: "16px", height: 16, color: T.textSub,
-                whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%",
-              }}>
-                {label}
-              </span>
-              <span style={{ display: "flex", alignItems: "baseline", gap: 5, height: 28, maxWidth: "100%", minWidth: 0 }}>
-                <span style={{
-                  fontSize: 24, fontWeight: 600, lineHeight: "28px", letterSpacing: -0.5,
-                  color: strat ? (valueColor || T.text) : T.textMut,
-                  fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", flexShrink: 0,
-                }}>
-                  {strat ? value : "—"}
+            <div style={{ ...SPLIT_CELL, flex: "1 1 170px", padding: "12px 12px", display: "flex" }}>
+              <button
+                type="button"
+                disabled={!strat}
+                onClick={open}
+                title={strat ? strat.strategy.name : undefined}
+                style={{
+                  flex: 1, minWidth: 0,
+                  display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 3,
+                  padding: "8px 12px", borderRadius: 8,
+                  background: "transparent", border: "none", font: "inherit", textAlign: "left",
+                  cursor: strat ? "pointer" : "default",
+                  transition: "background var(--dur-fast) var(--ease-out)",
+                }}
+                onMouseEnter={(e) => { if (strat) e.currentTarget.style.background = T.accentBg; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
+              >
+                <span style={{ ...CELL_TITLE, paddingBottom: 10, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {label}
                 </span>
-                {strat && suffix && (
+                <span style={{ display: "flex", alignItems: "baseline", gap: 6, maxWidth: "100%", minWidth: 0 }}>
                   <span style={{
-                    fontSize: 12, lineHeight: "17px", color: T.text, opacity: 0.4,
-                    whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0,
+                    ...TYPE.title2, ...TABULAR,
+                    color: strat ? (valueColor || T.text) : T.textMut,
+                    whiteSpace: "nowrap", flexShrink: 0,
                   }}>
-                    {suffix}
+                    {strat ? value : "—"}
                   </span>
-                )}
-              </span>
-              {/* Pastille de la stratégie devant son nom : le même repère de
-                  couleur que sa carte plus bas, qui relie les deux d'un coup
-                  d'œil. */}
-              <span style={{ display: "flex", alignItems: "center", gap: 6, height: 16, maxWidth: "100%", minWidth: 0 }}>
-                {strat && (
-                  <span aria-hidden style={{
-                    width: 6, height: 6, borderRadius: "50%", flexShrink: 0,
-                    background: strat.strategy.color || T.textMut,
-                  }} />
-                )}
-                <span style={{
-                  fontSize: 12, lineHeight: "16px", color: T.textSub,
-                  overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-                }}>
-                  {strat ? strat.strategy.name : "—"}
+                  {strat && suffix && (
+                    <span style={{ ...TYPE.caption, color: T.textSub, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
+                      {suffix}
+                    </span>
+                  )}
                 </span>
-              </span>
-            </button>
+                {/* Pastille de la stratégie devant son nom : le même repère de
+                    couleur que sa carte plus bas, qui relie les deux d'un coup
+                    d'œil. */}
+                <span style={{ display: "flex", alignItems: "center", gap: 6, maxWidth: "100%", minWidth: 0 }}>
+                  {strat && (
+                    <span aria-hidden style={{
+                      width: 6, height: 6, borderRadius: "50%", flexShrink: 0,
+                      background: strat.strategy.color || T.textMut,
+                    }} />
+                  )}
+                  <span style={{ ...TYPE.caption, color: T.textSub, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {strat ? strat.strategy.name : "—"}
+                  </span>
+                </span>
+              </button>
+            </div>
           );
         };
 
         return (
-          /* Plus de filets : ce sont les colonnes elles-mêmes, régulièrement
-             espacées, qui structurent la barre. */
-          <div className="tao-kpi-cards" style={{ display: "flex", alignItems: "flex-start", gap: 40, flexWrap: "wrap", minWidth: 0 }}>
+          <>
+            {/* L'action de création seule sur sa ligne, au-dessus du bandeau,
+                comme la barre d'actions de la fiche d'un compte : posée DANS
+                le bandeau, elle en faisait une cinquième cellule. */}
+            <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: -12 }}>
+              <button
+                onClick={() => setShowStrategyForm(true)}
+                style={{
+                  display: "inline-flex", alignItems: "center", gap: 6, flexShrink: 0,
+                  padding: "8px 16px", minHeight: 34, borderRadius: 999, background: T.text, border: "none",
+                  color: T.textInverted, fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit",
+                }}
+              >
+                <Plus size={14} strokeWidth={1.75}/> {t("strat.createBtn")}
+              </button>
+            </div>
+
             {/* Ces quatre valeurs sont les MEILLEURES de chaque catégorie : les
                 peindre en vert n'apporte rien, elles sont bonnes par
                 définition. Elles restent donc en encre pleine — seule une perte
                 reste signalée en rouge, puisque là l'information compte. */}
-            <Cell
-              label="Meilleure perf"
-              strat={bestPnl}
-              value={bestPnl ? fmt(bestPnl.pnl, true) : "—"}
-              valueColor={bestPnl && bestPnl.pnl < 0 ? T.red : T.text}
-            />
-            <Cell
-              label="Espérance"
-              strat={bestExp}
-              value={bestExp ? fmt(bestExp.expectancy, true) : "—"}
-              suffix={bestExp ? "par trade" : null}
-              valueColor={bestExp && bestExp.expectancy < 0 ? T.red : T.text}
-            />
-            <Cell
-              label="Win rate"
-              strat={bestWR}
-              value={bestWR ? `${bestWR.winRate.toFixed(1)}%` : "—"}
-            />
-            <Cell
-              label="Profit factor"
-              strat={bestPF}
-              value={bestPF ? (bestPF.profitFactor === Infinity ? "∞" : bestPF.profitFactor.toFixed(2)) : "—"}
-            />
-
-            {/* Le bouton se cale sur le HAUT du bloc, comme l'action de toutes
-                les autres pages. Il portait un retrait de -9 px pour centrer sa
-                hauteur (34) sur la ligne des intitulés (16) : l'alignement était
-                juste vis-à-vis des intitulés, mais il posait ce bouton 9 px plus
-                haut que son équivalent partout ailleurs, et le saut se voyait en
-                passant d'une page à l'autre. */}
-            <button
-              onClick={() => setShowStrategyForm(true)}
-              style={{
-                display: "inline-flex", alignItems: "center", gap: 6,
-                marginLeft: "auto", alignSelf: "flex-start", flexShrink: 0,
-                padding: "8px 16px", minHeight: 34, borderRadius: 999, background: T.text, border: "none",
-                color: T.textInverted, fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit",
-              }}
-            >
-              <Plus size={14} strokeWidth={1.75}/> {t("strat.createBtn")}
-            </button>
-          </div>
+            <section aria-label="Records" style={{ ...SPLIT, borderRadius: 10 }}>
+              <Cell
+                label="Meilleure perf"
+                strat={bestPnl}
+                value={bestPnl ? fmt(bestPnl.pnl, true) : "—"}
+                valueColor={bestPnl && bestPnl.pnl < 0 ? T.red : T.text}
+              />
+              <Cell
+                label="Espérance"
+                strat={bestExp}
+                value={bestExp ? fmt(bestExp.expectancy, true) : "—"}
+                suffix={bestExp ? "par trade" : null}
+                valueColor={bestExp && bestExp.expectancy < 0 ? T.red : T.text}
+              />
+              <Cell
+                label="Win rate"
+                strat={bestWR}
+                value={bestWR ? `${bestWR.winRate.toFixed(1)}%` : "—"}
+              />
+              <Cell
+                label="Profit factor"
+                strat={bestPF}
+                value={bestPF ? (bestPF.profitFactor === Infinity ? "∞" : bestPF.profitFactor.toFixed(2)) : "—"}
+              />
+            </section>
+          </>
         );
       })()}
 
@@ -649,13 +636,12 @@ export default function StrategyPage({ setPage = () => {}, setSelectedStrategyId
                 role="button"
                 tabIndex={0}
                 aria-label={strategy.name}
+                /* Carte coupée d'un filet, comme le bandeau des records : deux
+                   cellules — l'identité et sa courbe, puis les règles. Sur un
+                   écran étroit, les règles passent dessous avec leur filet. */
                 style={{
-                  ...CARD,
+                  ...SPLIT,
                   position: "relative",
-                  display: "flex",
-                  alignItems: "stretch",
-                  gap: 48,
-                  padding: 20,
                   cursor: "pointer",
                   transition: "box-shadow var(--dur-fast) var(--ease-out)",
                 }}
@@ -706,7 +692,7 @@ export default function StrategyPage({ setPage = () => {}, setSelectedStrategyId
                     du bouton qui dépassait de ce bandeau répondait encore. Le
                     clic traverse maintenant jusqu'à la carte, qui navigue ;
                     les boutons restent les seuls à capter. */}
-                <div style={{ flex: "1 1 0", minWidth: 0, display: "flex", flexDirection: "column", gap: 16, pointerEvents: "none" }}>
+                <div style={{ ...SPLIT_CELL, display: "flex", flexDirection: "column", gap: 16, pointerEvents: "none" }}>
                   {/* Pastille de couleur 10 px + nom 16 px, description dessous
                       à 40 % d'opacité (maquette 447:4177). */}
                   <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
@@ -743,9 +729,6 @@ export default function StrategyPage({ setPage = () => {}, setSelectedStrategyId
                     </div>
                   </div>
                 </div>
-
-                {/* Filet vertical de séparation (maquette 447:4198). */}
-                <div aria-hidden style={{ width: 1, alignSelf: "stretch", background: T.border, flexShrink: 0, pointerEvents: "none" }} />
 
                 {/* ========== ACTIONS (top-right, absolu) ========== */}
                 <div data-card-actions style={{position:"absolute",top:12,right:12,display:"flex",gap:2,zIndex:2}}>
@@ -784,8 +767,8 @@ export default function StrategyPage({ setPage = () => {}, setSelectedStrategyId
                 </div>
 
                 {/* ══ COLONNE DROITE : les règles, par groupe ══ */}
-                <div style={{ flex: "1 1 0", minWidth: 0, display: "flex", flexDirection: "column", gap: 16, pointerEvents: "none" }}>
-                  <span style={{ fontSize: 16, fontWeight: 500, color: T.text }}>{t("strat.rules")}</span>
+                <div style={{ ...SPLIT_CELL, display: "flex", flexDirection: "column", gap: 16, pointerEvents: "none" }}>
+                  <span style={CELL_TITLE}>{t("strat.rules")}</span>
 
                   {strategy.groups && strategy.groups.length > 0 ? (
                     /* Les groupes s'écoulent en colonnes de 150 px minimum : la
@@ -875,6 +858,7 @@ export default function StrategyPage({ setPage = () => {}, setSelectedStrategyId
           onClose={handleCancelEdit}
           width={560}
           maxHeight="90vh"
+          preview={<StrategyPreview formData={formData} />}
           bodyStyle={{padding:"8px 24px 20px",gap:18}}
           footer={<>
             <DAPillButton onClick={handleCancelEdit}>{t("common.cancel")}</DAPillButton>
@@ -882,12 +866,8 @@ export default function StrategyPage({ setPage = () => {}, setSelectedStrategyId
               {editingStrategyId ? t("common.save") : t("strat.createBtn2")}
             </DAPillButton>
           </>}>
-          <div style={{display:"flex",alignItems:"center",gap:10}}>
-            <div style={{width:8,height:8,borderRadius:"50%",background:formData.color}}/>
-            <div style={{fontSize:14,fontWeight:600,color:T.text,letterSpacing:-0.1}}>
-              {editingStrategyId ? t("strat.edit") : t("strat.new")}
-            </div>
-          </div>
+          {/* Le titre et la couleur sont dans la colonne gauche de la fiche :
+              les répéter en tête des champs les dirait deux fois. */}
 
               {/* Nom */}
               <div>
@@ -976,5 +956,53 @@ export default function StrategyPage({ setPage = () => {}, setSelectedStrategyId
         </DAModal>
       )}
     </div>
+  );
+}
+
+/* Aperçu de la fiche stratégie : la stratégie telle qu'on la relira, qui suit
+   la saisie. Seules les règles ÉCRITES comptent — un groupe neuf porte une
+   ligne vide, et l'annoncer comme « 1 règle » mentirait sur ce qu'on a posé. */
+function StrategyPreview({ formData }) {
+  const name = (formData.name || "").trim();
+  const desc = (formData.description || "").trim();
+  const groups = formData.groups || [];
+  const ruleCount = groups.reduce((n, g) => n + (g.rules || []).filter(r => (r.text || "").trim()).length, 0);
+  const named = groups.map(g => (g.name || "").trim()).filter(Boolean);
+  return (
+    <>
+      <div style={{
+        width: 48, height: 48, borderRadius: "50%", flexShrink: 0,
+        display: "inline-flex", alignItems: "center", justifyContent: "center",
+        ...vignette(formData.color),
+      }}>
+        <Target size={20} strokeWidth={1.75} />
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <div style={{ ...TYPE.title3, color: name ? T.text : T.textMut, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {name || "Nouvelle stratégie"}
+        </div>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, ...TYPE.label, color: T.textSub }}>
+          <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", background: formData.color, flexShrink: 0 }} />
+          Stratégie
+        </div>
+      </div>
+      <PreviewRule />
+      <PreviewLine label="Description">
+        {desc
+          ? <span style={{ display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{desc}</span>
+          : <span style={{ color: T.textMut }}>Aucune</span>}
+      </PreviewLine>
+      <PreviewLine label="Règles">
+        <span style={TABULAR}>
+          {ruleCount === 0 ? "Aucune écrite" : `${ruleCount} règle${ruleCount > 1 ? "s" : ""}`}
+          {" · "}{groups.length} groupe{groups.length > 1 ? "s" : ""}
+        </span>
+      </PreviewLine>
+      {named.length > 0 && (
+        <PreviewLine label="Groupes">
+          {named.slice(0, 3).join(" · ")}{named.length > 3 ? ` +${named.length - 3}` : ""}
+        </PreviewLine>
+      )}
+    </>
   );
 }

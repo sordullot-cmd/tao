@@ -14,11 +14,14 @@
  */
 
 import React, { useState } from "react";
-import { Plus, Pencil, CalendarClock, Info } from "lucide-react";
+import { Plus, Pencil, CalendarClock } from "lucide-react";
 import { T, FIELD_BG } from "@/lib/ui/tokens";
+import { TYPE, TABULAR } from "@/lib/ui/type";
 import { BTN } from "@/lib/ui/buttons";
 import { PALETTE } from "@/lib/ui/palette";
-import { CARD, CheckBox, Field, Input, Modal, PillButton, SectionTitle } from "@/components/ui/da";
+import { CARD, CheckBox, Field, Input, Modal, PillButton, SPLIT, SPLIT_CELL } from "@/components/ui/da";
+import { PreviewLine, PreviewRule } from "@/components/ui/form";
+import { Notice, SectionHead, StateBadge } from "@/components/focus/focusUi";
 import {
   DAY_LABELS, MODES, fmtHhMm, listSize, newId, nextRun,
 } from "@/lib/focus/model";
@@ -63,9 +66,54 @@ function ScheduleEditor({ schedule, store, onSave, onDelete, onClose }) {
     onClose();
   };
 
+  /* L'aperçu de la fiche : le programme lu comme une phrase — quels jours, à
+     quelle heure, avec quelle fermeté. Suivre un preset masque à droite les
+     listes et la fermeté ; c'est ici qu'on voit ce que le preset apporte, sans
+     aller le rouvrir dans l'autre onglet. */
+  const pvMode = MODES[preset?.mode || mode] || MODES.deep;
+  const pvHue = PALETTE[preset?.color || pvMode.color] || PALETTE.purple;
+  const pvListIds = preset ? preset.blocklistIds : blocklistIds;
+  const pvLists = store.blocklists.filter(b => pvListIds.includes(b.id));
+  const pvDur = Math.max(5, Number(durationMin) || 60);
+  const pvName = name.trim() || preset?.name || "";
+  const preview = (
+    <>
+      <div style={{
+        width: 48, height: 48, borderRadius: "50%", flexShrink: 0,
+        background: `color-mix(in srgb, ${pvHue} 14%, transparent)`, color: pvHue,
+        display: "inline-flex", alignItems: "center", justifyContent: "center",
+      }}>
+        <CalendarClock size={20} strokeWidth={1.75} />
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <div style={{ ...TYPE.title3, color: name.trim() ? T.text : T.textMut, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {pvName || "Nouveau programme"}
+        </div>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, ...TYPE.label, color: T.textSub }}>
+          <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", background: pvHue, flexShrink: 0 }} />
+          {preset ? `Preset ${preset.name}` : "Réglages propres"}
+        </div>
+      </div>
+      <PreviewRule />
+      <PreviewLine label="Jours">
+        <span style={{ color: days.length ? T.text : PALETTE.orange }}>
+          {days.length === 7 ? "Tous les jours" : DAY_LABELS.filter((_, i) => days.includes(i)).join(" · ") || "Aucun jour"}
+        </span>
+      </PreviewLine>
+      <PreviewLine label="Horaire">
+        <span style={TABULAR}>{fmtHhMm(startMin)}–{fmtHhMm(startMin + pvDur)} · {fmtDur(pvDur * 60_000)}</span>
+      </PreviewLine>
+      <PreviewLine label="Fermeté">{pvMode.label}</PreviewLine>
+      <PreviewLine label="Listes coupées">
+        {pvLists.length ? pvLists.map(b => b.name).join(", ") : "Aucune"}
+      </PreviewLine>
+    </>
+  );
+
   return (
     <Modal
       open
+      preview={preview}
       title={schedule ? "Modifier le programme" : "Nouveau programme"}
       onClose={onClose}
       onDelete={schedule && onDelete ? () => { onDelete(schedule.id); onClose(); } : undefined}
@@ -212,30 +260,27 @@ export default function SchedulesTab({ store, setStore }) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <SectionTitle size="sm">Programmes</SectionTitle>
+      <SectionHead>Programmes</SectionHead>
 
       {/* La limite, dite une fois, en haut : le blocage n'existe que quand l'app
           tourne. Mieux vaut le lire ici qu'à la première session manquée.
           Aucun interrupteur ici : un programme qu'il faut penser à activer
           n'est plus un programme, c'est un rappel. Il part tout seul, et son
           seul réglage est sa propre case « actif », sur sa ligne. */}
-      <div style={{ ...CARD, padding: "12px 14px", display: "flex", gap: 10, alignItems: "flex-start" }}>
-        <Info size={15} color={T.textMut} style={{ flexShrink: 0, marginTop: 1 }} />
-        <div style={{ fontSize: 12, color: T.textSub, lineHeight: 1.6 }}>
+      <Notice>
           Un programme part tout seul à l&apos;heure prévue, où que vous soyez dans l&apos;app, avec cinq
           minutes de rattrapage si elle était fermée. Il faut qu&apos;elle TOURNE : dans un navigateur,
           un onglet fermé n&apos;exécute rien. L&apos;app de bureau, elle, démarre à la session et reste
           dans la barre d&apos;état — les programmes y partent même fenêtre fermée.
-        </div>
-      </div>
+      </Notice>
 
       {store.schedules.length === 0 ? (
-        <div style={{ ...CARD, padding: 26, display: "flex", flexDirection: "column", alignItems: "center", gap: 12, textAlign: "center" }}>
+        <div style={{ ...CARD, padding: "28px 24px", display: "flex", flexDirection: "column", alignItems: "center", gap: 12, textAlign: "center" }}>
           <div style={{ width: 48, height: 48, borderRadius: 999, background: FIELD_BG, display: "grid", placeItems: "center" }}>
             <CalendarClock size={22} color={T.brand} />
           </div>
-          <div style={{ fontSize: 16, fontWeight: 600, color: T.text }}>Aucun programme</div>
-          <div style={{ fontSize: 13, color: T.textSub, maxWidth: 420, lineHeight: 1.6 }}>
+          <div style={{ ...TYPE.headline, fontWeight: 600, color: T.text }}>Aucun programme</div>
+          <div style={{ ...TYPE.body, color: T.textSub, maxWidth: 420, lineHeight: 1.6 }}>
             Le meilleur blocage est celui qu&apos;on n&apos;a pas à lancer. Une plage récurrente
             — « lun–ven, 9 h, deux heures » — vaut mieux qu&apos;une bonne résolution.
           </div>
@@ -244,7 +289,9 @@ export default function SchedulesTab({ store, setStore }) {
           </PillButton>
         </div>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        /* Une carte, une bande par programme, coupées de filets : la semaine
+            se lit comme une liste, pas comme une pile de cartes. */
+        <div style={SPLIT}>
           {store.schedules.map(s => {
             const preset = s.presetId ? store.presets.find(p => p.id === s.presetId) : null;
             const lists = preset
@@ -253,31 +300,32 @@ export default function SchedulesTab({ store, setStore }) {
             const mode = MODES[preset?.mode || s.mode];
             const next = nextRun(s, now);
             return (
-              <div key={s.id} style={{ ...CARD, padding: 14, display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", opacity: s.enabled ? 1 : 0.55 }}>
-                <div style={{ minWidth: 84 }}>
-                  <div style={{ fontSize: 20, fontWeight: 600, color: T.text, fontVariantNumeric: "tabular-nums" }}>
+              <div key={s.id} style={{ ...SPLIT_CELL, flex: "1 1 100%", padding: "16px 24px", display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+                {/* L'atténuation d'un programme suspendu porte sur ce qu'il dit,
+                    pas sur la cellule : le filet, qui appartient à la carte,
+                    s'effaçait avec — et le bouton « Activer » avec lui, alors
+                    que c'est le seul geste qui reste à faire sur cette ligne. */}
+                <div style={{ minWidth: 84, opacity: s.enabled ? 1 : 0.55 }}>
+                  <div style={{ ...TYPE.title3, ...TABULAR, fontWeight: 600, color: T.text }}>
                     {fmtHhMm(s.startMin)}
                   </div>
-                  <div style={{ fontSize: 11, color: T.textMut }}>{fmtDur(s.durationMin * 60_000)}</div>
+                  <div style={{ ...TYPE.caption, color: T.textSub }}>{fmtDur(s.durationMin * 60_000)}</div>
                 </div>
 
-                <div style={{ flex: 1, minWidth: 180 }}>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>{s.name}</div>
-                  <div style={{ fontSize: 12, color: T.textSub, marginTop: 3 }}>
+                <div style={{ flex: 1, minWidth: 180, opacity: s.enabled ? 1 : 0.55 }}>
+                  <div style={{ ...TYPE.callout, fontWeight: 600, color: T.text }}>{s.name}</div>
+                  <div style={{ ...TYPE.label, color: T.textSub, marginTop: 3 }}>
                     {DAY_LABELS.filter((_, i) => s.days.includes(i)).join(" · ") || "aucun jour"}
                     {" — "}
                     {lists.length ? lists.map(b => b.name).join(", ") : "minuteur seul"}
                   </div>
                   {next && s.enabled && (
-                    <div style={{ fontSize: 11, color: T.textMut, marginTop: 3 }}>Prochaine fois {next}</div>
+                    <div style={{ ...TYPE.caption, color: T.textMut, marginTop: 3 }}>Prochaine fois {next}</div>
                   )}
                 </div>
 
-                <span style={{
-                  padding: "3px 9px", borderRadius: 999, fontSize: 11, fontWeight: 600,
-                  background: `color-mix(in srgb, ${PALETTE[mode.color]} 14%, transparent)`, color: PALETTE[mode.color],
-                }}>
-                  {mode.label}
+                <span style={{ display: "inline-flex", opacity: s.enabled ? 1 : 0.55 }}>
+                  <StateBadge color={PALETTE[mode.color]}>{mode.label}</StateBadge>
                 </span>
 
                 <div style={{ display: "flex", gap: 6 }}>
@@ -297,9 +345,9 @@ export default function SchedulesTab({ store, setStore }) {
             type="button"
             onClick={() => setEditing({ create: true })}
             style={{
-              ...CARD, padding: 14, display: "flex", alignItems: "center", justifyContent: "center",
-              gap: 8, cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 500,
-              color: T.textSub, borderStyle: "dashed", width: "100%",
+              ...SPLIT_CELL, flex: "1 1 100%", padding: `14px 24px`, display: "flex", alignItems: "center", justifyContent: "center",
+              gap: 8, cursor: "pointer", fontFamily: "inherit", ...TYPE.body, fontWeight: 500,
+              color: T.textSub, border: "none", background: "transparent", width: "100%",
             }}
           >
             <Plus size={14} /> Nouveau programme

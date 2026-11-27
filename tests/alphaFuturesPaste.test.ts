@@ -18,6 +18,13 @@ describe("parseAlphaFuturesPaste()", () => {
     expect(skipped).toEqual([]);
   });
 
+  it("lit encore un collage dont les tabulations sont devenues des espaces simples", () => {
+    const { rows, skipped } = parseAlphaFuturesPaste(PASTE.replace(/\t/g, " "));
+    expect(rows).toHaveLength(3);
+    expect(skipped).toEqual([]);
+    expect(rows[0].pnlGross).toBe(-30.5);
+  });
+
   it("remet les trades dans l'ordre où ils ont été pris", () => {
     const { rows } = parseAlphaFuturesPaste(PASTE);
     expect(rows.map((r) => r.entryTime)).toEqual(["00:00:11", "00:02:13", "00:03:43"]);

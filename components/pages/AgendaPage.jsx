@@ -16,7 +16,8 @@ import { SkeletonList } from "@/components/ui/Skeleton";
 import { useIsMobile } from "@/lib/hooks/useBreakpoint";
 import { DateField, TimeField } from "./AgendaDateFields";
 import MiniCalendar from "@/components/ui/MiniCalendar";
-import { FIELD_BG, PeriodPills } from "@/components/ui/da";
+import { FIELD_BG, PeriodPills, CELL_TITLE, SPLIT, SPLIT_CELL } from "@/components/ui/da";
+import { TYPE } from "@/lib/ui/type";
 import Popover from "@/components/ui/Popover";
 import {
   RPG_STORAGE_KEY, RPG_CLOUD_KEY, DEFAULT_CATEGORIES, CatIcon,
@@ -1895,7 +1896,7 @@ export default function AgendaPage() {
               est parti avec la pastille, et une troisième affordance collée aux
               flèches serait ambiguë. */}
           <span style={{
-            fontSize: 20, fontWeight: 500, lineHeight: 1, color: T.text,
+            ...TYPE.title3, lineHeight: 1, color: T.text,
             textTransform: "capitalize", whiteSpace: "nowrap",
           }}>
             {monthYearLabel(view, cursor)}
@@ -2007,12 +2008,12 @@ export default function AgendaPage() {
             de créer. La colonne des heures faisait respirer la gauche pendant
             que les colonnes de jours butaient sur le bord droit — les deux
             côtés sont maintenant à la même distance. */}
-        <div style={{ overflowY: "auto", flex: 1, minHeight: 0, padding: `0 ${CARD_PAD}px` }}>
+        <div style={{ overflowY: "auto", flex: 1, minHeight: 0, padding: `0 ${isMobile ? CARD_PAD_MOBILE : CARD_PAD}px` }}>
         {/* En-tête jours : nom + numéro + tâches du jour, le tout épinglé en haut.
             Son `paddingTop` tient lieu de marge haute : mise sur le conteneur qui
             défile, elle disparaîtrait au premier tour de molette — un élément
             `sticky` se cale sur le bord du scroller, pas sur son rembourrage. */}
-        <div style={{ position: "sticky", top: 0, zIndex: 8, background: T.white, paddingTop: CARD_PAD_TOP, display: "flex", borderBottom: `1px solid ${T.border}`, alignItems: "stretch" }}>
+        <div style={{ position: "sticky", top: 0, zIndex: 8, background: T.white, paddingTop: CARD_PAD_TOP, display: "flex", borderBottom: `1px solid ${DA_HAIRLINE}`, alignItems: "stretch" }}>
           <div style={{ width: gutter, flexShrink: 0 }} />
           {days.map((d, i) => {
             const isToday = sameDay(d, today);
@@ -2116,8 +2117,8 @@ export default function AgendaPage() {
                   onContextMenu={(e) => openCtxMenu(e, null, dk)}
                   title="Glisser (ou toucher) pour créer un évènement" style={{
                   flex: 1, position: "relative", minWidth: 0, cursor: "pointer", userSelect: "none",
-                  borderLeft: daysCount > 1 && di > 0 ? `1px solid ${T.border}` : "none",
-                  backgroundImage: `repeating-linear-gradient(to bottom, transparent, transparent ${HOUR_H - 1}px, ${T.border} ${HOUR_H - 1}px, ${T.border} ${HOUR_H}px)`,
+                  borderLeft: daysCount > 1 && di > 0 ? `1px solid ${DA_HAIRLINE}` : "none",
+                  backgroundImage: `repeating-linear-gradient(to bottom, transparent, transparent ${HOUR_H - 1}px, ${DA_HAIRLINE} ${HOUR_H - 1}px, ${DA_HAIRLINE} ${HOUR_H}px)`,
                   height: 24 * HOUR_H,
                 }}>
                   {/* Ligne « maintenant » (jour courant uniquement) */}
@@ -2365,7 +2366,7 @@ export default function AgendaPage() {
     }
     return (
       <div style={{ ...card(), padding: `${CARD_PAD_TOP}px ${CARD_PAD}px 0`, overflow: "hidden", flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", borderBottom: `1px solid ${T.border}`, flexShrink: 0 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", borderBottom: `1px solid ${DA_HAIRLINE}`, flexShrink: 0 }}>
           {WEEKDAYS.map((w) => (
             <div key={w} style={{ ...dayLabelStyle, padding: "10px 8px" }}>{w}</div>
           ))}
@@ -2381,8 +2382,8 @@ export default function AgendaPage() {
               <div key={i} onClick={() => openDay(d)}
                 style={{
                   cursor: "pointer",
-                  borderRight: i % 7 !== 6 ? `1px solid ${T.border}` : "none",
-                  borderBottom: i < days.length - 7 ? `1px solid ${T.border}` : "none",
+                  borderRight: i % 7 !== 6 ? `1px solid ${DA_HAIRLINE}` : "none",
+                  borderBottom: i < days.length - 7 ? `1px solid ${DA_HAIRLINE}` : "none",
                   padding: "6px 6px 8px", display: "flex", flexDirection: "column", gap: 4, minWidth: 0,
                   opacity: inMonth ? 1 : 0.4,
                 }}>
@@ -2418,8 +2419,14 @@ export default function AgendaPage() {
   /* ─────────────── Vue Année ─────────────── */
   const renderYear = () => {
     const year = cursor.getFullYear();
+    /* Une seule carte coupée de filets plutôt que douze cartes flottantes : la
+       grammaire du bandeau de la fiche d'un compte, chaque mois tenant une
+       cellule. En grille et non en `flex-wrap` comme `SPLIT` : une dernière
+       rangée incomplète étirerait ses mois, et leurs cases carrées avec.
+       Le filet de `SPLIT_CELL` (ombre à gauche et en haut, rognée par la carte)
+       fonctionne tel quel entre les pistes d'une grille sans écart. */
     return (
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(230px, 100%), 1fr))", gap: 12 }}>
+      <div style={{ ...SPLIT, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(230px, 100%), 1fr))", flexShrink: 0 }}>
         {Array.from({ length: 12 }, (_, m) => {
           const first = new Date(year, m, 1);
           const startPad = weekdayIdx(first);
@@ -2428,9 +2435,11 @@ export default function AgendaPage() {
           for (let i = 0; i < startPad; i++) cells.push(null);
           for (let d = 1; d <= daysInMonth; d++) cells.push(new Date(year, m, d));
           return (
-            <div key={m} style={{ ...card(), padding: 12 }}>
+            <div key={m} style={{ ...SPLIT_CELL, flex: undefined }}>
+              {/* Le mois titre sa cellule comme une mesure du bandeau : en
+                  retrait, pour laisser les jours tenir le premier plan. */}
               <button onClick={() => { setCursor(new Date(year, m, 1)); setView("month"); }}
-                style={{ display: "block", width: "100%", border: "none", background: "transparent", cursor: "pointer", fontFamily: "inherit", padding: 0, marginBottom: 8, fontSize: 13, fontWeight: 500, color: T.text, letterSpacing: -0.1, textAlign: "center" }}>
+                style={{ ...CELL_TITLE, display: "block", width: "100%", border: "none", background: "transparent", cursor: "pointer", fontFamily: "inherit", padding: 0, marginBottom: 12, textAlign: "left" }}>
                 {MONTHS[m]}
               </button>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 2 }}>
@@ -2521,8 +2530,12 @@ export default function AgendaPage() {
     body = (
       <>
         {error && error !== "insufficient_scope" && (
-          <div style={{ fontSize: 12, color: T.red, background: T.redBg, border: `1px solid ${T.redBd}`, borderRadius: 8, padding: "8px 12px" }}>
-            {error}
+          /* Une pastille d'état posée dans une carte, plutôt qu'un encadré
+             rouge sur fond rose : l'erreur reste signalée par son point, sans
+             crier par-dessus l'agenda qu'elle n'empêche pas d'afficher. */
+          <div style={{ ...card(), padding: "12px 24px", display: "flex", alignItems: "center", gap: 8, ...TYPE.label, color: T.textSub }}>
+            <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: "50%", background: T.red, flexShrink: 0 }} />
+            <span>{error}</span>
           </div>
         )}
         {isMobile ? (
@@ -3157,7 +3170,7 @@ export default function AgendaPage() {
 
                             {/* Condition de fin */}
                             <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-                              <span style={{ fontSize: 11, fontWeight: 600, color: T.textMut, textTransform: "uppercase", letterSpacing: 0.4 }}>Fin</span>
+                              <span style={CELL_TITLE}>Fin</span>
                               <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: T.text, cursor: "pointer" }}>
                                 <input type="radio" name="recurEnd" checked={(modal.recur.end || "never") === "never"} onChange={() => setRecur({ end: "never" })} />
                                 Jamais
@@ -3414,7 +3427,7 @@ export default function AgendaPage() {
                           </button>
                         ))}
 
-                        <div style={{ height: 1, background: T.border, margin: "6px 4px" }} />
+                        <div style={{ height: 1, background: DA_HAIRLINE, margin: "6px 4px" }} />
 
                         {REMINDER_PRESETS.map((m) => {
                           const on = reminderList.includes(m);
@@ -3431,7 +3444,7 @@ export default function AgendaPage() {
                           );
                         })}
 
-                        <div style={{ height: 1, background: T.border, margin: "6px 4px" }} />
+                        <div style={{ height: 1, background: DA_HAIRLINE, margin: "6px 4px" }} />
 
                         {/* Délai libre : les six choix rapides ne couvrent pas « 2 h avant ». */}
                         <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 6px 2px" }}>
@@ -3472,7 +3485,7 @@ export default function AgendaPage() {
               {!modal.anchored && (
               <FormRow icon={Sparkles} top>
                   <div>
-                    <div style={{ fontSize: 11, fontWeight: 500, color: T.textSub, marginBottom: 8 }}>
+                    <div style={{ ...CELL_TITLE, marginBottom: 8 }}>
                       {"Objectifs de l'année"}
                     </div>
                     {rpgCategories.length === 0 ? (
@@ -3538,7 +3551,7 @@ export default function AgendaPage() {
         <div onClick={() => setOverdueOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 1100 }}>
           <div onClick={(e) => e.stopPropagation()} style={{
             position: "absolute", top: overduePos.top, left: overduePos.left, width: 320,
-            ...card(), boxShadow: "var(--elev-overlay)", padding: "12px 18px 16px",
+            ...card(), boxShadow: "var(--elev-overlay)", padding: "12px 24px 20px",
             maxHeight: "70vh", overflowY: "auto",
           }}>
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginBottom: 2 }}>
@@ -3549,8 +3562,13 @@ export default function AgendaPage() {
                 <IconX size={16} strokeWidth={2} />
               </button>
             </div>
-            <div style={{ fontSize: 20, fontWeight: 500, color: T.text, letterSpacing: -0.2 }}>Tâches en attente</div>
-            <div style={{ fontSize: 12, color: T.textMut, marginTop: 2 }}>Au cours des 365 derniers jours</div>
+            {/* Titré comme une cellule de bandeau, séparé de la liste par un filet :
+                c'est un panneau d'appoint, pas une page — un titre de 20 px y
+                pesait plus lourd que les tâches qu'il annonce. */}
+            <div style={{ paddingBottom: 12, borderBottom: `1px solid ${DA_HAIRLINE}` }}>
+              <div style={CELL_TITLE}>Tâches en attente</div>
+              <div style={{ ...TYPE.caption, color: T.textMut, marginTop: 4 }}>Au cours des 365 derniers jours</div>
+            </div>
             <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 16 }}>
               {overdueTasks.map((it) => {
                 const rel = relativeDue(it.dueDate);
@@ -3702,8 +3720,12 @@ const card = () => ({ background: T.white, borderRadius: 12, boxShadow: T.elevCa
    il sert aussi à des blocs qui doivent rester pleins — et les grilles se
    collaient donc aux quatre bords. Le haut est plus court que les côtés :
    l'en-tête des jours a déjà son propre rembourrage, et la même valeur en aurait
-   fait une bande. */
-const CARD_PAD = 16;
+   fait une bande.
+   Les côtés reprennent les 24 px de `SPLIT_CELL` : l'agenda s'aligne ainsi sur
+   les cartes des autres pages. Sauf sur mobile, où la vue à trois jours ne peut
+   pas céder ces 16 px de plus à des marges. */
+const CARD_PAD = 24;
+const CARD_PAD_MOBILE = 16;
 const CARD_PAD_TOP = 10;
 const subInp = { padding: "5px 4px", fontSize: 14, fontFamily: "inherit", color: T.text, background: "transparent", border: "none", borderRadius: 6, outline: "none", cursor: "pointer" };
 const rowInp = { width: "100%", border: "none", outline: "none", background: "transparent", fontFamily: "inherit", fontSize: 14, color: T.text, padding: "5px 0", boxSizing: "border-box" };
@@ -3720,11 +3742,9 @@ const topIconBtn = {
    récurrence : un intertitre en capitales et une ligne de choix pleine largeur.
    Elles étaient écrites à plat à chaque menu — les blocs ancrés en ouvrent deux
    de plus, c'était le moment de les nommer. */
-const menuLabel = {
-  fontSize: 11, fontWeight: 600, color: T.textMut,
-  textTransform: "uppercase", letterSpacing: 0.4,
-  padding: "8px 10px 4px",
-};
+/* L'intertitre reprend `CELL_TITLE`, le titre de cellule des bandeaux : la
+   même petite capitale grise partout où un bloc se titre, menu compris. */
+const menuLabel = { ...CELL_TITLE, padding: "8px 10px 4px" };
 /* Le raccourci rappelé au bout de sa ligne. Écrit pour les deux plateformes
    plutôt que deviné : lire `navigator` au rendu ferait diverger le serveur et
    le navigateur sur un texte que personne ne lit deux fois. */

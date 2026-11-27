@@ -14,6 +14,13 @@ import { t, useLang } from "@/lib/i18n";
 import Popover from "@/components/ui/Popover";
 import UserAvatar from "@/components/ui/UserAvatar";
 import { useSwipeToDismiss } from "@/lib/hooks/useSwipeToDismiss";
+import { HAIRLINE } from "@/lib/ui/tokens";
+import { TYPE, TABULAR } from "@/lib/ui/type";
+
+/* Filet pleine largeur entre les trois étages de la barre (marque, pages,
+   compte) : la grammaire des cartes coupées de filets du reste de l'app. Sans
+   lui, le pied et l'en-tête se lisaient comme deux pages de plus de la liste. */
+const RULE: React.CSSProperties = { height: 1, flexShrink: 0, background: HAIRLINE };
 
 export interface SidebarItem {
   id: string;
@@ -200,7 +207,7 @@ export default function Sidebar(props: SidebarProps) {
       <div style={{
         display: "flex", alignItems: "center", gap: collapsed ? 0 : 8,
         justifyContent: collapsed ? "center" : "flex-start",
-        padding: collapsed ? "18px 0 4px" : "18px 12px 4px",
+        padding: collapsed ? "18px 0 14px" : "18px 12px 14px",
       }}>
         <img
           src="/logo.svg"
@@ -218,9 +225,10 @@ export default function Sidebar(props: SidebarProps) {
           </span>
         )}
       </div>
+      <div aria-hidden style={RULE} />
 
       {/* NAV */}
-      <nav aria-label="Navigation principale" style={{ padding: "0 6px 10px", flex: 1, overflowY: "auto", scrollbarWidth: "none", msOverflowStyle: "none" } as React.CSSProperties}>
+      <nav aria-label="Navigation principale" style={{ padding: "8px 6px 10px", flex: 1, overflowY: "auto", scrollbarWidth: "none", msOverflowStyle: "none" } as React.CSSProperties}>
         {sections.map((sec, i) => {
           const containsActive = sec.items.some(it => it.id === activeId);
           const sectionCollapsed = !!(sec.label && collapsedSections[sec.label]);
@@ -240,9 +248,11 @@ export default function Sidebar(props: SidebarProps) {
                 aria-expanded={!sectionCollapsed}
                 style={{
                   width: "100%", display: "flex", alignItems: "center", gap: 6,
-                  padding: "8px 12px 6px 10px", fontSize: 12, fontWeight: 500,
-                  lineHeight: "18.6px",
-                  color: "var(--color-text-muted)", letterSpacing: 0,
+                  /* Petites capitales grises : le titre de cellule des pages.
+                     En 12 px de casse normale, il se confondait avec une page
+                     de la liste qu'on aurait grisée. */
+                  padding: "10px 12px 6px 10px", ...TYPE.caption2, textTransform: "uppercase",
+                  color: "var(--color-text-muted)",
                   background: "transparent", border: "none", cursor: "pointer",
                   fontFamily: "inherit", textAlign: "left",
                   borderRadius: 6,
@@ -252,11 +262,7 @@ export default function Sidebar(props: SidebarProps) {
               >
                 <span style={{ flex: 1 }}>{sec.label}</span>
                 {sectionCollapsed && (
-                  <span style={{
-                    fontSize: 10, fontWeight: 600, color: "var(--color-text-muted)",
-                    background: "var(--color-hover-bg)", padding: "1px 6px", borderRadius: 999,
-                    letterSpacing: 0,
-                  }}>
+                  <span style={{ ...TYPE.caption2, ...TABULAR, color: "var(--color-text-muted)" }}>
                     {sec.items.length}
                   </span>
                 )}
@@ -286,8 +292,10 @@ export default function Sidebar(props: SidebarProps) {
                     background: "transparent",
                     color: active ? "var(--color-nav-active-text)" : "var(--color-nav-text)",
                     fontSize: 13, lineHeight: "20.15px",
-                    // Gras : libellé ET icône (via strokeWidth) ont le même poids.
-                    fontWeight: 500, cursor: "pointer", fontFamily: "inherit",
+                    /* La page active prend un cran de graisse en plus de sa
+                       couleur : la couleur seule, sur un accent clair, se
+                       perdait d'un coup d'œil dans une liste de vingt pages. */
+                    fontWeight: active ? 600 : 500, cursor: "pointer", fontFamily: "inherit",
                     /* Pas de `padding` dans la liste : il ne change qu'au repli
                        de la barre, et le libellé, lui, est démonté sur-le-champ.
                        On animait donc pendant 200 ms l'espace laissé par un
@@ -306,11 +314,12 @@ export default function Sidebar(props: SidebarProps) {
                           largeur de la barre — il ne doit jamais se replier. */}
                       <span style={{ flex: 1, textAlign: "left", whiteSpace: "nowrap" }}>{item.label}</span>
                       {item.badge != null && item.badge > 0 && (
-                        <span style={{
-                          padding: "1px 7px", borderRadius: 999, background: "var(--color-text)",
-                          color: "var(--color-text-inverted)", fontSize: 10, fontWeight: 500,
-                          lineHeight: "15.5px",
-                        }}>
+                        /* Un point d'accent et le nombre en gris, comme les
+                           états des pages : la pilule noire était la tache la
+                           plus sombre de la barre et attirait l'œil avant la
+                           page active. */
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 5, ...TYPE.caption, ...TABULAR, color: "var(--color-text-sub)" }}>
+                          <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--accent, #64D741)" }} />
                           {item.badge}
                         </span>
                       )}
@@ -328,7 +337,10 @@ export default function Sidebar(props: SidebarProps) {
           La pastille d'initiales porte le compte, avec le nom complet à sa
           droite ; l'adresse e-mail, elle, reste dans la page Profil. Barre
           repliée : la pastille seule, centrée — il n'y a plus la place. */}
-      <div style={{ padding: 8, display: "flex", flexDirection: "column", gap: 4, position: "relative" }} ref={userRef}>
+      <div aria-hidden style={RULE} />
+      {/* Compte et repli sur UNE ligne quand la barre est ouverte : empilés,
+          le bouton de repli prenait une rangée entière pour une icône de 16 px. */}
+      <div style={{ padding: 8, display: "flex", flexDirection: collapsed ? "column" : "row", alignItems: "center", gap: 4, position: "relative" }} ref={userRef}>
         {user && (
           <button
             ref={userBtnRef}
@@ -338,7 +350,8 @@ export default function Sidebar(props: SidebarProps) {
             aria-haspopup="menu"
             aria-expanded={userMenuOpen}
             style={{
-              width: "100%", display: "flex", alignItems: "center", gap: 10,
+              width: collapsed ? "100%" : undefined, flex: collapsed ? undefined : 1, minWidth: 0,
+              display: "flex", alignItems: "center", gap: 10,
               justifyContent: collapsed ? "center" : "flex-start",
               padding: collapsed ? "6px 0" : "6px 8px",
               borderRadius: "var(--radius-field)", border: "none",
@@ -416,7 +429,7 @@ export default function Sidebar(props: SidebarProps) {
               </button>
             )}
             {(onProfile || onSettings || onDarkMode) && onLogout && (
-              <div style={{ height: 1, background: "var(--color-border)", margin: "4px 0" }} />
+              <div style={{ height: 1, background: HAIRLINE, margin: "4px 0" }} />
             )}
             {onLogout && (
               <button
@@ -437,9 +450,10 @@ export default function Sidebar(props: SidebarProps) {
             onClick={onToggleCollapsed}
             aria-label={collapsed ? "Étendre" : "Réduire"}
             style={{
-              width: "100%", display: "flex", alignItems: "center",
+              width: collapsed ? "100%" : 32, height: collapsed ? undefined : 32, flexShrink: 0,
+              display: "flex", alignItems: "center",
               justifyContent: "center",
-              padding: "6px 0",
+              padding: collapsed ? "6px 0" : 0,
               borderRadius: "var(--radius-field)", border: "none", background: "transparent",
               cursor: "pointer", fontFamily: "inherit",
               color: "var(--color-text-sub)",

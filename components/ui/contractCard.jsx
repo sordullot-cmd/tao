@@ -22,7 +22,7 @@
    ========================================================================== */
 
 import React from "react";
-import { Plus, Settings2, Trash2, Check } from "lucide-react";
+import { Plus, Settings2 } from "lucide-react";
 import { T, HAIRLINE, FIELD_BG } from "@/lib/ui/tokens";
 import { TYPE, TABULAR } from "@/lib/ui/type";
 import { fmt, fmtDay } from "@/lib/ui/format";
@@ -33,152 +33,133 @@ import { getLocalDateString } from "@/lib/dateUtils";
 
 /* ─── Le squelette commun aux deux visages ────────────────────────────────
 
-   Les deux faces racontent la même chose dans le même ordre, et c'est ce qui
-   fait qu'on n'a pas l'impression de changer de carte quand un compte passe
-   financé :
+   Calqué sur le panneau « objectifs » des tableaux de bord de prop firms, que
+   l'utilisateur a déjà sous les yeux ailleurs : la cible en tête, puis
+   une SECTION par règle — son nom et son statut à gauche, ce qu'il en reste à
+   droite, la barre, puis deux ou trois lignes de détail. Retrouver la même
+   grammaire que chez la firme évite d'avoir à traduire d'un écran à l'autre.
 
-     1. UN chiffre, celui sur lequel on agit — ce qui reste à faire avant,
-        ce qu'on peut retirer après — et l'action à côté de lui ;
-     2. une phrase qui le replace (le pourcentage, la date, ce qui bloque) ;
-     3. les JAUGES, une par course en cours ;
-     4. le détail, en lignes.
+   La carte vit à droite de la courbe, dans une colonne étroite : les sections
+   s'empilent au lieu de s'aligner en trois colonnes comme chez la firme.
 
-   Le premier jet mettait le chiffre en petit, à droite d'un libellé, et
-   alignait trois lignes à pastille comme une liste à cocher. Deux d'entre
-   elles ne pouvaient jamais l'être : un drawdown et une perte maximale ne
-   s'atteignent pas, ils se consomment. Une case vide en face d'un budget se
-   lit comme un retard, alors qu'elle dit exactement l'inverse.
+   Un drawdown et une perte maximale ne s'atteignent pas, ils se CONSOMMENT :
+   leur barre montre ce qui est mangé, et sa couleur monte avec le danger. Une
+   case vide en face d'un budget se lirait comme un retard, alors qu'elle dit
+   exactement l'inverse.
    ------------------------------------------------------------------------ */
 
-function Face({ hero, heroTone, sub, action, gauges, children }) {
-  return (
-    <>
-      <div style={{ display: "flex", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
-        <div style={{ flex: 1, minWidth: 180, display: "flex", flexDirection: "column", gap: 4 }}>
-          <span style={{ ...TYPE.title2, ...TABULAR, color: heroTone || T.text }}>{hero}</span>
-          <span style={{ ...TYPE.body, color: T.textSub }}>{sub}</span>
-        </div>
-        {action}
-      </div>
+/** Couleur d'une barre de consommation : neutre, puis alerte, puis franchie. */
+/* Neutre tant que la limite tient : la carte ne se colore qu'au rouge d'une
+   limite touchée — le reste en couleurs chargeait la page sans rien dire de
+   plus que les chiffres. */
+const spentColor = (pct) => (pct >= 1 ? T.red : T.textSub);
 
-      {gauges?.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 18 }}>
-          {gauges}
+/**
+ * Barre horizontale, remplie DEPUIS LE BORD GAUCHE. Elle est partie un temps
+ * de la valeur de départ, au milieu de la piste : le début restait gris et ça
+ * se lisait comme un affichage cassé plutôt que comme une échelle.
+ */
+function Bar({ ratio, color }) {
+  const pct = Math.max(0, Math.min(1, Number(ratio) || 0));
+  return (
+    <div style={{ height: 5, borderRadius: 999, background: FIELD_BG, overflow: "hidden" }}>
+      {/* Largeur minimale dès qu'il y a quelque chose : à 0,4 %, un filet d'un
+          demi-pixel ne se voit pas et la barre se lit comme « rien fait ». */}
+      <div style={{
+        width: pct > 0 ? `max(3px, ${pct * 100}%)` : 0,
+        height: "100%", borderRadius: 999, background: color,
+        transition: "width .35s ease",
+      }} />
+    </div>
+  );
+}
+
+/** Ligne de détail sous une barre : libellé atténué, valeur à droite. */
+function Detail({ label, value }) {
+  return (
+    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, minWidth: 0 }}>
+      <span style={{ ...TYPE.label, color: T.textMut, whiteSpace: "nowrap" }}>{label}</span>
+      <span style={{ ...TYPE.label, ...TABULAR, color: T.text, textAlign: "right" }}>{value}</span>
+    </div>
+  );
+}
+
+/**
+ * Une règle : en-tête (nom, statut, ce qui reste), barre, détails.
+ *
+ * Les détails vont par deux quand la place le permet (`auto-fit`) et
+ * s'empilent sinon — la carte change de largeur avec la fenêtre, et une grille
+ * figée à deux colonnes coupait les montants à droite.
+ */
+function Section({ label, badge, value, valueTone, ratio, barColor, details = [], note }) {
+  const shown = details.filter(Boolean);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10, minWidth: 0 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", minHeight: 24 }}>
+        <span style={{ ...TYPE.body, color: T.textSub }}>{label}</span>
+        {badge}
+        <span style={{ flex: 1 }} />
+        {value != null && (
+          <span style={{ ...TYPE.callout, ...TABULAR, color: valueTone || T.text, textAlign: "right", whiteSpace: "nowrap" }}>
+            {value}
+          </span>
+        )}
+      </div>
+      {ratio != null && <Bar ratio={ratio} color={barColor || T.textSub} />}
+      {shown.length > 0 && (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "6px 24px", marginTop: 2 }}>
+          {shown.map(d => <Detail key={d.label} label={d.label} value={d.value} />)}
         </div>
       )}
-
-      {children}
-    </>
+      {note && <span style={{ ...TYPE.label, color: T.textMut }}>{note}</span>}
+    </div>
   );
 }
 
 /**
- * Une course en cours : son nom à gauche, sa barre au milieu, son compte à
- * droite. Le libellé et la valeur sont sur la MÊME ligne que la barre — empilés,
- * trois jauges prenaient la hauteur d'une demi-page pour trois informations.
- *
- * La barre se remplit DEPUIS LE BORD GAUCHE. Elle est partie un temps de la
- * valeur de départ, quelque part au milieu de la piste : le début restait gris,
- * la couleur n'apparaissait qu'ensuite, et ça se lisait comme un affichage
- * cassé plutôt que comme une échelle.
- *
- * `spent` retourne la lecture : la barre ne montre plus ce qui est acquis mais
- * ce qui est CONSOMMÉ, et sa couleur monte avec le danger. C'est la seule façon
- * de mettre un drawdown et une cible de profit sur la même grille sans que le
- * premier se lise comme un retard sur la seconde.
- *
- * `marker` pose un POINT sur la barre, à l'endroit où l'on est, avec le montant
- * juste au-dessus. Le remplissage dit « combien de chemin », le point dit « où,
- * exactement, et combien ça fait » — c'est le chiffre qu'on vient chercher.
+ * L'anneau de LA course du compte — la cible en évaluation, le prochain
+ * retrait en financé. Un anneau plutôt qu'une barre de plus : elle doit se
+ * distinguer d'un coup d'œil des budgets qu'on consomme à côté.
  */
-function Gauge({ label, ratio, value, spent = false, marker = null }) {
+function Ring({ ratio, size = 88, stroke = 6, caption = null }) {
   const pct = Math.max(0, Math.min(1, Number(ratio) || 0));
-  /* Une progression se remplit à l'ACCENT DU SITE (`--accent`, réglé dans
-     Réglages → Apparence), pas au vert des gains : c'est du chemin fait, et une
-     barre d'objectif n'est pas un P&L — la teindre en vert de profit la faisait
-     lire comme un montant gagné, et elle restait verte quand tout le reste de
-     l'app suivait un accent choisi. La consommation, elle, garde son échelle de
-     danger : un drawdown qui se remplirait à l'accent féliciterait pour une
-     perte. */
-  const color = spent
-    ? (pct >= 1 ? T.red : pct >= 0.75 ? T.amber : T.textMut)
-    : T.brand;
-  const at = marker ? Math.max(0, Math.min(1, Number(marker.ratio) || 0)) * 100 : 0;
-
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
   return (
-    /* Le montant du marqueur monte DANS le rembourrage du haut : il est hors du
-       flux, donc l'alignement vertical de la ligne reste celui de la barre — le
-       libellé et la valeur ne se décalent pas parce qu'un chiffre est apparu. */
-    <div style={{ display: "flex", alignItems: "center", gap: 12, paddingTop: marker ? 20 : 0 }}>
-      <span style={{ ...TYPE.body, color: T.textSub, width: 132, flexShrink: 0 }}>{label}</span>
-      <div style={{ flex: 1, minWidth: 60, position: "relative" }}>
-        {marker && (
-          /* `translateX(-at%)` au lieu de -50 % : le montant reste dans la piste
-             à ses deux extrémités (collé à gauche à 0 %, à droite à 100 %) au
-             lieu de déborder sur le libellé ou sur la valeur. */
-          <div style={{
-            position: "absolute", bottom: "100%", left: `${at}%`,
-            transform: `translateX(-${at}%)`, marginBottom: 6,
-            whiteSpace: "nowrap", transition: "left .35s ease",
-            ...TYPE.label, ...TABULAR, color: marker.tone || T.text, fontWeight: 600,
-          }}>
-            {marker.label}
-          </div>
+    <div style={{ position: "relative", width: size, height: size, flexShrink: 0 }}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden style={{ transform: "rotate(-90deg)" }}>
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={FIELD_BG} strokeWidth={stroke} />
+        {pct > 0 && (
+          <circle
+            cx={size / 2} cy={size / 2} r={r} fill="none" stroke={T.text} strokeWidth={stroke}
+            strokeLinecap="round" strokeDasharray={`${Math.max(c * pct, 2)} ${c}`}
+            style={{ transition: "stroke-dasharray .35s ease" }}
+          />
         )}
-        <div style={{ height: 6, borderRadius: 999, background: FIELD_BG, overflow: "hidden" }}>
-          {/* Largeur minimale dès qu'il y a quelque chose : à 0,4 %, un filet d'un
-              demi-pixel ne se voit pas et la barre se lit comme « rien fait ». */}
-          <div style={{
-            width: pct > 0 ? `max(3px, ${pct * 100}%)` : 0,
-            height: "100%", borderRadius: 999, background: color,
-            transition: "width .35s ease",
-          }} />
-        </div>
-        {marker && (
-          <div style={{
-            position: "absolute", top: "50%", left: `${at}%`,
-            transform: "translate(-50%, -50%)",
-            width: 12, height: 12, borderRadius: 999,
-            background: marker.tone || color, border: `2px solid ${T.white}`,
-            boxShadow: T.elevPill, transition: "left .35s ease",
-          }} />
-        )}
+      </svg>
+      <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+        <span style={{ ...TYPE.callout, ...TABULAR, color: T.text }}>{Math.round(pct * 100)}%</span>
+        {caption && <span style={{ ...TYPE.caption2, color: T.textMut, paddingTop: 3 }}>{caption}</span>}
       </div>
-      <span style={{ ...TYPE.callout, ...TABULAR, color: T.text, textAlign: "right", minWidth: 148 }}>
-        {value}
-      </span>
     </div>
   );
 }
 
 /**
- * Une ligne de détail.
- *
- * La pastille n'apparaît QUE pour ce qui se remplit (`done` fourni). Une marge
- * avant le plancher n'est pas une case à cocher — elle se consomme, et une case
- * vide en face d'elle se lirait comme un retard alors qu'elle dit l'inverse.
- * Sans pastille, la ligne garde le retrait des autres pour rester alignée.
+ * Où en est le prochain retrait, de 0 à 1 : la condition la MOINS avancée
+ * l'emporte — c'est elle qui bloque, une moyenne annoncerait un retrait
+ * presque prêt alors qu'une seule condition suffit à le refuser.
  */
-function Condition({ label, value, done = undefined }) {
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 0" }}>
-      <span style={{
-        width: 16, height: 16, borderRadius: 999, flexShrink: 0,
-        display: "inline-flex", alignItems: "center", justifyContent: "center",
-        background: done === undefined ? "transparent" : done ? T.pnlPos : FIELD_BG,
-        color: done ? T.onSolid : T.textMut,
-        border: done === undefined ? "none" : `1px solid ${done ? T.pnlPos : T.border}`,
-      }}>
-        {done ? <Check size={10} strokeWidth={3} /> : null}
-      </span>
-      <span style={{ ...TYPE.body, color: T.textSub, flex: 1 }}>{label}</span>
-      <span style={{ ...TYPE.callout, ...TABULAR, color: T.text }}>{value}</span>
-    </div>
-  );
+function payoutReadiness(state) {
+  if (state.eligible) return 1;
+  const ratios = [
+    state.daysRequired > 0 ? state.daysTraded / state.daysRequired : null,
+    state.winDaysRequired > 0 ? state.winDays / state.winDaysRequired : null,
+    state.buffer > 0 ? state.balance / state.buffer : null,
+    state.min > 0 ? state.withdrawable / state.min : null,
+  ].filter(r => r != null).map(r => Math.max(0, Math.min(1, r)));
+  return ratios.length ? Math.min(...ratios) : 0;
 }
-
-/** Trait de séparation interne. */
-const Rule = () => <div style={{ height: 1, background: HAIRLINE, margin: "16px 0 2px" }} />;
 
 /* ─── Réglage des objectifs ───────────────────────────────────────────────── */
 
@@ -331,7 +312,7 @@ function PayoutModal({ open, onClose, suggested, onSubmit }) {
   );
 }
 
-/* ─── Les deux visages ────────────────────────────────────────────────────── */
+/* ─── Les règles, section par section ─────────────────────────────────────── */
 
 /** Ce qui a fait tomber le compte, et quand — la phrase sous « en échec ». */
 function failureLine(progress) {
@@ -340,118 +321,130 @@ function failureLine(progress) {
   return `${what}${when} · ${fmt(progress.pnl, true)}`;
 }
 
-function consistencyValue(progress) {
-  if (progress.consistencyMet) return "Respectée";
-  if (progress.tradingPnl <= 0) return "En attente de profits";
-  return `Encore ${fmt(progress.consistencyRemaining)} à répartir sur les prochains jours`;
-}
 
-/** La jauge du drawdown, commune aux deux visages : on la surveille avant comme après le passage. */
-function DrawdownGauge({ progress, axis, hasCapital }) {
+const ddRatio = (progress) => (progress.maxDD > 0 ? progress.ddUsed / progress.maxDD : 0);
+
+/** La perte maximale, commune aux deux visages : on la surveille avant comme après le passage. */
+function DrawdownSection({ progress, since }) {
+  const ratio = ddRatio(progress);
+  const hit = progress.breached && progress.failReason !== "daily";
   return (
-    <Gauge
-      /* Une fois rattrapé, le plancher ne bouge plus : le dire évite de
-         guetter une remontée qui n'arrivera pas. */
-      label={progress.locked ? "Plancher bloqué" : "Perte maximale"}
-      ratio={progress.ddUsed / progress.maxDD}
-      /* Le nombre qu'on surveille en séance : la valeur du compte à ne
-         jamais franchir (le capital moins le drawdown). Sans taille de
-         compte renseignée, l'axe est en P&L pur et le nombre est négatif. */
-      value={hasCapital ? fmt(axis.floor) : fmt(progress.floor)}
-      spent
+    <Section
+      label="Perte max. globale"
+      value={hit ? "Limite atteinte" : `${fmt(progress.ddLeft)} restants`}
+      valueTone={hit ? T.red : T.text}
+      ratio={ratio}
+      barColor={spentColor(ratio)}
+      details={[
+        { label: "Utilisé", value: `${fmt(progress.ddUsed)} sur ${fmt(progress.maxDD)}` },
+        /* Pas de ligne « Plancher » : la courbe le trace déjà (MLL), le
+           répéter ici chargeait la carte sans rien apprendre. */
+        since ? { label: "Depuis", value: fmtDay(since) } : null,
+      ]}
     />
   );
 }
 
-function EvalFace({ progress, axis, hasCapital, onPassFunded }) {
-  const { pnl, target, pct, maxDD, daysTraded, minDays } = progress;
-  const reste = Math.max(0, target - pnl);
-
-  /* Le chiffre héros est ce qui RESTE, pas ce qui est fait : c'est celui sur
-     lequel on agit demain matin. « $2 340 acquis » se contemple, « $660 à
-     faire » se trade. */
-  const hero = progress.breached
-    ? "Compte en échec"
-    : reste > 0 ? `${fmt(reste)} à faire` : `Cible atteinte`;
-  const sub = progress.breached
-    ? failureLine(progress)
-    : reste > 0
-      ? `${Math.round(pct * 100)} % de la cible de ${fmt(target)}`
-      : !progress.passed
-        ? [
-            daysTraded < minDays ? `Il reste les jours de trading à faire` : null,
-            !progress.consistencyMet ? `Limite de consistency dépassée (${consistencyValue(progress)})` : null,
-          ].filter(Boolean).join(" · ")
-        : `Le compte peut passer financé`;
-
+function ConsistencySection({ progress }) {
+  if (!(progress.consistencyLimit > 0)) return null;
+  const ratio = progress.bestDayPct / progress.consistencyLimit;
+  const waiting = progress.tradingPnl <= 0;
   return (
-    <Face
-      hero={hero}
-      heroTone={progress.breached ? T.red : progress.passed ? T.pnlPos : T.text}
-      sub={sub}
-      action={
-        /* Une limite franchie n'est pas un retard : aucun bouton ne la rattrape,
-           et en proposer un serait mentir sur l'état du compte. */
-        progress.breached ? null : (
-          <PillButton variant="primary" disabled={!progress.passed} onClick={onPassFunded}>
-            Marquer comme financé
-          </PillButton>
-        )
-      }
-      gauges={[
-        <Gauge
-          key="target"
-          label="Profit"
-          ratio={pct}
-          value={fmt(target)}
-          /* Le point porte le gain du moment : c'est le chiffre qu'on vient
-             lire, et le lire SUR la barre évite d'avoir à le rapporter soi-même
-             à la cible. */
-          marker={{
-            ratio: pct,
-            label: fmt(pnl, true),
-            tone: pnl > 0 ? T.pnlPos : pnl < 0 ? T.pnlNeg : T.text,
-          }}
-        />,
-        maxDD > 0 ? <DrawdownGauge key="dd" progress={progress} axis={axis} hasCapital={hasCapital} /> : null,
-        progress.consistencyLimit > 0 ? (
-          <Gauge
-            key="consistency"
-            label="Consistency"
-            ratio={progress.bestDayPct / progress.consistencyLimit}
-            value={consistencyValue(progress)}
-            spent
-          />
-        ) : null,
-      ].filter(Boolean)}
-    >
-      {(minDays > 0 || progress.consistencyLimit > 0) && <Rule />}
-      {minDays > 0 && (
-        <Condition
-          label="Jours de trading"
-          value={`${daysTraded} / ${minDays}`}
-          done={daysTraded >= minDays}
-        />
-      )}
-      {progress.consistencyLimit > 0 && (
-        <Condition
-          label="Règle de consistency"
-          value={consistencyValue(progress)}
-          done={progress.consistencyMet}
-        />
-      )}
-    </Face>
+    <Section
+      label="Consistency"
+      value={`${Math.round(progress.bestDayPct)}% sur ${progress.consistencyLimit}% max`}
+      valueTone={waiting ? T.textSub : T.text}
+      ratio={ratio}
+      barColor={spentColor(ratio)}
+      details={[{ label: "Meilleur jour", value: progress.bestDay > 0 ? fmt(progress.bestDay) : "—" }]}
+      /* Ce qu'il faut faire pour rentrer dans la règle, et non le seul constat
+         du dépassement : c'est la phrase sur laquelle on agit. */
+    />
   );
 }
 
-function FundedFace({ state, payouts, progress, axis, hasCapital, onAdd, onRemove }) {
-  /* Même squelette que l'évaluation : le montant sur lequel on agit, puis ce
-     qui le replace. Ce qui bloque prend la place du pourcentage — c'est la
-     phrase utile quand le chiffre, lui, ne bouge pas encore. */
+/**
+ * Aligne les sections EN COLONNES sur une ligne, un filet vertical entre
+ * chacune — la carte court sur toute la largeur sous la courbe, et l'œil la
+ * balaie de gauche à droite comme le panneau de la firme. Les absentes ne
+ * laissent pas de filet. Quand la largeur manque, `flex-wrap` passe les
+ * colonnes à la ligne plutôt que de les écraser.
+ */
+function Stack({ children }) {
+  const items = React.Children.toArray(children).filter(Boolean);
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "20px 32px", padding: "6px 0" }}>
+      {items.map((child, i) => (
+        <div key={i} style={{
+          minWidth: 0, display: "flex", alignItems: "center",
+          /* Seule la cible porte un filet à sa droite : elle se lit à part,
+             les règles qui suivent forment un bloc. */
+          ...(i === 0 && items.length > 1 ? { borderRight: `1px solid ${HAIRLINE}`, paddingRight: 32 } : null),
+        }}>
+          <div style={{ flex: 1, minWidth: 0 }}>{child}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ─── Les deux visages ────────────────────────────────────────────────────── */
+
+function EvalFace({ progress, axis, hasCapital, since }) {
+  const { pnl, target, pct, daysTraded, minDays } = progress;
+  const reste = Math.max(0, target - pnl);
+
+  /* Ce qui manque encore quand la cible est atteinte — sans cette phrase, une
+     cible atteinte à côté d'un bouton grisé se lit comme une panne. */
+  const blockers = !progress.breached && reste <= 0 && !progress.passed
+    ? [
+        daysTraded < minDays ? "Il reste les jours de trading à faire" : null,
+        !progress.consistencyMet ? "Limite de consistency dépassée" : null,
+      ].filter(Boolean).join(" · ")
+    : "";
+
+  return (
+    <Stack>
+      {progress.breached ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <span style={{ ...TYPE.title2, color: T.red }}>Compte en échec</span>
+          <span style={{ ...TYPE.body, color: T.textSub }}>{failureLine(progress)}</span>
+        </div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
+            <Ring ratio={pct} caption="atteint" />
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0, flex: 1 }}>
+              <span style={{ ...TYPE.label, color: T.textSub }}>Cible de profit</span>
+              {/* Le chiffre héros est ce qui RESTE, pas ce qui est fait : c'est
+                  celui sur lequel on agit demain matin. « $2 340 acquis » se
+                  contemple, « $660 à faire » se trade. */}
+              <span style={{ display: "inline-flex", alignItems: "baseline", gap: 6, flexWrap: "wrap" }}>
+                <span style={{ ...TYPE.title3, ...TABULAR, color: T.text }}>
+                  {reste > 0 ? fmt(reste) : "Cible atteinte"}
+                </span>
+                {reste > 0 && <span style={{ ...TYPE.body, color: T.textMut }}>restants pour valider</span>}
+              </span>
+            </div>
+          </div>
+          {blockers && <span style={{ ...TYPE.label, color: T.textSub }}>{blockers}</span>}
+          {progress.passed && <span style={{ ...TYPE.label, color: T.text }}>Le compte peut passer financé</span>}
+        </div>
+      )}
+      {progress.maxDD > 0 && <DrawdownSection progress={progress} axis={axis} hasCapital={hasCapital} since={since} />}
+      <ConsistencySection progress={progress} />
+    </Stack>
+  );
+}
+
+function FundedFace({ state, progress, axis, hasCapital, since, onAdd }) {
+  /* Même grammaire que l'évaluation : le montant sur lequel on agit en tête,
+     puis une section par règle. Ce qui bloque prend la place du pourcentage —
+     c'est la phrase utile quand le chiffre, lui, ne bouge pas encore. */
   const failed = progress.breached;
   const hero = failed ? "Compte en échec"
     : state.eligible ? `${fmt(state.available)} à retirer` : fmt(state.balance);
-  /* Quand un buffer existe, le dire ICI et pas seulement dans la jauge : le
+  /* Quand un buffer existe, le dire ICI et pas seulement dans sa section : le
      chiffre héros est plus petit que le solde affiché la veille, et sans la
      raison à côté de lui, ça se lit comme un calcul qui a perdu de l'argent. */
   const sub = failed
@@ -464,84 +457,57 @@ function FundedFace({ state, payouts, progress, axis, hasCapital, onAdd, onRemov
       ].filter(Boolean).join(" · ")
     : `${state.blocker} · ${fmt(state.withdrawn)} déjà retirés`;
 
+  const counter = (key, label, done, required) => (
+    <Section
+      key={key}
+      label={label}
+      value={`${done} / ${required}`}
+      ratio={done / required}
+    />
+  );
+
   return (
-    <Face
-      hero={hero}
-      heroTone={failed ? T.red : state.eligible ? T.pnlPos : T.text}
-      sub={sub}
-      /* Un compte fermé ne verse plus rien : l'historique reste, la saisie part. */
-      action={failed ? null : <PillButton onClick={onAdd}><Plus size={14} strokeWidth={2} /> Enregistrer un retrait</PillButton>}
-      gauges={[
-        progress.maxDD > 0 ? <DrawdownGauge key="dd" progress={progress} axis={axis} hasCapital={hasCapital} /> : null,
-        progress.consistencyLimit > 0 ? (
-          <Gauge
-            key="consistency"
-            label="Consistency"
-            ratio={progress.bestDayPct / progress.consistencyLimit}
-            value={consistencyValue(progress)}
-            spent
-          />
-        ) : null,
-        state.daysRequired > 0 ? (
-          <Gauge
-            key="days"
-            label="Jours tradés"
-            ratio={state.daysTraded / state.daysRequired}
-            value={`${state.daysTraded} / ${state.daysRequired}`}
-          />
-        ) : null,
-        state.winDaysRequired > 0 ? (
-          <Gauge
-            key="wins"
-            label="Jours gagnants"
-            ratio={state.winDays / state.winDaysRequired}
-            value={`${state.winDays} / ${state.winDaysRequired}`}
-          />
-        ) : null,
-        state.buffer > 0 ? (
-          <Gauge
-            key="buffer"
-            label="Buffer à conserver"
-            ratio={state.balance / state.buffer}
-            value={`${fmt(state.balance)} / ${fmt(state.buffer)}`}
-          />
-        ) : null,
-        state.min > 0 ? (
-          /* Le minimum se compare à ce qui DÉPASSE le buffer, pas au solde :
-             sinon la jauge s'annonce pleine alors que la firme refuserait la
-             demande — c'est exactement le cas qu'elle doit signaler. */
-          <Gauge
-            key="min"
-            label="Minimum de retrait"
-            ratio={state.withdrawable / state.min}
-            value={`${fmt(state.withdrawable)} / ${fmt(state.min)}`}
-          />
-        ) : null,
-      ].filter(Boolean)}
-    >
-      <Rule />
-      {payouts.length === 0 ? (
-        <div style={{ ...TYPE.body, color: T.textMut, padding: "10px 0" }}>
-          Aucun retrait enregistré.
-        </div>
-      ) : (
-        payouts.map((p) => (
-          <div key={p.id} style={{
-            display: "flex", alignItems: "center", gap: 12, padding: "8px 0",
-            borderBottom: `1px solid ${HAIRLINE}`,
-          }}>
-            <span style={{ ...TYPE.body, color: T.textSub, minWidth: 104 }}>{fmtDay(p.date)}</span>
-            <span style={{ ...TYPE.callout, ...TABULAR, color: T.text }}>{fmt(p.amount)}</span>
-            <span style={{ ...TYPE.label, color: p.pending ? T.amber : T.textMut, flex: 1 }}>
-              {p.pending ? "en attente" : "versé"}{p.note ? ` · ${p.note}` : ""}
-            </span>
-            <IconButton tone="danger" onClick={() => onRemove(p.id)} aria-label="Supprimer ce retrait">
-              <Trash2 size={14} strokeWidth={1.75} />
-            </IconButton>
+    <Stack>
+      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+          {!failed && <Ring ratio={payoutReadiness(state)} />}
+          <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+            <span style={{ ...TYPE.label, color: T.textSub }}>{state.eligible && !failed ? "Disponible au retrait" : "Solde"}</span>
+            <span style={{ ...TYPE.title2, ...TABULAR, color: failed ? T.red : T.text }}>{hero}</span>
+            <span style={{ ...TYPE.body, color: T.textSub }}>{sub}</span>
           </div>
-        ))
+        </div>
+        {/* Un compte fermé ne verse plus rien : l'historique reste, la saisie part. */}
+        {!failed && (
+          <div>
+            <PillButton onClick={onAdd}><Plus size={14} strokeWidth={2} /> Enregistrer un retrait</PillButton>
+          </div>
+        )}
+      </div>
+
+      {progress.maxDD > 0 && <DrawdownSection progress={progress} axis={axis} hasCapital={hasCapital} since={since} />}
+      <ConsistencySection progress={progress} />
+      {state.daysRequired > 0 && counter("days", "Jours tradés", state.daysTraded, state.daysRequired)}
+      {state.winDaysRequired > 0 && counter("wins", "Jours gagnants", state.winDays, state.winDaysRequired)}
+      {state.buffer > 0 && (
+        <Section
+          label="Buffer à conserver"
+          value={`${fmt(state.balance)} / ${fmt(state.buffer)}`}
+          ratio={state.balance / state.buffer}
+        />
       )}
-    </Face>
+      {state.min > 0 && (
+        /* Le minimum se compare à ce qui DÉPASSE le buffer, pas au solde :
+           sinon la barre s'annonce pleine alors que la firme refuserait la
+           demande — c'est exactement le cas qu'elle doit signaler. */
+        <Section
+          label="Minimum de retrait"
+          value={`${fmt(state.withdrawable)} / ${fmt(state.min)}`}
+          ratio={state.withdrawable / state.min}
+        />
+      )}
+
+    </Stack>
   );
 }
 
@@ -550,8 +516,8 @@ function FundedFace({ state, payouts, progress, axis, hasCapital, onAdd, onRemov
 /**
  * @param {{
  *   funded: boolean,
- *   sizeLabel?: string,
  *   firmName?: string,
+ *   since?: string | null,
  *   contract: import("@/lib/accountContracts").AccountContract,
  *   objectives: import("@/lib/accountContracts").Objectives,
  *   rules: import("@/lib/propFirmRules").AccountRules,
@@ -560,14 +526,13 @@ function FundedFace({ state, payouts, progress, axis, hasCapital, onAdd, onRemov
  *   payout: import("@/lib/accountContracts").PayoutState,
  *   onPatch: (patch: object) => void,
  *   onAddPayout: (payout: object) => void,
- *   onRemovePayout: (id: string) => void,
- *   onPassFunded: () => void,
+ *   style?: React.CSSProperties,
  * }} props
  */
 export default function ContractCard({
   funded,
-  sizeLabel,
   firmName,
+  since = null,
   capital,
   contract,
   objectives,
@@ -576,24 +541,28 @@ export default function ContractCard({
   payout,
   onPatch,
   onAddPayout,
-  onRemovePayout,
-  onPassFunded,
+  style,
 }) {
   const [rulesOpen, setRulesOpen] = React.useState(false);
   const [payoutOpen, setPayoutOpen] = React.useState(false);
-  const context = [sizeLabel, firmName].filter(Boolean).join(" · ");
+  const axis = accountAxis(capital, progress, objectives);
+  const hasCapital = Number(capital) > 0;
 
   return (
-    <div style={{ ...CARD, padding: 20 }}>
-      {/* En-tête sur une ligne : le titre dit dans quel état on est, la mention
-          de droite sur quel compte — le barème appliqué se lit à son nom de
-          firme, ce qui évite d'ouvrir les réglages pour savoir d'où sortent les
-          chiffres. */}
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 18 }}>
-        <span style={{ ...TYPE.headline, color: T.text, flex: 1 }}>
-          {funded ? "Payouts" : "Passage en financé"}
+    <div style={{ ...CARD, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 14, ...style }}>
+      {/* En-tête : le titre, puis le statut d'ensemble et le réglage. Le nom du
+          compte n'y est pas répété — la page le porte déjà juste au-dessus. */}
+      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", minHeight: 32 }}>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, ...TYPE.callout, color: T.text, flex: 1, minWidth: 0 }}>
+          Objectifs de trading
         </span>
-        {context && <span style={{ ...TYPE.label, color: T.textMut }}>{context}</span>}
+        {/* Pas de pastille de statut : la couleur des montants et des barres
+            le dit déjà, la répéter en rectangles chargeait l'en-tête. */}
+        {!funded && !progress.breached && progress.target - progress.pnl > 0 && (
+          <span style={{ ...TYPE.label, ...TABULAR, color: T.textMut, whiteSpace: "nowrap" }}>
+            {fmt(progress.target - progress.pnl)} avant la cible
+          </span>
+        )}
         <IconButton onClick={() => setRulesOpen(true)} aria-label="Régler les objectifs">
           <Settings2 size={15} strokeWidth={1.75} />
         </IconButton>
@@ -603,20 +572,19 @@ export default function ContractCard({
         ? (
           <FundedFace
             state={payout}
-            payouts={contract.payouts}
             progress={progress}
-            axis={accountAxis(capital, progress, objectives)}
-            hasCapital={Number(capital) > 0}
+            axis={axis}
+            hasCapital={hasCapital}
+            since={since}
             onAdd={() => setPayoutOpen(true)}
-            onRemove={onRemovePayout}
           />
         )
         : (
           <EvalFace
             progress={progress}
-            axis={accountAxis(capital, progress, objectives)}
-            hasCapital={Number(capital) > 0}
-            onPassFunded={onPassFunded}
+            axis={axis}
+            hasCapital={hasCapital}
+            since={since}
           />
         )}
 

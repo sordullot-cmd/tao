@@ -19,9 +19,10 @@ import { PALETTE } from "@/lib/ui/palette";
    de réexport de `da.jsx` a déjà disparu une fois. Les briques de MISE EN PAGE
    (carte, titre de section, fil d'Ariane) viennent bien de `da`, elles y sont
    définies. */
-import { Field, FieldGrid, Input, Modal, PillButton, Select, Textarea } from "@/components/ui/form";
+import { Field, FieldGrid, Input, Modal, PillButton, Select, Textarea, PreviewLine, PreviewRule } from "@/components/ui/form";
+import { TYPE } from "@/lib/ui/type";
 import { clozeNumbers, wrapCloze } from "@/lib/srs/cloze";
-import { ordsForNote } from "@/lib/srs/model";
+import { ordsForNote, renderCard } from "@/lib/srs/model";
 
 const KINDS = [
   { id: "basic", label: "Recto / verso", hint: "Une carte. Le cas courant." },
@@ -86,6 +87,64 @@ export default function NoteEditor({ open, note, decks, defaultDeckId, onSave, o
 
   const kindHint = KINDS.find(k => k.id === form.kind)?.hint;
 
+  /* L'aperçu montre la PREMIÈRE CARTE telle que la séance la posera, et non
+     la note telle qu'on la tape : un texte à trous se lit avec ses accolades
+     dans le champ, mais se révise avec un « […] » à la place — c'est seulement
+     là qu'on voit si le trou masque bien ce qu'il faut. Le rendu passe par
+     `renderCard`, le même que la séance, pour ne pas diverger d'elle. */
+  const deck = decks.find(d => d.id === form.deckId);
+  const accent = PALETTE[deck?.color] || PALETTE.blue;
+  const ords = ordsForNote({ kind: form.kind, front: form.front });
+  const first = ords.length
+    ? renderCard({ kind: form.kind, front: form.front, back: form.back, extra: form.extra }, ords[0])
+    : null;
+  const question = (first?.question || "").trim();
+  const answer = form.kind === "cloze" ? "" : (first?.answer || "").trim();
+  const tagList = form.tags.split(/[\s,]+/).map(t => t.trim()).filter(Boolean);
+  const muted = { color: T.textMut, fontWeight: 400 };
+  const preview = (
+    <>
+      <div style={{
+        width: 48, height: 48, borderRadius: "50%", flexShrink: 0,
+        background: `color-mix(in srgb, ${accent} 14%, transparent)`, color: accent,
+        display: "inline-flex", alignItems: "center", justifyContent: "center",
+      }}>
+        <Layers size={20} strokeWidth={1.75} />
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <div style={{
+          ...TYPE.title3, color: question ? T.text : T.textMut, overflowWrap: "anywhere",
+          display: "-webkit-box", WebkitLineClamp: 4, WebkitBoxOrient: "vertical", overflow: "hidden",
+        }}>
+          {question || (form.kind === "cloze" ? "Le texte, avec ses trous" : "La question de la carte")}
+        </div>
+        <div style={{ ...TYPE.label, color: T.textSub }}>
+          {[deck?.name, KINDS.find(k => k.id === form.kind)?.label].filter(Boolean).join(" · ")}
+        </div>
+      </div>
+      <PreviewRule />
+      {form.kind === "cloze" ? (
+        <PreviewLine label="Trous">
+          {clozeNums.length ? clozeNums.map(n => `c${n}`).join(", ") : <span style={muted}>Aucun trou numéroté</span>}
+        </PreviewLine>
+      ) : (
+        <PreviewLine label="Réponse">
+          {answer
+            ? <span style={{ display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{answer}</span>
+            : <span style={muted}>À écrire au verso</span>}
+        </PreviewLine>
+      )}
+      <PreviewLine label="Cartes">
+        {cardCount
+          ? `${cardCount} carte${cardCount > 1 ? "s" : ""}${form.kind === "reversed" ? " · dans les deux sens" : ""}`
+          : <span style={muted}>Aucune</span>}
+      </PreviewLine>
+      <PreviewLine label="Étiquettes">
+        {tagList.length ? tagList.map(t => `#${t}`).join(" ") : <span style={muted}>Aucune</span>}
+      </PreviewLine>
+    </>
+  );
+
   return (
     <Modal
       open={open}
@@ -93,6 +152,7 @@ export default function NoteEditor({ open, note, decks, defaultDeckId, onSave, o
       onClose={onClose}
       onDelete={note ? onDelete : undefined}
       width={640}
+      preview={preview}
       footer={
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, width: "100%" }}>
           {/* Le compteur de cartes vit dans le pied, à côté du bouton qui

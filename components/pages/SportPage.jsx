@@ -16,8 +16,9 @@ import {
 } from "lucide-react";
 import { t, useLang } from "@/lib/i18n";
 import {
-  CARD, SectionTitle, HAIRLINE, FIELD_BG, WRITING_BG, FieldLabel, StatRow, PeriodPills,
+  CELL_TITLE, SPLIT, SPLIT_CELL, HAIRLINE, FIELD_BG, WRITING_BG, FieldLabel, StatRow, PeriodPills,
 } from "@/components/ui/da";
+import { TYPE, TABULAR } from "@/lib/ui/type";
 import { T as BaseT } from "@/lib/ui/tokens";
 import { dotRing } from "@/lib/ui/color";
 import { PALETTE } from "@/lib/ui/palette";
@@ -30,9 +31,11 @@ import { FIELD_BG as DA_FIELD_BG } from "@/lib/ui/tokens";
    Ce qui change par rapport à la version précédente :
      • les cartes viennent de `CARD` (blanc, coins 12, ombre très douce, PAS de
        bordure) au lieu du cadre gris 1 px qui entourait chaque bloc ;
-     • les titres de section passent par le `SectionTitle` partagé (18 px) et
-       non plus par une copie locale à 13 px, qui ne se distinguait pas du
-       contenu qu'elle annonçait ;
+     • chaque bloc (plan, historique, progression et records, photos) est une
+       carte `SPLIT` coupée de filets, titrée en petites capitales grises
+       (`CELL_TITLE`) comme le bandeau de la fiche d'un compte et le Daily
+       flow : les gros titres de 18 px posés AU-DESSUS des cartes faisaient
+       de la page une suite d'encarts sans parenté avec les autres ;
      • les libellés se lisent à 12 px atténué et leurs valeurs à 13 px en 600 :
        plus de capitales espacées à 10,5 px ;
      • les aplats (champs, pistes, survols) s'expriment en transparence d'encre
@@ -754,35 +757,37 @@ export default function SportPage() {
       {tab === "workout" && (
       <div className="tao-sport-layout" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.7fr) minmax(300px, 1fr)", gap: 24, alignItems: "start" }}>
 
-        {/* Colonne gauche : timeline mensuelle */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          <SectionTitle
-            size="sm"
-            action={
-              <span style={{ fontSize: 12, color: T.text, opacity: 0.5, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+        {/* Colonne gauche : timeline mensuelle. Une seule carte : la timeline
+            s'y lit comme une liste, ses séances en lignes et non en cartes
+            empilées (une carte dans la carte doublerait chaque cadre). */}
+        <div style={SPLIT}>
+          <div style={{ ...SPLIT_CELL, flex: "1 1 100%", display: "flex", flexDirection: "column", gap: 14 }}>
+          <BlockHead
+            title="Historique"
+            aside={
+              <span style={{ ...TYPE.caption, ...TABULAR, color: T.textMut, whiteSpace: "nowrap" }}>
                 {sortedSessions.length} séance{sortedSessions.length > 1 ? "s" : ""}
               </span>
             }
-          >
-            Historique
-          </SectionTitle>
+          />
 
           {sortedSessions.length === 0 ? (
-            /* État vide : une carte, comme partout ailleurs — le cadre en
-               pointillés faisait un bloc à part au milieu de la page. */
-            <div style={{ ...CARD, padding: "48px 32px", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center" }}>
+            /* État vide : posé dans la carte du bloc, sans cadre à lui — le
+               titre « Historique » reste en place, la carte ne change pas de
+               forme le jour de la première séance. */
+            <div style={{ padding: "28px 8px 16px", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center" }}>
               <div style={{ width: 48, height: 48, borderRadius: 12, background: FIELD_BG, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 16 }}>
                 <Dumbbell size={22} strokeWidth={1.75} color={T.text} />
               </div>
-              <div style={{ fontSize: 16, fontWeight: 500, color: T.text, marginBottom: 6 }}>
+              <div style={{ ...TYPE.headline, fontWeight: 500, color: T.text, marginBottom: 6 }}>
                 Aucune séance pour le moment
               </div>
-              <div style={{ fontSize: 14, color: T.textSub, maxWidth: 340, lineHeight: 1.5 }}>
+              <div style={{ ...TYPE.body, color: T.textSub, maxWidth: 340, lineHeight: 1.5 }}>
                 Crée ta première séance pour commencer à suivre ta progression.
               </div>
             </div>
           ) : (
-            <div className="anim-stagger" style={{ display: "flex", flexDirection: "column", gap: 22 }}>
+            <div className="anim-stagger" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
               {monthGroups.map(group => {
                 const monthOpen = !(collapsedMonths || []).includes(group.key);
                 return (
@@ -793,14 +798,14 @@ export default function SportPage() {
                     style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: monthOpen ? 12 : 0, padding: 0, border: "none", background: "none", cursor: "pointer", fontFamily: "inherit", textAlign: "left", width: "100%" }}>
                     <ChevronDown size={13} strokeWidth={2} color={T.text} aria-hidden
                       style={{ alignSelf: "center", flexShrink: 0, opacity: 0.55, transform: monthOpen ? "none" : "rotate(-90deg)", transition: "transform 0.15s" }} />
-                    <span style={{ fontSize: 13, fontWeight: 600, color: T.text, textTransform: "capitalize" }}>{group.label}</span>
-                    <span style={{ fontSize: 12, color: T.text, opacity: 0.5 }}>· {group.sessions.length} séance{group.sessions.length > 1 ? "s" : ""}</span>
+                    <span style={{ ...TYPE.body, fontWeight: 600, color: T.text, textTransform: "capitalize" }}>{group.label}</span>
+                    <span style={{ ...TYPE.label, ...TABULAR, color: T.textMut }}>· {group.sessions.length} séance{group.sessions.length > 1 ? "s" : ""}</span>
                   </button>
                   {monthOpen && (
                   <div style={{ position: "relative", paddingLeft: 26 }}>
                     {/* Trait vertical de la timeline */}
                     <div style={{ position: "absolute", left: 8, top: 4, bottom: 4, width: 2, background: HAIRLINE, borderRadius: 999 }} />
-                    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                       {group.sessions.map(s => {
                         const disc = DISCIPLINES.find(d => d.id === s.discipline) || DISCIPLINES[0];
                         return (
@@ -822,18 +827,25 @@ export default function SportPage() {
               })}
             </div>
           )}
+          </div>
         </div>
 
-        {/* Colonne droite : panneau collant (progression puis records) */}
-        <div style={{ position: "sticky", top: 8, display: "flex", flexDirection: "column", gap: 24 }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <SectionTitle
-              size="sm"
+        {/* Colonne droite : panneau collant. Progression et records en deux
+            bandes d'une même carte, séparées d'un filet — comme les bandes
+            empilées de la page d'import : deux gros titres et deux cartes
+            pour un panneau de cette largeur faisaient deux encarts de plus. */}
+        <div style={{ ...SPLIT, position: "sticky", top: 8 }}>
+          {/* Padding nul : la courbe touche le bord gauche de la carte, l'en-tête
+              reprend donc le retrait de la cellule à la main. */}
+          <div style={{ ...SPLIT_CELL, flex: "1 1 100%", padding: 0, display: "flex", flexDirection: "column" }}>
+            <div style={{ padding: "20px 24px 0" }}>
+            <BlockHead
+              title="Progression"
               /* Sélecteur d'exercice : plus le menu natif du système (police et
                  hauteur imposées, liste illisible passé une dizaine d'entrées),
                  mais la pastille commune du site — recherche au clavier,
                  pastille de catégorie et nombre de séances par exercice. */
-              action={exerciseOptions.length > 0 ? (
+              aside={exerciseOptions.length > 0 ? (
                 <SearchableSelect
                   small
                   width={186}
@@ -862,9 +874,8 @@ export default function SportPage() {
                   )}
                 />
               ) : null}
-            >
-              Progression
-            </SectionTitle>
+            />
+            </div>
             <ProgressChart
               allExerciseNames={allExerciseNames}
               data={chartData}
@@ -874,8 +885,8 @@ export default function SportPage() {
             />
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <SectionTitle size="sm">Records personnels</SectionTitle>
+          <div style={{ ...SPLIT_CELL, flex: "1 1 100%", display: "flex", flexDirection: "column", gap: 10 }}>
+            <BlockHead title="Records personnels" />
             <PRsCard prs={prs} />
           </div>
         </div>
@@ -922,9 +933,18 @@ function toISOLocal(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-/* Le titre de section vient de components/ui/da.jsx (`SectionTitle`, variante
-   `size="sm"` à 18 px). La copie locale rendait un titre à 13 px en 600 —
-   exactement la graisse et la taille du contenu qu'il annonçait. */
+/* Titre d'un bloc : le `CELL_TITLE` du bandeau de la fiche d'un compte, posé
+   DANS la carte, avec à droite ce qui le précise (compteur, sélecteur). Même
+   écriture que le `SubTitle` du Daily flow, pour que les blocs se lisent comme
+   la suite des autres pages et non comme des encarts à gros titre. */
+function BlockHead({ title, aside }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 28 }}>
+      <span style={{ ...CELL_TITLE, flex: 1, minWidth: 0 }}>{title}</span>
+      {aside}
+    </div>
+  );
+}
 
 /* ─── Compression d'image côté client (canvas) ──────────────────────
  * Redimensionne la photo (côté max ≈ 720px) et la ré-encode en JPEG pour
@@ -1231,13 +1251,18 @@ function WeekPlanSection({ plan, setPlan, sessions, presets, onStart, onOpenSess
   });
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <SectionTitle
-        size="sm"
-        action={
+    /* Le bandeau du haut de la page, dans la grammaire de la fiche d'un
+       compte : une seule carte, une bande de titre pleine largeur, puis un jour
+       par cellule, séparés de filets. Sept cartes côte à côte faisaient sept
+       ombres à lire pour une seule semaine. */
+    <div style={SPLIT}>
+      <div style={{ ...SPLIT_CELL, flex: "1 1 100%", padding: "16px 24px" }}>
+      <BlockHead
+        title="Plan de la semaine"
+        aside={
           <div style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             {plannedTotal > 0 && (
-              <span style={{ fontSize: 12, color: T.text, opacity: 0.5, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+              <span style={{ ...TYPE.caption, ...TABULAR, color: T.textMut, whiteSpace: "nowrap" }}>
                 {doneTotal} / {plannedTotal} faite{plannedTotal > 1 ? "s" : ""}
               </span>
             )}
@@ -1265,14 +1290,16 @@ function WeekPlanSection({ plan, setPlan, sessions, presets, onStart, onOpenSess
             </div>
           </div>
         }
-      >
-        Plan de la semaine
-      </SectionTitle>
+      />
+      </div>
 
-      {/* `auto-fit` plutôt qu'un `repeat(7, …)` doublé d'une requête média :
-          les sept jours tiennent sur une ligne quand la place existe, et se
-          replient en deux ou trois colonnes sur téléphone sans réglage. */}
-      <div className="anim-stagger" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(148px, 1fr))", gap: 10, alignItems: "stretch" }}>
+      {/* Les cellules du `SPLIT` replient d'elles-mêmes (`flex: 1 1 148px`) :
+          les sept jours tiennent sur une ligne quand la place existe, et
+          passent en deux ou trois colonnes sur téléphone sans requête média —
+          ce que faisait l'`auto-fit` de la grille d'avant. Le filet suit la
+          cellule qui passe à la ligne. Les jours sont donc enfants DIRECTS
+          de la carte : un conteneur intermédiaire deviendrait la seule
+          cellule. */}
         {byDay.map(({ day, planned, extra }) => (
           <DayColumn
             key={day.iso}
@@ -1285,7 +1312,6 @@ function WeekPlanSection({ plan, setPlan, sessions, presets, onStart, onOpenSess
             onNewPreset={onNewPreset}
           />
         ))}
-      </div>
     </div>
   );
 }
@@ -1325,9 +1351,12 @@ function DayColumn({ day, planned, extra, presets, onAdd, onRemove, onStart, onO
        dans un calendrier — pas par un cadre autour de la carte : sept cartes
        dont une cerclée ajouteraient un trait à lire pour un jour qu'on
        reconnaît déjà au chiffre. */
-    <div style={{ ...CARD, padding: 10, display: "flex", flexDirection: "column", gap: 8, minHeight: 118 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <span style={{ fontSize: 12, fontWeight: 500, color: T.text, opacity: day.isPast ? 0.35 : 0.55, textTransform: "capitalize" }}>
+    /* Une cellule du bandeau de la semaine : le retrait est celui des cases de
+       chiffre (`1 1 148px`, moins de 24 px de côté), sept colonnes n'ayant pas
+       la largeur d'une cellule de compte. */
+    <div style={{ ...SPLIT_CELL, flex: "1 1 148px", padding: "12px 12px 10px", display: "flex", flexDirection: "column", gap: 8, minHeight: 118 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, paddingLeft: 2 }}>
+        <span style={{ ...TYPE.label, fontWeight: 500, color: T.text, opacity: day.isPast ? 0.35 : 0.55, textTransform: "capitalize" }}>
           {day.weekday}
         </span>
         <span style={{
@@ -1557,38 +1586,39 @@ function PhotosTab({ photos, setPhotos, onAdd, busy }) {
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      {/* Plus de bouton en action de titre : il est monté dans la ligne de tête
-          de la page, à côté des onglets. */}
-      <SectionTitle size="sm">
-        Évolution physique
-      </SectionTitle>
+    /* Une carte en bandes empilées, comme la page d'import : le titre, puis un
+       mois par bande, séparés d'un filet. Le bouton d'ajout n'est pas ici : il
+       est monté dans la ligne de tête de la page, à côté des onglets. */
+    <div style={SPLIT}>
+      <div style={{ ...SPLIT_CELL, flex: "1 1 100%", padding: "16px 24px" }}>
+        <BlockHead title="Évolution physique" />
+      </div>
 
       {sorted.length === 0 ? (
         <button type="button" onClick={onAdd} disabled={busy}
-          style={{ ...CARD, padding: "48px 32px", textAlign: "center", border: "none", cursor: "pointer", fontFamily: "inherit", display: "flex", flexDirection: "column", alignItems: "center" }}>
+          style={{ ...SPLIT_CELL, flex: "1 1 100%", padding: "40px 32px 44px", background: "transparent", textAlign: "center", border: "none", cursor: "pointer", fontFamily: "inherit", display: "flex", flexDirection: "column", alignItems: "center" }}>
           <div style={{ width: 48, height: 48, borderRadius: 12, background: FIELD_BG, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 16 }}>
             <Camera size={22} strokeWidth={1.75} color={T.text} />
           </div>
-          <div style={{ fontSize: 16, fontWeight: 500, color: T.text, marginBottom: 6 }}>Aucune photo pour l'instant</div>
-          <div style={{ fontSize: 14, color: T.textSub, maxWidth: 340, lineHeight: 1.5 }}>
+          <div style={{ ...TYPE.headline, fontWeight: 500, color: T.text, marginBottom: 6 }}>Aucune photo pour l&apos;instant</div>
+          <div style={{ ...TYPE.body, color: T.textSub, maxWidth: 340, lineHeight: 1.5 }}>
             Clique pour ajouter ta première photo de progression.
           </div>
         </button>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
-          {monthGroups.map(group => (
-            <div key={group.key}>
+        monthGroups.map(group => (
+            <div key={group.key} style={{ ...SPLIT_CELL, flex: "1 1 100%" }}>
               <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 12 }}>
-                <span style={{ fontSize: 13, fontWeight: 600, color: T.text, textTransform: "capitalize" }}>{group.label}</span>
-                <span style={{ fontSize: 12, color: T.text, opacity: 0.5 }}>· {group.items.length} photo{group.items.length > 1 ? "s" : ""}</span>
+                <span style={{ ...TYPE.body, fontWeight: 600, color: T.text, textTransform: "capitalize" }}>{group.label}</span>
+                <span style={{ ...TYPE.label, ...TABULAR, color: T.textMut }}>· {group.items.length} photo{group.items.length > 1 ? "s" : ""}</span>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(150px, 100%), 1fr))", gap: 12 }}>
                 {group.items.map(p => (
-                  /* La vignette EST la carte : coins 12 et ombre douce comme les
-                     autres, plus de cadre gris autour de l'image. */
+                  /* La vignette est posée DANS la carte du bloc : coins 10, sans
+                     ombre — une ombre de carte sur chaque photo en refaisait
+                     autant de cartes dans la carte. */
                   <button key={p.id} type="button" onClick={() => setViewerId(p.id)}
-                    style={{ position: "relative", padding: 0, border: "none", borderRadius: 12, overflow: "hidden", background: FIELD_BG, boxShadow: T.elevCard, cursor: "pointer", fontFamily: "inherit", aspectRatio: "3 / 4" }}>
+                    style={{ position: "relative", padding: 0, border: "none", borderRadius: 10, overflow: "hidden", background: FIELD_BG, cursor: "pointer", fontFamily: "inherit", aspectRatio: "3 / 4" }}>
                     <img src={p.dataUrl} alt={fmtDate(p.date)} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
                     <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "18px 10px 8px", background: "linear-gradient(to top, rgba(0,0,0,0.62), transparent)", textAlign: "left" }}>
                       <div style={{ fontSize: 12, fontWeight: 500, color: "#fff", textTransform: "capitalize" }}>{fmtDate(p.date)}</div>
@@ -1598,8 +1628,7 @@ function PhotosTab({ photos, setPhotos, onAdd, busy }) {
                 ))}
               </div>
             </div>
-          ))}
-        </div>
+          ))
       )}
 
       {/* Visionneuse plein écran + détails éditables */}
@@ -1715,11 +1744,14 @@ function SessionCard({ session: s, onEdit, onDelete }) {
   })();
 
   return (
-    <div data-card style={{ ...CARD, padding: 0 }}>
+    /* Une ligne de la carte « Historique », plus une carte à elle : posée dans
+       la carte du bloc, une ombre de plus en aurait fait un cadre dans le cadre.
+       Le survol dessine l'aplat arrondi des listes du site à la place. */
+    <div style={{ borderRadius: 10 }}>
       <div
         onClick={() => setOpen(v => !v)}
         style={{
-          padding: "12px 14px", display: "flex", alignItems: "center", gap: 12,
+          padding: "10px 12px", display: "flex", alignItems: "center", gap: 12, borderRadius: 10,
           cursor: "pointer", transition: "background var(--dur-fast) var(--ease-out)",
         }}
         onMouseEnter={(e) => { e.currentTarget.style.background = FIELD_BG; }}
@@ -1734,24 +1766,26 @@ function SessionCard({ session: s, onEdit, onDelete }) {
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: T.text }}>
+            <span style={{ ...TYPE.body, fontWeight: 600, color: T.text }}>
               {fmtDate(s.date)}
             </span>
+            {/* Catégorie : le point de couleur et le mot en gris, comme les
+                pastilles d'état du Daily flow. L'aplat teinté en couleur
+                pleine criait plus fort que la date qu'il accompagne. */}
             {sessionCategory && (
-              <span style={{
-                fontSize: 10, fontWeight: 600,
-                color: sessionCategory.color, background: `${sessionCategory.color}18`,
-                padding: "1px 7px", borderRadius: 999, alignSelf: "center",
-              }}>{sessionCategory.label}</span>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6, alignSelf: "center", ...TYPE.label, color: T.textSub }}>
+                <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", flexShrink: 0, background: sessionCategory.color, boxShadow: dotRing(sessionCategory.color) }} />
+                {sessionCategory.label}
+              </span>
             )}
-            <span style={{ fontSize: 12, color: T.textSub, textTransform: "capitalize" }}>{disc.label}</span>
+            <span style={{ ...TYPE.label, color: T.textSub, textTransform: "capitalize" }}>{disc.label}</span>
             {s.duration > 0 && (
-              <span style={{ fontSize: 12, color: T.text, opacity: 0.5, display: "inline-flex", alignItems: "center", gap: 3 }}>
+              <span style={{ ...TYPE.label, ...TABULAR, color: T.textMut, display: "inline-flex", alignItems: "center", gap: 3 }}>
                 <Clock size={11} strokeWidth={1.75} /> {s.duration} min
               </span>
             )}
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 3, fontSize: 12, color: T.text, opacity: 0.5, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 3, ...TYPE.label, color: T.textMut, flexWrap: "wrap" }}>
             <span>{(s.exercises || []).length} exercice{(s.exercises || []).length > 1 ? "s" : ""}</span>
             <span>·</span>
             <span>{totalSets} série{totalSets > 1 ? "s" : ""}</span>
@@ -1790,7 +1824,7 @@ function SessionCard({ session: s, onEdit, onDelete }) {
       {open && (
         /* Le dépliage garde un trait — mais dilué : il sépare le résumé
            cliquable du détail, ce n'est plus un cadre de carte. */
-        <div style={{ padding: "0 14px 14px", borderTop: `1px solid ${HAIRLINE}` }}>
+        <div style={{ margin: "0 12px", padding: "0 0 14px", borderTop: `1px solid ${HAIRLINE}` }}>
           {(s.exercises || []).map((ex, i) => {
             return (
               <div key={ex.id || i} style={{ paddingTop: 12 }}>
@@ -1848,26 +1882,27 @@ function iconBtn() {
 /* ─── Carte des records personnels ──────────────────────────────── */
 function PRsCard({ prs }) {
   return (
-    /* Une carte, des lignes espacées : les filets entre records reprenaient un
-       tableau alors qu'il s'agit d'une liste de quatre mesures. */
-    <div style={{ ...CARD, display: "flex", flexDirection: "column", gap: 12 }}>
+    /* Des lignes espacées, sans carte à elles : elles vivent dans la bande
+       « Records personnels » du panneau. Pas de filets entre records non plus —
+       ils reprenaient un tableau pour une liste de quelques mesures. */
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {prs.length === 0 ? (
-        <div style={{ padding: "16px 2px", textAlign: "center", color: T.textSub, fontSize: 13, lineHeight: 1.5 }}>
+        <div style={{ padding: "8px 0 4px", color: T.textSub, ...TYPE.body, lineHeight: 1.5 }}>
           Aucun record. Enregistre tes séries — avec charge ou au poids du corps — pour les voir apparaître.
         </div>
       ) : (
         prs.map((pr) => (
           <div key={pr.name} style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 13, fontWeight: 500, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              <div style={{ ...TYPE.body, fontWeight: 500, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {pr.name}
               </div>
-              <div style={{ fontSize: 12, color: T.text, opacity: 0.5, marginTop: 1 }}>{fmtDate(pr.date)}</div>
+              <div style={{ ...TYPE.label, color: T.textMut, marginTop: 1 }}>{fmtDate(pr.date)}</div>
             </div>
             {/* Deux écritures selon la métrique du record : « 100 kg × 5 » pour
                 une charge, « 14 reps » au poids du corps — le détail secondaire
                 reste atténué dans les deux cas. */}
-            <div style={{ fontSize: 13, fontWeight: 600, letterSpacing: -0.15, color: T.text, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+            <div style={{ ...TYPE.body, ...TABULAR, fontWeight: 600, color: T.text, whiteSpace: "nowrap" }}>
               {pr.metric === "weight" ? (
                 <>
                   {pr.value} kg
@@ -1919,20 +1954,22 @@ function ProgressChart({ allExerciseNames, data, metric = "weight", metrics = []
     setHoverIdx(Math.min(points.length - 1, Math.max(0, i)));
   };
 
+  /* Pas de carte ici : le graphique remplit la bande « Progression » du
+     panneau, qui porte déjà le fond et l'ombre. */
   return (
-    <div style={{ ...CARD, padding: 0 }}>
+    <div>
       {data.length === 0 ? (
-        <div style={{ padding: "32px 18px", textAlign: "center", color: T.textSub, fontSize: 13, lineHeight: 1.5 }}>
+        <div style={{ padding: "8px 24px 20px", color: T.textSub, ...TYPE.body, lineHeight: 1.5 }}>
           {allExerciseNames.length === 0
             ? "Enregistre des séances pour voir l'évolution."
             : "Pas encore assez de points pour cet exercice."}
         </div>
       ) : (
-        <div style={{ padding: "12px 12px 12px 0", display: "flex", flexDirection: "column", gap: 6 }}>
+        <div style={{ padding: "10px 16px 20px 0", display: "flex", flexDirection: "column", gap: 6 }}>
           {/* En-tête : la métrique suivie à gauche (basculable quand l'exercice
               a été fait lesté ET au poids du corps), le meilleur relevé à
               droite — il tient lieu de graduation haute. */}
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, paddingLeft: 12, minHeight: 26 }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, paddingLeft: 24, paddingRight: 8, minHeight: 26 }}>
             {metrics.length > 1 ? (
               <PeriodPills
                 value={metric}

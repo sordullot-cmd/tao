@@ -102,7 +102,7 @@ export const BROKERS: Record<BrokerId, BrokerAdapter> = {
   // ── Prop firms futures (exécution via Tradovate / Rithmic / NinjaTrader / ProjectX) ──
   topstep: propFirm("topstep", "Topstep", "Prop firm futures. Export CSV depuis TopstepX (Performance → Trades).", "#16A34A", "T", "/brokers/Topstep_Logo.jpg"),
   apex: propFirm("apex", "Apex Trader Funding", "Prop firm futures. Export CSV depuis la plateforme (Tradovate / Rithmic).", "#8B5CF6", "A", "/brokers/apex.avif"),
-  alphafutures: propFirm("alphafutures", "Alpha Futures", "Prop firm futures. Export CSV depuis le dashboard (plateforme ProjectX).", "#0EA5E9", "A", "/brokers/alpha%20futur.svg"),
+  alphafutures: propFirm("alphafutures", "Alpha Futures", "Prop firm futures. Export CSV depuis le dashboard (plateforme ProjectX).", "#10B981", "A", "/brokers/alpha%20future.png"),
   tradeify: propFirm("tradeify", "Tradeify", "Prop firm futures. Export CSV depuis le dashboard (plateforme ProjectX).", "#F43F5E", "T", "/brokers/Tradeify.png"),
   lucid: propFirm("lucid", "Lucid Trading", "Prop firm futures. Export CSV depuis le dashboard (plateforme ProjectX).", "#6366F1", "L", "/brokers/lucid.png"),
   tradeday: propFirm("tradeday", "TradeDay", "Prop firm futures. Export CSV depuis le dashboard (plateforme ProjectX).", "#48C3C8", "TD", "/brokers/tradeday_logo.jpeg"),

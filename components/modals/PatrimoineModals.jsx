@@ -16,11 +16,14 @@
  */
 
 import React from "react";
-import { Loader2, Star } from "lucide-react";
+import { Landmark, Loader2, Star } from "lucide-react";
 import { T } from "@/lib/ui/tokens";
 import { t, useLang } from "@/lib/i18n";
 import { getCurrencySymbol } from "@/lib/userPrefs";
 import { ModalShell, Field, TextInput, PrimaryBtn, GhostBtn } from "@/components/modals/AccountModals";
+import { PreviewLine, PreviewRule } from "@/components/ui/form";
+import { LogoTile } from "@/components/ui/accountRows";
+import { TYPE, TABULAR } from "@/lib/ui/type";
 import SearchableSelect from "@/components/ui/SearchableSelect";
 import ComboInput from "@/components/ui/ComboInput";
 import { bankLogo } from "@/lib/bank/bankLogos";
@@ -173,10 +176,54 @@ export function AssetFormModal({ asset = null, defaultType, onClose, onSaved }) 
     onClose?.();
   };
 
+  /* L'aperçu montre l'actif tel que la page le rangera : logo de
+     l'établissement, nom, classe, et le montant AVEC son signe — un crédit se
+     saisit en positif mais compte en négatif, et c'est ici qu'on le voit avant
+     d'enregistrer, plutôt qu'en découvrant un patrimoine net qui a baissé. */
+  const amount = num(form.balance);
+  const previewName = form.name.trim() || (isLoan ? t("patrimoine.assets.phLoan") : t("patrimoine.assets.phName"));
+  const institution = form.institution.trim();
+  const sheetPreview = (
+    <>
+      <LogoTile src={institutionLogo(institutions, institution) || (isEdit ? asset.logo ?? null : null)} size={48} name={institution || previewName} />
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <div style={{
+          ...TYPE.title3, color: form.name.trim() ? T.text : T.textMut,
+          overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+        }}>{previewName}</div>
+        <div style={{ ...TYPE.label, color: T.textSub }}>{t(assetTypeKey(form.type))}</div>
+      </div>
+      <PreviewRule />
+      <PreviewLine label={isLoan ? t("patrimoine.assets.fieldOutstanding") : t("patrimoine.assets.fieldValue")}>
+        {amount === null ? (
+          <span style={{ color: T.textMut, fontWeight: 400 }}>—</span>
+        ) : (
+          <span style={{ ...TABULAR, color: isLoan ? T.red : T.text }}>
+            {fmt(isLoan ? -Math.abs(amount) : Math.abs(amount))}
+          </span>
+        )}
+      </PreviewLine>
+      <PreviewLine label={t("patrimoine.assets.fieldInstitution")}>
+        {institution || <span style={{ color: T.textMut, fontWeight: 400 }}>—</span>}
+      </PreviewLine>
+      {/* La mensualité n'apparaît qu'une fois calculable : une ligne vide
+          répéterait ce que dit déjà, à droite, la phrase des champs manquants. */}
+      {isLoan && preview?.complete && (
+        <PreviewLine label={t("patrimoine.loan.fieldPayment")}>
+          <span style={TABULAR}>{fmt(preview.monthlyCharge ?? preview.payment)}</span>
+          <span style={{ color: T.textSub, fontWeight: 400 }}>
+            {t("patrimoine.loan.previewEnd").replace("{date}", fmtMonthYear(preview.endDate))}
+          </span>
+        </PreviewLine>
+      )}
+    </>
+  );
+
   return (
     <ModalShell
       title={isEdit ? t("patrimoine.assets.editTitle") : t("patrimoine.assets.add")}
       subtitle={t("patrimoine.assets.modalSub")}
+      preview={sheetPreview}
       onClose={onClose}
       /* Un crédit porte six conditions de plus : à 480 px elles tombaient en
          colonne unique et le pied de la modale passait sous le pli. */
@@ -384,7 +431,7 @@ export function BankFormModal({ onClose }) {
   const [selected, setSelected] = React.useState("");
   const [connecting, setConnecting] = React.useState(false);
   const [connectError, setConnectError] = React.useState(null);
-  const { isFavorite, toggle: toggleFavorite } = useFavoriteBanks();
+  const { favorites, isFavorite, toggle: toggleFavorite } = useFavoriteBanks();
 
   const connect = async () => {
     if (!selected) return;
@@ -447,10 +494,58 @@ export function BankFormModal({ onClose }) {
     });
   })();
 
+  /* L'aperçu nomme la banque qu'on s'apprête à quitter la page pour rejoindre :
+     la connexion part chez elle, et une erreur de choix ne se rattrape qu'au
+     retour. Les favoris suivent, puisque c'est l'étoile de cette liste qui les
+     règle — on voit l'effet du clic sans rouvrir le menu. */
+  const selectedInst = institutions.find((i) => i.id === selected) || null;
+  const selectedLogo = selectedInst ? bankLogo(selectedInst.name, selectedInst.logo) : null;
+  const FAV_MAX = 3;
+  const sheetPreview = (
+    <>
+      {selectedInst ? (
+        <LogoTile src={selectedLogo} size={48} name={selectedInst.name} />
+      ) : (
+        <div aria-hidden style={{
+          width: 48, height: 48, borderRadius: "50%", flexShrink: 0, background: T.white, color: T.textSub,
+          display: "inline-flex", alignItems: "center", justifyContent: "center",
+        }}>
+          <Landmark size={20} strokeWidth={1.75} />
+        </div>
+      )}
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <div style={{
+          ...TYPE.title3, color: selectedInst ? T.text : T.textMut,
+          overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+        }}>{selectedInst ? selectedInst.name : t("patrimoine.bank.select")}</div>
+        <div style={{ ...TYPE.label, color: T.textSub }}>{t("patrimoine.bank.title")}</div>
+      </div>
+      <PreviewRule />
+      <PreviewLine label={t("patrimoine.bank.favorites")}>
+        {favorites.length === 0 ? (
+          <span style={{ color: T.textMut, fontWeight: 400 }}>—</span>
+        ) : (
+          <span style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
+            {favorites.slice(0, FAV_MAX).map((f) => (
+              <span key={f.id} style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                <LogoTile src={bankLogo(f.name, f.logo)} size={16} name={f.name} />
+                <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.name}</span>
+              </span>
+            ))}
+            {favorites.length > FAV_MAX && (
+              <span style={{ ...TYPE.caption, color: T.textMut }}>+{favorites.length - FAV_MAX}</span>
+            )}
+          </span>
+        )}
+      </PreviewLine>
+    </>
+  );
+
   return (
     <ModalShell
       title={t("patrimoine.bank.addBank")}
       subtitle={t("patrimoine.bank.readOnlyNotice")}
+      preview={sheetPreview}
       onClose={onClose}
       footer={
         <>

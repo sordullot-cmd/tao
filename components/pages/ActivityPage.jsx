@@ -34,9 +34,12 @@
 
 import React, { useMemo, useState } from "react";
 import { Activity, ArrowRight, RefreshCw } from "lucide-react";
-import { AllocationChart, CARD, HAIRLINE, PeriodPills, StepperPill, PillButton } from "@/components/ui/da";
+import {
+  AllocationChart, CARD, CELL_TITLE, HAIRLINE, PeriodPills, PillButton, SPLIT, SPLIT_CELL, StepperPill,
+} from "@/components/ui/da";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { T } from "@/lib/ui/tokens";
+import { TABULAR, TYPE } from "@/lib/ui/type";
 import { getLocalDateString } from "@/lib/dateUtils";
 import { dayStats, fmtClock, fmtDur, ranked, rangeStats } from "@/lib/activity/stats";
 import { daySources, loadRange } from "@/lib/activity/engine";
@@ -390,13 +393,43 @@ export default function ActivityPage({ setPage }) {
         </div>
       ) : (
         <>
+          {/* ═══ Le bandeau de la journée ═══════════════════════════════════
+              La grammaire du haut de la fiche d'un compte : une mesure par
+              cellule, son nom en petites capitales grises, son chiffre en
+              grand. Ces quatre chiffres vivaient en une ligne de texte au pied
+              de la grille — à la taille de grandes tuiles ils écrasaient le
+              dessin, en simple phrase ils se perdaient sous lui. Dans un
+              bandeau à part, au-dessus, ils se lisent d'abord sans rien
+              retirer à la grille, qui garde toute sa carte. */}
+          <section aria-label="La journée en chiffres" style={SPLIT}>
+            <DayFigure title="Temps actif" value={fmtDur(stats.activeMs)}>
+              {/* Tant qu'un seul poste a mesuré, on ne le nomme pas : ça
+                  n'apprend rien à qui n'en a qu'un. Dès qu'il y en a deux, il
+                  FAUT le dire — sinon la journée paraît avoir été vécue d'un
+                  seul endroit, et les minutes communes (comptées une fois
+                  seulement) semblent avoir disparu. */}
+              {sources.length > 1 && (
+                <span title={sources.map(x => `${x.label} · ${fmtDur(x.ms)}`).join("\n")}>
+                  Mesurée sur {sources.length} postes
+                </span>
+              )}
+            </DayFigure>
+            <DayFigure title="Temps de focus" value={fmtDur(stats.focusMs)}>
+              ({stats.focusSessions.length} session{stats.focusSessions.length > 1 ? "s" : ""})
+            </DayFigure>
+            <DayFigure title="Distractions" value={fmtDur(stats.distractingMs)}>
+              ({Math.round(stats.activeMs ? (stats.distractingMs / stats.activeMs) * 100 : 0)} % du temps actif)
+            </DayFigure>
+            <DayFigure title="Qualité" value={stats.focusScore} unit="/ 100" />
+          </section>
+
           {/* ═══ 1 · 2 · 3 — la journée, sa répartition, ses applications ═════
-              Trois cartes et non une : elles répondent à trois questions
+              Trois blocs et non un : ils répondent à trois questions
               différentes (« à quoi a ressemblé ma journée ? », « en quoi est-ce
               passé ? », « dans quoi précisément ? »), et une seule carte les
               donnait d'un bloc sans qu'on sache où commencer. La grille garde la
               largeur — c'est le dessin qu'on vient lire ; les deux autres
-              s'empilent à sa droite, à hauteur de lecture.
+              s'empilent à sa droite, en deux bandes d'une même carte.
 
               Le partage se fait en `flex-grow` sur une base nulle (3 contre 2)
               et non en pourcentages : c'est le seul réglage qui donne exactement
@@ -405,7 +438,7 @@ export default function ActivityPage({ setPage }) {
           <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "flex-start" }}>
 
             {/* ── 1. Le calendrier ── */}
-            <div style={{ ...CARD, flex: "3 1 0", minWidth: 320, display: "flex", flexDirection: "column", gap: 14 }}>
+            <div style={{ ...CARD, padding: "20px 24px", flex: "3 1 0", minWidth: 320, display: "flex", flexDirection: "column", gap: 14 }}>
               <DayColumn
                 blocks={stats.blocks}
                 date={date}
@@ -413,31 +446,6 @@ export default function ActivityPage({ setPage }) {
                 onPickBlock={(b) => setOpenBlock(cur => (cur === b.start ? null : b.start))}
                 onClear={() => setOpenBlock(null)}
               />
-
-              {/* Les quatre chiffres de la journée, sur une seule ligne au pied
-                  de la grille. Ils tenaient la rangée de grandes tuiles qui
-                  était ici : à cette taille-là ils prenaient le pas sur le
-                  dessin, qui est ce qu'on vient lire. Le détail chiffré vit de
-                  toute façon dans les onglets Applications et Rapports. */}
-              <div style={{
-                display: "flex", flexWrap: "wrap", gap: "6px 18px",
-                fontSize: 13, color: T.textSub,
-              }}>
-                <span>Temps actif <strong style={{ color: T.text, fontWeight: 600, marginLeft: 4 }}>{fmtDur(stats.activeMs)}</strong></span>
-                <span>Temps de focus <strong style={{ color: T.text, fontWeight: 600, marginLeft: 4 }}>{fmtDur(stats.focusMs)}</strong> ({stats.focusSessions.length} session{stats.focusSessions.length > 1 ? "s" : ""})</span>
-                <span>Distractions <strong style={{ color: T.text, fontWeight: 600, marginLeft: 4 }}>{fmtDur(stats.distractingMs)}</strong> ({Math.round(stats.activeMs ? (stats.distractingMs / stats.activeMs) * 100 : 0)} % du temps actif)</span>
-                <span>Qualité <strong style={{ color: T.text, fontWeight: 600, marginLeft: 4 }}>{stats.focusScore}</strong> / 100</span>
-                {/* Tant qu'un seul poste a mesuré, on ne le nomme pas : ça
-                    n'apprend rien à qui n'en a qu'un. Dès qu'il y en a deux, il
-                    FAUT le dire — sinon la journée paraît avoir été vécue d'un
-                    seul endroit, et les minutes communes (comptées une fois
-                    seulement) semblent avoir disparu. */}
-                {sources.length > 1 && (
-                  <span title={sources.map(x => `${x.label} · ${fmtDur(x.ms)}`).join("\n")} style={{ color: T.textMut }}>
-                    Mesurée sur {sources.length} postes
-                  </span>
-                )}
-              </div>
             </div>
 
             {/* ── 2 et 3, empilées à droite. Un pavé ouvert les remplace toutes
@@ -446,7 +454,7 @@ export default function ActivityPage({ setPage }) {
                    chercher laquelle répond à quoi. ── */}
             <div style={{ flex: "2 1 0", minWidth: 288, display: "flex", flexDirection: "column", gap: 14 }}>
               {block ? (
-                <div style={{ ...CARD }}>
+                <div style={{ ...CARD, padding: "20px 24px" }}>
                   <BlockDetail
                     block={block}
                     activeMs={stats.activeMs}
@@ -457,15 +465,19 @@ export default function ActivityPage({ setPage }) {
                   />
                 </div>
               ) : (
-                <>
+                /* 2 et 3 dans UNE carte coupée d'un filet, en bandes empilées
+                   comme la page d'import : deux cartes de même poids posées
+                   l'une sur l'autre se lisaient comme deux sujets, alors que
+                   la seconde ne fait que détailler la première. */
+                <div style={{ ...SPLIT, flexDirection: "column", flexWrap: "nowrap" }}>
                   {/* ── 2. La répartition ── */}
-                  <div style={{ ...CARD, display: "flex", flexDirection: "column", gap: 12 }}>
+                  <div style={{ ...SPLIT_CELL, flex: "0 0 auto", display: "flex", flexDirection: "column", gap: 12 }}>
                     {/* Le titre seul, à la casse et à la couleur des en-têtes de
                         Patrimoine — sans le chiffre ni le repère qui
                         l'accompagnent là-bas : ici la figure les dit déjà, et
                         les répéter en tête revenait à lire deux fois la même
                         chose avant d'arriver au dessin. */}
-                    <span style={{ fontSize: 13, color: T.textSub }}>Répartition</span>
+                    <span style={CELL_TITLE}>Répartition</span>
                     {/* L'anneau et ses catégories CÔTE À CÔTE : l'un sous
                         l'autre, la liste passait sous le pli.
 
@@ -542,15 +554,15 @@ export default function ActivityPage({ setPage }) {
                   </div>
 
                   {/* ── 3. Les applications ── */}
-                  <div style={{ ...CARD, display: "flex", flexDirection: "column", gap: 10 }}>
-                    {/* Même titre nu que la carte du dessus : deux cartes
+                  <div style={{ ...SPLIT_CELL, flex: "0 0 auto", display: "flex", flexDirection: "column", gap: 10 }}>
+                    {/* Même titre que la bande du dessus : deux bandes
                         voisines de formes différentes obligent à réapprendre à
                         lire en passant de l'une à l'autre. */}
-                    <span style={{ fontSize: 13, color: T.textSub }}>Applications &amp; sites</span>
+                    <span style={CELL_TITLE}>Applications &amp; sites</span>
                     <AppRows apps={stats.byApp} limit={5} />
                     <CrumbNote count={hiddenApps} />
                   </div>
-                </>
+                </div>
               )}
             </div>
           </div>
@@ -567,15 +579,15 @@ export default function ActivityPage({ setPage }) {
           Cette carte est HORS du test « la journée est-elle mesurée ? » : une
           semaine se lit même quand le jour affiché est vide, et c'est justement
           là qu'on a besoin du sélecteur pour en sortir. */}
-          <div style={{ ...CARD, display: "flex", flexDirection: "column", gap: 12 }}>
+          <div style={{ ...CARD, padding: "20px 24px", display: "flex", flexDirection: "column", gap: 12 }}>
             {/* Pas de titre de carte : la mesure EST le titre. « Utilisation
                 quotidienne » et son chiffre disent à la fois de quoi parle le
                 graphe et ce qu'il faut en retenir ; la semaine lue se choisit en
                 face, comme le jour se choisit en haut de page. */}
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-              <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                <span style={{ fontSize: 12, color: T.textSub }}>Utilisation quotidienne</span>
-                <span style={{ fontSize: 24, fontWeight: 600, lineHeight: 1.1, letterSpacing: -0.4, color: T.text, fontVariantNumeric: "tabular-nums" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                <span style={CELL_TITLE}>Utilisation quotidienne</span>
+                <span style={{ ...TYPE.title2, ...TABULAR, color: T.text }}>
                   {fmtDur(weekMedianMs)}
                 </span>
               </div>
@@ -596,7 +608,7 @@ export default function ActivityPage({ setPage }) {
               // Un jour à venir n'a rien à montrer : sa colonne reste inerte.
               onPick={(d) => { if (d <= TODAY()) { setOpenBlock(null); setDate(d); } }}
             />
-            <div style={{ display: "flex", gap: 14, fontSize: 11, color: T.textSub, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", gap: 14, ...TYPE.caption, color: T.textSub, flexWrap: "wrap" }}>
               <span><span style={dotStyle(PRODUCTIVITY_COLOR.productive)} />productif</span>
               <span><span style={dotStyle(PRODUCTIVITY_COLOR.neutral)} />neutre</span>
               <span><span style={dotStyle(PRODUCTIVITY_COLOR.distracting)} />distraction</span>
@@ -620,16 +632,16 @@ export default function ActivityPage({ setPage }) {
           sélecteur) et vit HORS du test « la journée est-elle mesurée ? » : une
           semaine se lit même depuis un dimanche vide. */}
       {weekAgg.activeMs > 0 && (
-        <div style={{ ...CARD, display: "flex", flexDirection: "column", gap: 14 }}>
+        <div style={{ ...CARD, padding: "20px 24px", display: "flex", flexDirection: "column", gap: 14 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
               <PeriodPills value={view} onChange={(v) => { setView(v); if (v !== "apps") setOnlyPending(false); }} options={VIEWS} track size={13} />
               {/* La portée est écrite à côté des onglets, pas devinée : les
                   chiffres du dessus sont ceux du jour, ceux-ci ceux de la
                   semaine, et rien d'autre ne le distingue. */}
-              <span style={{ fontSize: 12, color: T.textSub }}>{weekLabel.toLowerCase()}</span>
+              <span style={{ ...TYPE.label, color: T.textSub }}>{weekLabel.toLowerCase()}</span>
             </div>
-            <span style={{ fontSize: 12, color: T.textSub, fontVariantNumeric: "tabular-nums" }}>
+            <span style={{ ...TYPE.label, ...TABULAR, color: T.textSub }}>
               {view === "apps"
                 ? `${apps.length} application${apps.length > 1 ? "s" : ""}`
                 : view === "cats"
@@ -689,7 +701,7 @@ export default function ActivityPage({ setPage }) {
                     { id: "d", label: "Distraction", color: PRODUCTIVITY_COLOR.distracting, ms: weekAgg.distractingMs, pct: weekAgg.activeMs ? (weekAgg.distractingMs / weekAgg.activeMs) * 100 : 0 },
                   ]}
                 />
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", fontSize: 11, color: T.textSub }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", ...TYPE.caption, color: T.textSub }}>
                   <span><span style={dotStyle(PRODUCTIVITY_COLOR.productive)} />Productif {fmtDur(weekAgg.productiveMs)}</span>
                   <span><span style={dotStyle(PRODUCTIVITY_COLOR.neutral)} />Neutre {fmtDur(weekAgg.neutralMs)}</span>
                   <span><span style={dotStyle(PRODUCTIVITY_COLOR.distracting)} />Distraction {fmtDur(weekAgg.distractingMs)}</span>
@@ -701,14 +713,20 @@ export default function ActivityPage({ setPage }) {
                 <button
                   type="button"
                   onClick={() => { setView("apps"); setOnlyPending(true); }}
+                  /* Un état à signaler, pas un encart : le point ambre et une
+                     ligne sous filet, comme les pastilles du Daily flow. L'aplat
+                     ambre faisait une carte dans la carte, plus forte que la
+                     répartition qu'elle commente. */
                   style={{
-                    display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", borderRadius: 10,
-                    border: "none", background: T.amberBg, color: T.text, fontFamily: "inherit",
-                    fontSize: 12, textAlign: "left", cursor: "pointer",
+                    display: "flex", alignItems: "center", gap: 8, padding: "12px 0 0",
+                    border: "none", borderTop: `1px solid ${HAIRLINE}`, borderRadius: 0,
+                    background: "none", color: T.textSub, fontFamily: "inherit",
+                    ...TYPE.label, textAlign: "left", cursor: "pointer",
                   }}
                 >
+                  <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", background: T.amber, flexShrink: 0 }} />
                   <span style={{ flex: 1, minWidth: 0 }}>
-                    <strong style={{ fontWeight: 600 }}>{fmtDur(other.ms)} non classés</strong>{" "}
+                    <strong style={{ fontWeight: 600, color: T.text }}>{fmtDur(other.ms)} non classés</strong>{" "}
                     sur {pendingApps.length} application{pendingApps.length > 1 ? "s" : ""} — tant qu’elles ne sont pas rangées,
                     elles ne comptent ni comme travail ni comme distraction.
                   </span>
@@ -729,7 +747,7 @@ export default function ActivityPage({ setPage }) {
                   >
                     {onlyPending ? "Tout afficher" : `${pendingApps.length} à classer`}
                   </PillButton>
-                  <span style={{ fontSize: 11, color: T.textSub }}>
+                  <span style={{ ...TYPE.caption, color: T.textSub }}>
                     Change la pastille d’une ligne : la règle est écrite pour toi et tout l’historique se reclasse.
                   </span>
                 </div>
@@ -748,7 +766,7 @@ export default function ActivityPage({ setPage }) {
           {view === "rhythm" && (
             <>
               <HourBars hourly={weekAgg.hourly} height={120} />
-              <div style={{ display: "flex", gap: 14, fontSize: 11, color: T.textSub, flexWrap: "wrap" }}>
+              <div style={{ display: "flex", gap: 14, ...TYPE.caption, color: T.textSub, flexWrap: "wrap" }}>
                 <span><span style={dotStyle(PRODUCTIVITY_COLOR.productive)} />productif</span>
                 <span><span style={dotStyle(PRODUCTIVITY_COLOR.neutral)} />neutre</span>
                 <span><span style={dotStyle(PRODUCTIVITY_COLOR.distracting)} />distraction</span>
@@ -774,16 +792,16 @@ export default function ActivityPage({ setPage }) {
           <SessionRows sessions={stats.focusSessions} />
           {stats.breaks.length > 0 && (
             <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-              <div style={{ fontSize: 12, fontWeight: 600, color: T.text, marginBottom: 2 }}>Pauses</div>
+              <div style={{ ...CELL_TITLE, marginBottom: 4 }}>Pauses</div>
               {stats.breaks.map(b => (
-                <div key={b.start} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: T.textSub, padding: "4px 0" }}>
-                  <span style={{ fontVariantNumeric: "tabular-nums" }}>{fmtClock(b.start)} – {fmtClock(b.end)}</span>
-                  <span style={{ fontVariantNumeric: "tabular-nums" }}>{fmtDur(b.ms)}</span>
+                <div key={b.start} style={{ display: "flex", justifyContent: "space-between", ...TYPE.label, ...TABULAR, color: T.textSub, padding: "4px 0" }}>
+                  <span>{fmtClock(b.start)} – {fmtClock(b.end)}</span>
+                  <span>{fmtDur(b.ms)}</span>
                 </div>
               ))}
             </div>
           )}
-          <div style={{ fontSize: 11, color: T.textSub, lineHeight: 1.5 }}>
+          <div style={{ ...TYPE.caption, color: T.textSub, lineHeight: 1.5 }}>
             Une session de focus est une plage productive d’au moins {settings.focusMinMinutes} min, qu’une
             interruption de moins de {settings.focusGapMinutes} min ne casse pas. Le score pèse la part du temps
             passée en session et la stabilité (bascules d’app par heure) : une journée hachée le fait tomber même
@@ -792,6 +810,26 @@ export default function ActivityPage({ setPage }) {
           </div>
         </Disclosure>
       )}
+    </div>
+  );
+}
+
+/**
+ * Une cellule du bandeau de la journée : le nom de la mesure en haut, le
+ * chiffre calé en bas — `marginBottom: auto` sur le titre aligne les chiffres
+ * de toutes les cellules sur une même ligne, qu'il y ait une sous-ligne ou non.
+ * Base de 170 px : quatre cases sur une ligne en bureau, deux par deux sur un
+ * écran étroit, jamais une colonne de quatre.
+ */
+function DayFigure({ title, value, unit, children }) {
+  return (
+    <div style={{ ...SPLIT_CELL, flex: "1 1 170px", display: "flex", flexDirection: "column", gap: 3 }}>
+      <span style={{ ...CELL_TITLE, marginBottom: "auto", paddingBottom: 10 }}>{title}</span>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 6, minWidth: 0 }}>
+        <span style={{ ...TYPE.title2, ...TABULAR, color: T.text, whiteSpace: "nowrap" }}>{value}</span>
+        {unit && <span style={{ ...TYPE.caption, color: T.textSub, whiteSpace: "nowrap" }}>{unit}</span>}
+      </div>
+      {children && <span style={{ ...TYPE.caption, ...TABULAR, color: T.textSub }}>{children}</span>}
     </div>
   );
 }

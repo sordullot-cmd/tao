@@ -30,13 +30,14 @@
 import React from "react";
 import ReactDOM from "react-dom";
 import { Check, X } from "lucide-react";
-import { T, FIELD_BG, WRITING_BG, HAIRLINE } from "@/lib/ui/tokens";
+import { T, FIELD_BG, HAIRLINE } from "@/lib/ui/tokens";
 import { BTN } from "@/lib/ui/buttons";
 import { luminance } from "@/lib/ui/color";
 import { backdropDismiss } from "@/lib/hooks/useBackdropDismiss";
 import { useEscapeDismiss } from "@/lib/hooks/useEscapeDismiss";
 import { useModalExit } from "@/lib/hooks/useModalExit";
 import { useScrollEdges, scrollEdgeShadow } from "@/lib/hooks/useScrollEdges";
+
 
 /* ── Contrôles ───────────────────────────────────────────────────────────── */
 
@@ -49,19 +50,20 @@ import { useScrollEdges, scrollEdgeShadow } from "@/lib/hooks/useScrollEdges";
  * au `width: 100%`.
  */
 /** @type {import("react").CSSProperties} */
-export const FIELD = {
+const FIELD_BASE = {
   width: "100%",
   minWidth: 0,
   boxSizing: "border-box",
-  padding: "9px 14px",
-  borderRadius: 999,
-  border: "none",
-  background: FIELD_BG,
   color: T.text,
-  fontSize: 13,
   fontFamily: "inherit",
   outline: "none",
 };
+
+/* Un champ SOULIGNÉ : ni fond ni cadre, une ligne fine dessous qui passe à
+   l'accent au focus. Retenu parmi quatre dessins comparés (liseré fin, ligne
+   de réglage, aplat gris) : c'est le plus léger, celui où la valeur saisie
+   tient le premier plan au lieu de la boîte qui la contient. */
+export const FIELD = { ...FIELD_BASE, padding: "8px 0", minHeight: 36, borderRadius: 0, border: "none", borderBottom: `1px solid ${T.border}`, background: "transparent", fontSize: 14 };
 
 /**
  * Zone d'écriture. Rayon 14 et non 999 : une pilule haute de cent pixels n'est
@@ -72,29 +74,42 @@ export const FIELD = {
 /** @type {import("react").CSSProperties} */
 export const FIELD_AREA = {
   ...FIELD,
-  borderRadius: 14,
-  background: WRITING_BG,
+  /* La zone multiligne est la seule à garder un BLOC : souligné comme un
+     champ d'une ligne, un pavé de cent pixels sans bord ne se distinguait
+     plus du fond — on ne voyait ni où écrire, ni jusqu'où. Un filet clair
+     tout autour, sur le blanc : un aplat gris, même très dilué, se lisait
+     comme un pavé sombre sur cette hauteur. */
+  border: `1px solid ${HAIRLINE}`,
+  borderRadius: 12,
+  background: T.white,
   minHeight: 92,
-  padding: "10px 14px",
+  padding: "12px 14px",
   lineHeight: 1.45,
   resize: "vertical",
 };
 
 /** Variante compacte, pour les lignes de tableau et les barres d'outils. */
 /** @type {import("react").CSSProperties} */
-export const FIELD_SM = { ...FIELD, padding: "6px 12px", fontSize: 12 };
+export const FIELD_SM = { ...FIELD, padding: "6px 0", minHeight: 32, fontSize: 12 };
 
 /**
  * Anneau de focus. Sans cadre au repos, c'est lui qui dit « c'est ici que ça
  * écrit » — il ne peut donc pas être décoratif. Posé en `box-shadow` pour ne
  * pas déplacer la mise en page d'un pixel à la prise de focus.
  */
-export const FIELD_FOCUS_RING =
-  "0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent)";
+/* Aucun signal de focus sur les champs, à la demande du propriétaire : ni
+   anneau, ni trait coloré, ni ligne qui fonce — un champ qu'on remplit ne
+   change pas d'aspect. Le curseur qui clignote dit déjà où l'on écrit. La
+   constante reste exportée (« none ») : des pages la posent en `box-shadow`
+   au focus, elles n'ont rien à changer. */
+export const FIELD_FOCUS_RING = "none";
 
-function focusHandlers(onFocus, onBlur) {
+/* Idem pour la zone multiligne. */
+export const AREA_FOCUS_RING = "none";
+
+function focusHandlers(onFocus, onBlur, ring = FIELD_FOCUS_RING) {
   return {
-    onFocus: (e) => { e.currentTarget.style.boxShadow = FIELD_FOCUS_RING; onFocus?.(e); },
+    onFocus: (e) => { e.currentTarget.style.boxShadow = ring; onFocus?.(e); },
     onBlur: (e) => { e.currentTarget.style.boxShadow = "none"; onBlur?.(e); },
   };
 }
@@ -127,7 +142,7 @@ export const Textarea = React.forwardRef(function Textarea(
   return (
     <textarea
       ref={ref}
-      {...focusHandlers(onFocus, onBlur)}
+      {...focusHandlers(onFocus, onBlur, AREA_FOCUS_RING)}
       style={{ ...FIELD_AREA, ...style }}
       {...rest}
     />
@@ -156,6 +171,19 @@ export function Select({ style = undefined, onFocus = undefined, onBlur = undefi
  * opacité : un bouton primaire à 50 % reste plus visible que les actions
  * réellement disponibles autour de lui.
  */
+/* Le principal en pilule NOIRE (l'encre), tout le reste en TEXTE : avec des champs
+   sans cadre, des boutons secondaires pleins auraient été les seules boîtes
+   de la fenêtre — plus visibles que ce qu'on remplit. */
+const BUTTON_SKINS = {
+  /* L'encre et non l'accent : l'accent coloré a été essayé, il tirait l'œil
+     hors de la fenêtre — le noir conclut sans crier. */
+  primary: { background: T.text, color: T.textInverted },
+  secondary: { background: "transparent", color: T.text },
+  ghost: { background: "transparent", color: T.textSub },
+  danger: { background: "transparent", color: T.red },
+};
+const BUTTON_METRICS = { borderRadius: 999, minHeight: 36, padding: "8px 18px" };
+
 /** @param {{ variant?: string, disabled?: boolean, compact?: boolean, style?: import("react").CSSProperties, children?: import("react").ReactNode } & Record<string, any>} props */
 export function PillButton({
   variant = "secondary",
@@ -165,14 +193,9 @@ export function PillButton({
   children = undefined,
   ...rest
 }) {
-  const skins = {
-    primary: { background: T.text, color: T.textInverted },
-    secondary: { background: FIELD_BG, color: T.text },
-    ghost: { background: "transparent", color: T.textSub },
-    danger: { background: T.redBg, color: T.red },
-  };
-  const skin = disabled ? { background: FIELD_BG, color: T.textSub } : skins[variant];
-  const metrics = compact ? BTN.sm : BTN.md;
+  const skins = BUTTON_SKINS;
+  const skin = disabled ? { background: FIELD_BG, color: T.textSub, boxShadow: "none" } : skins[variant];
+  const metrics = { ...(compact ? BTN.sm : BTN.md), ...BUTTON_METRICS };
   return (
     <button
       disabled={disabled}
@@ -366,8 +389,12 @@ export function DurationField({ minutes, onChange, max = 16 * 60, step = 5 }) {
 }
 
 export function Label({ children, style = undefined }) {
+  /* Petites capitales grises : au-dessus d'un champ sans cadre, c'est le
+     libellé qui dit où commence le champ — en casse normale, il se
+     confondait avec la valeur saisie juste dessous. */
+  const look = { fontSize: 10, fontWeight: 500, textTransform: "uppercase", letterSpacing: "0.04em", color: T.textMut };
   return (
-    <div style={{ fontSize: 12, fontWeight: 500, color: T.text, opacity: 0.5, ...style }}>
+    <div style={{ ...look, ...style }}>
       {children}
     </div>
   );
@@ -383,7 +410,7 @@ export function Label({ children, style = undefined }) {
 /** @param {{ label?: import("react").ReactNode, hint?: import("react").ReactNode, error?: import("react").ReactNode, required?: boolean, children?: import("react").ReactNode, style?: import("react").CSSProperties }} props */
 export function Field({ label, hint = undefined, error = undefined, required = false, children = undefined, style = undefined }) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0, ...style }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0, ...style }}>
       {label && (
         <Label>
           {label}
@@ -530,6 +557,7 @@ export function Modal({
   draggable = true,
   scrim = false,
   bodyStyle = undefined,
+  preview = undefined,
 }) {
   const { pos, dragging, onMouseDown } = useWindowDrag();
   const { closing, requestClose } = useModalExit(onClose, 160);
@@ -543,6 +571,87 @@ export function Modal({
   if (!open || typeof document === "undefined") return null;
 
   const moved = pos.x !== 0 || pos.y !== 0;
+
+  /* ── La FICHE ──────────────────────────────────────────────────────────
+     Les fenêtres où l'on règle quelque chose s'ouvrent en fiche : une colonne
+     grise à gauche qui nomme ce qu'on règle — et le montre, quand la modale
+     fournit un `preview` —, les champs à droite, les actions sur toute la
+     largeur en bas. Le site avait deux sortes de modales (la fenêtre à
+     poignée et la fiche avec aperçu) ; il n'en garde qu'une.
+
+     Restent en fenêtre simple : les décisions (`scrim` — confirmer une
+     suppression n'a rien à prévisualiser) et les petites ou très grandes
+     fenêtres, où une colonne de plus serait de trop ou à l'étroit. La fiche
+     ne se déplace pas : elle a sa place, au centre. */
+  const sheet = !scrim && width >= 460 && width <= 900;
+  if (sheet) {
+    return ReactDOM.createPortal(
+      <div
+        {...backdropDismiss(requestClose)}
+        className={closing ? "anim-backdrop-out" : "anim-backdrop"}
+        style={{
+          position: "fixed", inset: 0, zIndex: 10000,
+          background: "rgba(13, 13, 13, 0.32)",
+          display: "flex", alignItems: "center", justifyContent: "center",
+          padding: 16, fontFamily: "var(--font-sans)",
+        }}
+      >
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={title}
+          onClick={(e) => e.stopPropagation()}
+          className={`tao-modal-card ${closing ? "anim-modal-out" : "anim-modal"}`}
+          style={{
+            width: `min(${width + 240}px, 100%)`, maxHeight,
+            display: "flex", flexDirection: "column",
+            background: T.white, borderRadius: "var(--radius-modal)",
+            boxShadow: "var(--elev-overlay)", overflow: "hidden",
+          }}
+        >
+          <div style={{ flex: 1, minHeight: 0, display: "flex", flexWrap: "wrap", overflowY: "auto" }} className="scroll-thin">
+            {/* La colonne qui nomme et montre ce qu'on règle. */}
+            <aside style={{
+              flex: "1 1 200px", minWidth: 0, maxWidth: 320, background: FIELD_BG, padding: "28px 24px",
+              display: "flex", flexDirection: "column", gap: 16,
+            }}>
+              {title && <div style={{ fontSize: 20, fontWeight: 500, lineHeight: 1.2, letterSpacing: "-0.01em", color: T.text }}>{title}</div>}
+              {preview}
+            </aside>
+
+            {/* Les champs, et les actions d'icône de la fenêtre au-dessus. */}
+            <div style={{ flex: "2 1 360px", minWidth: 0, display: "flex", flexDirection: "column" }}>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 2, padding: "12px 12px 0", flexShrink: 0 }}>
+                {onDelete && (
+                  <IconButton tone="danger" onClick={onDelete} aria-label={deleteLabel} title={deleteLabel}>
+                    <TrashGlyph />
+                  </IconButton>
+                )}
+                {onClose && (
+                  <IconButton onClick={requestClose} aria-label="Fermer">
+                    <X size={16} strokeWidth={1.9} />
+                  </IconButton>
+                )}
+              </div>
+              <div style={{ padding: "4px 24px 20px", display: "flex", flexDirection: "column", gap: 14, ...bodyStyle }}>
+                {children}
+              </div>
+            </div>
+          </div>
+
+          {footer && (
+            <div style={{
+              flexShrink: 0, padding: "12px 24px", borderTop: `1px solid ${HAIRLINE}`,
+              display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, flexWrap: "wrap",
+            }}>
+              {footer}
+            </div>
+          )}
+        </div>
+      </div>,
+      document.body,
+    );
+  }
 
   return ReactDOM.createPortal(
     <div
@@ -654,6 +763,31 @@ export function Modal({
     </div>,
     document.body,
   );
+}
+
+/* ── Aperçu d'une fiche ──────────────────────────────────────────────────── */
+
+/**
+ * Une ligne de l'aperçu (colonne gauche d'une fiche) : intitulé en petites
+ * capitales grises, valeur dessous. Toutes les fiches du site composent leur
+ * aperçu avec elle — l'aperçu d'un compte, d'un objectif, d'un set se lisent
+ * ainsi de la même façon.
+ */
+/** @param {{ label: import("react").ReactNode, children?: import("react").ReactNode }} props */
+export function PreviewLine({ label, children = undefined }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+      <span style={{ fontSize: 10, fontWeight: 500, textTransform: "uppercase", letterSpacing: "0.04em", color: T.textMut }}>{label}</span>
+      <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0, fontSize: 13, fontWeight: 500, color: T.text, overflowWrap: "anywhere" }}>
+        {children}
+      </span>
+    </div>
+  );
+}
+
+/** Le filet qui sépare l'en-tête d'un aperçu de ses lignes. */
+export function PreviewRule() {
+  return <div aria-hidden="true" style={{ height: 1, background: HAIRLINE, flexShrink: 0 }} />;
 }
 
 /* Corbeille dessinée à la main : importer `Trash2` ici obligerait toutes les

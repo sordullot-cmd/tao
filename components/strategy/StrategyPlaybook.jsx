@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
-import { Plus, Pencil, ImagePlus, X } from "lucide-react";
+import { Plus, Pencil, ImagePlus, X, ListChecks, TrendingUp, TrendingDown } from "lucide-react";
 import { getCurrencySymbol } from "@/lib/userPrefs";
 import { useTradeScreenshots } from "@/lib/hooks/useTradeScreenshots";
 import { useAuth } from "@/lib/auth/supabaseAuthProvider";
@@ -9,7 +9,8 @@ import { useCloudState } from "@/lib/hooks/useCloudState";
 import { useUndo } from "@/lib/contexts/UndoContext";
 import { T, HAIRLINE, FIELD_BG } from "@/lib/ui/tokens";
 import { CARD, SectionTitle, SectionAction, PeriodPills } from "@/components/ui/da";
-import { Field, FieldGrid, Input, Select, Textarea, Modal, PillButton, IconButton } from "@/components/ui/form";
+import { Field, FieldGrid, Input, Select, Textarea, Modal, PillButton, IconButton, PreviewLine, PreviewRule } from "@/components/ui/form";
+import { TYPE, TABULAR } from "@/lib/ui/type";
 import { emptyPlaybook, normalizePlaybook, emptySetup, newId } from "@/lib/playbook/model";
 import { uploadPlaybookImage } from "@/lib/playbook/images";
 
@@ -468,12 +469,65 @@ function TradePicker({ trades, taken, onClose, onAdd }) {
   });
   const picked = available.filter(tr => selected.has(String(tr.id)));
 
+  /* L'aperçu résume la sélection : les premiers cochés sortent vite de l'écran
+     quand on relit une semaine, et le partage gagnants / perdants dit d'avance
+     dans quelle colonne de la fiche chacun va tomber. */
+  const n = picked.length;
+  const pvWins = picked.filter(tr => pnlOf(tr) > 0).length;
+  const pvPnl = picked.reduce((sum, tr) => sum + pnlOf(tr), 0);
+  const preview = (
+    <>
+      <div style={{
+        width: 48, height: 48, borderRadius: "50%", flexShrink: 0,
+        display: "inline-flex", alignItems: "center", justifyContent: "center",
+        background: T.white, color: n > 0 ? T.text : T.textMut,
+      }}>
+        <ListChecks size={20} strokeWidth={1.75} />
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <div style={{ ...TYPE.title3, ...TABULAR, color: n > 0 ? T.text : T.textMut }}>
+          {n > 0 ? `${n} trade${n > 1 ? "s" : ""} choisi${n > 1 ? "s" : ""}` : "Aucun trade choisi"}
+        </div>
+        <div style={{ ...TYPE.label, ...TABULAR, color: T.textSub }}>
+          sur {available.length} disponible{available.length > 1 ? "s" : ""}
+        </div>
+      </div>
+      <PreviewRule />
+      <PreviewLine label="Exemples">
+        {n > 0
+          ? <span style={{ display: "inline-flex", alignItems: "center", gap: 6, ...TABULAR }}>
+              <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", background: T.green, flexShrink: 0 }} />
+              {pvWins} gagnant{pvWins > 1 ? "s" : ""}
+              <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", background: T.red, flexShrink: 0, marginLeft: 6 }} />
+              {n - pvWins} perdant{n - pvWins > 1 ? "s" : ""}
+            </span>
+          : <span style={{ color: T.textMut }}>—</span>}
+      </PreviewLine>
+      <PreviewLine label="P&L cumulé">
+        {n > 0
+          ? <span style={{ ...TABULAR, color: toneOf(pvPnl) }}>{fmtMoney(pvPnl)}</span>
+          : <span style={{ color: T.textMut }}>—</span>}
+      </PreviewLine>
+      <PreviewLine label="Sélection">
+        {n > 0
+          ? <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              {picked.slice(0, 3).map(tr => (
+                <span key={String(tr.id)}>{tr.symbol || "—"} <span style={{ color: T.textMut }}>· {fmtDate(dayOf(tr))}</span></span>
+              ))}
+              {n > 3 && <span style={{ color: T.textMut }}>et {n - 3} autre{n - 3 > 1 ? "s" : ""}</span>}
+            </span>
+          : <span style={{ color: T.textMut }}>Coche des trades dans la liste</span>}
+      </PreviewLine>
+    </>
+  );
+
   return (
     <Modal
       open
       title="Choisir des trades"
       onClose={onClose}
       width={620}
+      preview={preview}
       footer={
         <>
           <PillButton variant="ghost" onClick={onClose}>Annuler</PillButton>
@@ -543,6 +597,57 @@ function ExampleModal({ form, setForm, userId, trade, editing, onClose, onSave, 
      se ressaisissent pas. Seuls restent le R, la capture et la leçon. */
   const fromTrade = Boolean(form.tradeId);
 
+  /* L'aperçu : l'exemple tel qu'il se rangera dans sa colonne. Le R est relu
+     comme à l'enregistrement (virgule acceptée) pour que l'aperçu n'affiche
+     pas une valeur que `saveExample` jetterait. */
+  const pvOutcome = outcomes.find(o => o.id === form.outcome) || outcomes[0];
+  const PvIcon = pvOutcome.id === "win" ? TrendingUp : TrendingDown;
+  const pvSymbol = String((trade?.symbol ?? form.symbol) || "").trim();
+  const pvDate = fmtDate(trade ? dayOf(trade) : form.date);
+  const pvRaw = String(form.r ?? "").trim();
+  const pvR = pvRaw === "" ? null : Number(pvRaw.replace(",", "."));
+  const pvNote = String(form.note || "").trim();
+  const preview = (
+    <>
+      <div style={{
+        width: 48, height: 48, borderRadius: "50%", flexShrink: 0,
+        display: "inline-flex", alignItems: "center", justifyContent: "center",
+        background: pvOutcome.bg, color: pvOutcome.color,
+      }}>
+        <PvIcon size={20} strokeWidth={1.75} />
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <div style={{ ...TYPE.title3, color: pvSymbol ? T.text : T.textMut, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {pvSymbol || "Instrument à préciser"}
+        </div>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, ...TYPE.label, color: T.textSub }}>
+          <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", background: pvOutcome.color, flexShrink: 0 }} />
+          {pvOutcome.label}{pvDate ? ` · ${pvDate}` : ""}
+        </div>
+      </div>
+      <PreviewRule />
+      <PreviewLine label="Résultat">
+        {trade && <span style={{ ...TABULAR, color: toneOf(pnlOf(trade)) }}>{fmtMoney(pnlOf(trade))}</span>}
+        {pvR !== null && Number.isFinite(pvR)
+          ? <span style={{ ...TABULAR, color: toneOf(pvR) }}>{fmtR(pvR)}</span>
+          : !trade && <span style={{ color: T.textMut }}>R non renseigné</span>}
+      </PreviewLine>
+      <PreviewLine label="Source">
+        {fromTrade ? (trade ? `Trade ${sideOf(trade)}` : "Trade introuvable") : "Saisi à la main"}
+      </PreviewLine>
+      <PreviewLine label="Capture">
+        {form.image
+          ? <img src={form.image} alt="" style={{ width: "100%", maxHeight: 96, objectFit: "cover", borderRadius: 8, display: "block" }} />
+          : <span style={{ color: T.textMut }}>Aucune</span>}
+      </PreviewLine>
+      <PreviewLine label="Leçon">
+        {pvNote
+          ? <span style={{ display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{pvNote}</span>
+          : <span style={{ color: T.textMut }}>À écrire</span>}
+      </PreviewLine>
+    </>
+  );
+
   return (
     <Modal
       open
@@ -550,6 +655,7 @@ function ExampleModal({ form, setForm, userId, trade, editing, onClose, onSave, 
       onClose={onClose}
       onDelete={editing ? onDelete : undefined}
       width={580}
+      preview={preview}
       footer={
         <>
           <PillButton variant="ghost" onClick={onClose}>Annuler</PillButton>

@@ -28,7 +28,6 @@ const renderCard = (
   return render(
     <ContractCard
       funded={funded}
-      sizeLabel="Éval 50k"
       firmName="Apex"
       capital={capital}
       contract={c}
@@ -46,48 +45,19 @@ const renderCard = (
 };
 
 describe("visage « évaluation »", () => {
-  it("affiche le complément à gagner et bloque le passage si la consistency n'est pas tenue", () => {
+  it("dit que la consistency bloque, sans chiffrer le complément à répartir", () => {
     renderCard({
+      contract: { target: 1_000 },
       trades: [{ date: "2026-09-01", pnl: 900 }, { date: "2026-09-02", pnl: 100 }],
     });
-    expect(screen.getAllByText(/Encore \$800\.00 à répartir sur les prochains jours/).length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: /Marquer comme financé/ })).toBeDisabled();
+    expect(screen.getByText(/Limite de consistency dépassée/)).toBeTruthy();
+    expect(screen.queryByText(/prochains jours/)).toBeNull();
   });
 
-  it("refuse le passage tant que la cible n'est pas atteinte, et dit ce qu'il manque", () => {
+  it("dit ce qu'il manque tant que la cible n'est pas atteinte", () => {
     renderCard({ trades: [{ date: "2026-09-01", pnl: 1_000 }] });
-    expect(screen.getByRole("button", { name: /Marquer comme financé/ })).toBeDisabled();
     // Le chiffre mis en avant est ce qui RESTE à faire, pas ce qui est acquis.
-    expect(screen.getByText("$2,000.00 à faire")).toBeTruthy();
-  });
-
-  it("ouvre le passage dès que tout est tenu, et le dit", () => {
-    const onPassFunded = vi.fn();
-    renderCard({
-      contract: { consistencyPct: 0 },
-      trades: [{ date: "2026-09-01", pnl: 3_200 }],
-    }, { onPassFunded });
-    fireEvent.click(screen.getByRole("button", { name: /Marquer comme financé/ }));
-    expect(onPassFunded).toHaveBeenCalled();
-  });
-
-  it("annonce la valeur du compte à ne pas franchir : le capital moins le drawdown", () => {
-    // Compte encore en perte, donc jamais de pic : 50k − 2 000 de drawdown Apex.
-    renderCard({ trades: [{ date: "2026-09-01", pnl: -300 }] });
-    expect(screen.getByText("$48,000.00")).toBeTruthy();
-  });
-
-  it("fait monter ce plancher avec le pic quand le drawdown est trailing", () => {
-    /* Apex mesure son drawdown depuis le PIC : à +2 000, le plancher est déjà
-       remonté de 2 000. L'afficher figé à 48 000 donnerait une réserve qui
-       n'existe plus. */
-    renderCard({ trades: [{ date: "2026-09-01", pnl: 2_000 }, { date: "2026-09-02", pnl: -800 }] });
-    expect(screen.getByText("$50,000.00")).toBeTruthy();
-  });
-
-  it("pose le gain du moment sur la barre, à l'endroit où il en est", () => {
-    renderCard({ trades: [{ date: "2026-09-01", pnl: 1_200 }] });
-    expect(screen.getByText("+$1,200.00")).toBeTruthy();
+    expect(screen.getByText("$2,000.00")).toBeTruthy();
   });
 
   it("ne propose plus rien quand la limite est franchie — il n'y a rien à rattraper", () => {
@@ -170,17 +140,6 @@ describe("visage « payouts »", () => {
     expect(screen.getByText("$2,000.00 / $2,100.00")).toBeTruthy();
   });
 
-  it("annonce le plancher bloqué à 50k une fois rattrapé", () => {
-    renderCard({ funded: true, contract: financé, trades: [{ date: "2026-09-02", pnl: 2_600 }] });
-    expect(screen.getByText("Plancher bloqué")).toBeTruthy();
-    expect(screen.getByText("$50,000.00")).toBeTruthy();
-  });
-
-  it("dit franchement qu'aucun retrait n'a encore été enregistré", () => {
-    renderCard({ funded: true, contract: financé, trades: deuxSeances });
-    expect(screen.getByText("Aucun retrait enregistré.")).toBeTruthy();
-  });
-
   it("applique 40 % au funded et bloque un retrait si le meilleur jour dépasse la limite", () => {
     renderCard({
       funded: true,
@@ -190,7 +149,7 @@ describe("visage « payouts »", () => {
         { date: "2026-09-03", pnl: 1_000 },
       ],
     });
-    expect(screen.getAllByText(/Encore \$600\.00 à répartir sur les prochains jours/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/prochains jours/)).toBeNull();
     expect(screen.getByText(/Limite de consistency dépassée/)).toBeTruthy();
   });
 });

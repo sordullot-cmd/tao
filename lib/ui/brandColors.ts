@@ -66,8 +66,11 @@ export const BRAND_COLORS: Record<string, BrandPalette> = {
   },
   alphafutures: {
     aliases: ["alpha futures"],
-    primary: "#1B5DFC",                      // bleu du logo SVG
-    secondary: ["#06246C", "#4C86FF"],
+    /* Un émeraude, dans la famille du nouveau logo sans en reprendre le vert
+       sapin (#00774C), jugé trop terne en courbe : le bleu de l'ancien SVG ne
+       correspondait plus à la vignette affichée à côté. */
+    primary: "#10B981",
+    secondary: ["#00774C", "#34D399"],
     propFirm: true,
   },
   tradeday: {

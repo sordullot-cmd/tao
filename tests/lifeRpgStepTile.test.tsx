@@ -84,11 +84,14 @@ describe("tuile d'une étape", () => {
        fond, qui porte un chiffre continu. */
     const fond = (el: HTMLElement) => (el.firstChild as HTMLElement).getAttribute("style") || "";
     const entamée = render(<StepRow {...props} step={step("a", "Courir")} status="upcoming" goals={[goal("g", "Km", 60)]} />);
-    expect(fond(entamée.container)).toContain("background: transparent");
+    const fondEntamée = fond(entamée.container);
+    // Entamée, elle garde l'aplat gris des jalons intacts — pas la teinte de la carte.
+    expect(fond(entamée.container)).not.toContain("76, 111, 255");
+    expect(fond(entamée.container)).not.toContain("#4C6FFF");
     expect(entamée.container.querySelectorAll("div[style*='height: 3px']").length).toBe(1);
     cleanup();
     const franchie = render(<StepRow {...props} step={step("b", "Semi")} status="upcoming" goals={[goal("g", "Km", 100)]} />);
-    expect(fond(franchie.container)).not.toContain("background: transparent");
+    expect(fond(franchie.container)).not.toBe(fondEntamée);
   });
 
   it("se date sur la dernière échéance de ses objectifs, faute de la sienne", () => {
@@ -363,18 +366,19 @@ describe("mémoire de l'ouverture des étapes", () => {
        intention qui ne dure pas le temps d'un écran. Elle se reperdait à chaque
        navigation : trois cartes à rouvrir une par une. */
     const changes: boolean[] = [];
-    const { rerender } = render(
+    const { rerender, container } = render(
       <StepsBlock cat={CAT} steps={[step("a", "A")]} today={TODAY}
         open={false} onOpenChange={(v: boolean) => changes.push(v)}
         onToggle={() => {}} onRename={() => {}} onDelete={() => {}} />,
     );
-    // Fermé : la liste n'est pas là.
-    expect(screen.queryByText("A")).toBeNull();
+    // Fermé : la liste n'est pas là — seule la frise, qui résume, nomme le jalon.
+    const list = () => container.querySelector("[data-step-id]");
+    expect(list()).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /Étapes/ }));
     // Le bloc ne s'ouvre pas tout seul : il DEMANDE, la carte décide et retient.
     expect(changes).toEqual([true]);
-    expect(screen.queryByText("A")).toBeNull();
+    expect(list()).toBeNull();
 
     rerender(
       <StepsBlock cat={CAT} steps={[step("a", "A")]} today={TODAY}

@@ -1,12 +1,13 @@
 "use client";
 
 import React from "react";
-import { T } from "@/lib/ui/tokens";
+import { T, HAIRLINE } from "@/lib/ui/tokens";
+import { TYPE, TABULAR } from "@/lib/ui/type";
 import { TAG_COLORS } from "@/lib/ui/tradingColors";
-import { CARD, SectionTitle, HeroAmount, downsampleLTTB, sparklineBudget } from "@/components/ui/da";
+import { CARD, downsampleLTTB, sparklineBudget } from "@/components/ui/da";
 import { accountBrandColor, brandColor } from "@/lib/ui/brandColors";
 import {
-  AccountRowsHeader, TableRow, SubRow, LogoTile, PassFundedButton,
+  LogoTile, PassFundedButton,
   RowIconButton,
 } from "@/components/ui/accountRows";
 import { fmt } from "@/lib/ui/format";
@@ -20,20 +21,19 @@ const fmtNoCents = (n) => {
   const prefix = v < 0 ? "-" : "";
   return `${prefix}${sym}${Math.abs(v).toLocaleString("en-US")}`;
 };
-import { Plus, Trophy, Wallet, XCircle, Users, Target as TargetIcon, Pencil, Trash2, Check, Calendar, ChevronDown, Building2 } from "lucide-react";
+import { Plus, Trophy, Wallet, Users, Target as TargetIcon, Pencil, Trash2, Check, Calendar, Building2 } from "lucide-react";
 import { isPlaceholderAccount } from "@/lib/utils/placeholderAccount";
 import { isArchivedAccount, ARCHIVED_VIEW_ID } from "@/lib/utils/archivedAccounts";
 import { useCloudState } from "@/lib/hooks/useCloudState";
-import { moveEntry, orderEntries } from "@/lib/accountsOrder";
 import { RoadmapSection } from "@/components/pages/ScalingPage";
 import { PropFirmModal, AccountModal, ConfirmModal, firmErrorLabel } from "@/components/modals/AccountModals";
-import { resolveRules, readFundedMeta, readFirmMeta, deleteTradingAccount, deleteFirm, passAccountToFunded } from "@/lib/propFirms";
-import { CONTRACTS_KEY, CONTRACTS_CLOUD_KEY, normalizeStore, payoutsByAccount, progressByAccount, isFailedAccount, FAILED_GROUP } from "@/lib/accountContracts";
+import { resolveRules, readFundedMeta, deleteTradingAccount, deleteFirm, passAccountToFunded } from "@/lib/propFirms";
+import { CONTRACTS_KEY, CONTRACTS_CLOUD_KEY, normalizeStore, payoutsByAccount, progressByAccount, isFailedAccount } from "@/lib/accountContracts";
 import { refreshTradesCache } from "@/lib/tradesCache";
 import { resolvePlatformIcon, platformName } from "@/lib/brokers/platforms";
 import { firmLogo } from "@/lib/accountBrand";
 import { FIELD_BG as DA_FIELD_BG } from "@/lib/ui/tokens";
-import { Modal as DAModal, PillButton as DAPillButton } from "@/components/ui/form";
+import { Modal as DAModal, PillButton as DAPillButton, PreviewLine, PreviewRule } from "@/components/ui/form";
 import { SkeletonScreen, SkeletonCard, SkeletonList, SkeletonHero, SkeletonToolbar, Skeleton, showSkeleton } from "@/components/ui/Skeleton";
 
 
@@ -42,7 +42,6 @@ import { SkeletonScreen, SkeletonCard, SkeletonList, SkeletonHero, SkeletonToolb
    sombre. À remonter dans lib/ui/tokens.ts quand la DA les tranchera. */
 // TODO token DA : `textInverted` — texte posé sur un aplat T.text.
 //   clair #FFFFFF / sombre #0D0D0D (la var existe déjà dans globals.css).
-const TEXT_INVERTED = "var(--color-text-inverted, #FFFFFF)";
 // TODO token DA : `onSolid` — texte posé sur un aplat de couleur pleine
 //   (vert/rouge d'action). clair #FFFFFF / sombre #FFFFFF.
 const ON_SOLID = "var(--color-on-solid, #FFFFFF)";
@@ -71,27 +70,18 @@ const parseEvalSize = (size) => {
   return num;
 };
 
-export default function AccountsPage({ accountsLoading = false, accounts = [], trades = [], setPage, selectedAccountIds = [], setSelectedAccountDetailId, setSelectedFirmId, setAccounts, firms = [], setFirms, userId, archivedMeta = {}, setArchivedMeta }) {
+export default function AccountsPage({ accountsLoading = false, accounts = [], trades = [], setPage, selectedAccountIds = [], setSelectedAccountDetailId, setAccounts, firms = [], setFirms, userId, archivedMeta = {}, setArchivedMeta }) {
   useLang();
   const notPlaceholder = (accounts || []).filter((a) => !isPlaceholderAccount(a.id));
   const firmById = React.useMemo(() => new Map((firms || []).map((f) => [f.id, f])), [firms]);
-  /* Préférences d'affichage des firmes (ce que montre leur montant principal).
-     Elles vivent en localStorage : lues après le montage pour ne pas faire
-     diverger le rendu serveur du rendu client, et relues quand les comptes ou
-     les firmes changent — la modale « Paramètres de la firme » les modifie. */
-  const [firmMeta, setFirmMeta] = React.useState({});
-  React.useEffect(() => {
-    const reload = () => setFirmMeta(readFirmMeta());
-    reload();
-    window.addEventListener("tao:accounts-changed", reload);
-    return () => window.removeEventListener("tao:accounts-changed", reload);
-  }, [firms]);
   // Modales de création : la firme (objet parent) et le compte isolé sont deux
   // parcours distincts, séparés de l'import de trades.
   const [creatingFirm, setCreatingFirm] = React.useState(false);
   // `null` = modale fermée ; sinon { firmId } — "" pour un compte isolé, l'id de
   // la firme quand la création part du bouton d'une ligne de firme.
   const [creatingAccount, setCreatingAccount] = React.useState(null);
+  /* Filtre de la grille des comptes : par type, échecs à part. */
+  const [accountFilter, setAccountFilter] = React.useState("all");
   /* Modification : les mêmes modales que la création, en mode édition. Un
      compte se modifiait jusqu'ici depuis la page de sa firme uniquement — et
      un compte hors firme, nulle part. */
@@ -327,19 +317,6 @@ export default function AccountsPage({ accountsLoading = false, accounts = [], t
     setPage?.("account-detail");
   };
 
-  const onOpenFirm = (id) => {
-    setSelectedFirmId?.(id);
-    setPage?.("firm-detail");
-  };
-
-  // Comptes affichés dans la grille principale : uniquement ceux SANS firme.
-  // Les comptes rattachés à une firme sont représentés par la carte de leur
-  // firme (cliquable → page détail = paramètres de la firme).
-  const standaloneAccounts = React.useMemo(
-    () => liveAccounts.filter((a) => !a.firm_id || !firmById.has(a.firm_id)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- liveAccounts est refait à chaque rendu ; ses sources sont listées
-    [visibleAccounts, firmById, progressStates]
-  );
 
   // Agrégats par firme, calculés depuis les comptes actifs de la firme.
   const firmSummaries = React.useMemo(() => {
@@ -422,40 +399,6 @@ export default function AccountsPage({ accountsLoading = false, accounts = [], t
     return map;
   }, [notPlaceholder, trades, fundedMeta]);
 
-  /* Série d'équity agrégée par firme : même construction que par compte, mais
-     sur les trades de TOUS ses comptes remis dans l'ordre chronologique. On ne
-     peut pas additionner les séries par compte : elles n'ont pas les mêmes
-     dates ni le même nombre de points. */
-  const seriesByFirm = React.useMemo(() => {
-    /* Les comptes en échec ne nourrissent plus la courbe de leur firme : ils
-       forment leur propre groupe, sous la clé FAILED_GROUP, dont la carte des
-       plus actifs trace la courbe comme celle d'une firme. */
-    const firmOfAccount = new Map();
-    visibleAccounts.forEach((a) => {
-      if (isFailed(a)) firmOfAccount.set(a.id, FAILED_GROUP);
-      else if (a.firm_id && firmById.has(a.firm_id)) firmOfAccount.set(a.id, a.firm_id);
-    });
-    const accById = new Map(notPlaceholder.map((a) => [a.id, a]));
-    const sorted = [...(trades || [])]
-      .filter((tr) => firmOfAccount.has(tr.account_id))
-      .sort((a, b) => new Date(a.date || a.entry_time || 0) - new Date(b.date || b.entry_time || 0));
-    const map = new Map();
-    for (const tr of sorted) {
-      const acc = accById.get(tr.account_id);
-      // Même règle que par compte : un funded ne compte que depuis funded_at.
-      if (acc && (acc.account_type || "live") === "funded") {
-        const fundedAt = fundedMeta[acc.id]?.funded_at ? new Date(fundedMeta[acc.id].funded_at).getTime() : 0;
-        const td = new Date(tr.date || 0).getTime();
-        if (!isNaN(td) && td < fundedAt) continue;
-      }
-      const fid = firmOfAccount.get(tr.account_id);
-      const arr = map.get(fid) || [0];
-      arr.push(arr[arr.length - 1] + (Number(tr.pnl) || 0));
-      map.set(fid, arr);
-    }
-    return map;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- visibleAccounts est refait à chaque rendu ; `accounts` est sa source
-  }, [accounts, archivedMeta, firmById, notPlaceholder, trades, fundedMeta, isFailed]);
 
   const payoutStates = React.useMemo(
     () => payoutsByAccount(notPlaceholder, trades, normalizeStore(contractStore), firmById),
@@ -493,79 +436,6 @@ export default function AccountsPage({ accountsLoading = false, accounts = [], t
     };
   }, [stats, payoutFor]);
 
-  /* Les 6 comptes les plus actifs, toutes origines confondues (rattachés à une
-     prop firm ou non). « Actif » = nombre de trades sur les 30 derniers jours ;
-     à défaut d'activité récente on retombe sur le volume total, puis sur la
-     date du dernier trade. Un compte funded ne compte que depuis funded_at,
-     comme partout ailleurs sur la page. */
-  const topActiveEntities = React.useMemo(() => {
-    const since = Date.now() - 30 * 24 * 60 * 60 * 1000;
-    const activity = new Map(visibleAccounts.map((a) => [a.id, { recent: 0, last: 0 }]));
-    for (const tr of trades || []) {
-      const entry = activity.get(tr.account_id);
-      if (!entry) continue;
-      const ts = new Date(tr.date || tr.entry_time || 0).getTime();
-      if (isNaN(ts)) continue;
-      if (ts >= since) entry.recent += 1;
-      if (ts > entry.last) entry.last = ts;
-    }
-    /* On classe des ENTITÉS, pas des comptes : un compte rattaché à une firme
-       est représenté par sa firme, dont l'activité est la somme de celle de
-       tous ses comptes. Sans ça, une firme à dix comptes actifs occupait les
-       cartes avec ses comptes pris un à un. */
-    const entities = new Map();
-    /* Les comptes en échec se rangent sous une entité à eux, comme les comptes
-       d'une firme : un seul garde sa carte de compte (règle juste en dessous),
-       plusieurs se résument en une carte « Comptes échoués ». */
-    for (const acc of visibleAccounts) {
-      const failed = isFailed(acc);
-      const firm = !failed && acc.firm_id ? firmById.get(acc.firm_id) : null;
-      const key = failed ? FAILED_GROUP : firm ? `firm:${firm.id}` : `acc:${acc.id}`;
-      const a = activity.get(acc.id) || { recent: 0, last: 0 };
-      const v = viewOf(acc);
-      const prev = entities.get(key);
-      if (prev) {
-        prev.recent += a.recent;
-        prev.last = Math.max(prev.last, a.last);
-        prev.trades += v.trades;
-        prev.accounts.push(acc);
-      } else {
-        entities.set(key, {
-          key, firm, failed, account: firm || failed ? null : acc,
-          recent: a.recent, last: a.last, trades: v.trades,
-          accounts: [acc],
-        });
-      }
-    }
-    /* Une firme qui n'a qu'un seul compte n'apporte aucune agrégation : la
-       carte affichait « Prop firm / 1 compte » là où le compte lui-même dit
-       plus (son type, sa progression, son passage funded). On la ramène donc
-       à son compte — le logo et le nom de la firme restent portés par la
-       carte de compte. */
-    for (const [key, e] of [...entities]) {
-      if ((e.firm || e.failed) && e.accounts.length === 1) {
-        entities.delete(key);
-        const acc = e.accounts[0];
-        entities.set(`acc:${acc.id}`, { ...e, key: `acc:${acc.id}`, firm: null, failed: false, account: acc });
-      }
-    }
-    /* Les échecs ferment la rangée, à droite de tous les comptes vivants, quel
-       que soit leur volume : on les garde en vue sans qu'ils passent devant
-       un compte qu'on trade encore. Ils réservent donc leur place sur les six. */
-    const isFailedEntity = (e) => e.failed || (e.account && isFailed(e.account));
-    const byActivity = (a, b) => {
-      if (b.recent !== a.recent) return b.recent - a.recent;
-      if (b.trades !== a.trades) return b.trades - a.trades;
-      return b.last - a.last;
-    };
-    const all = [...entities.values()];
-    const failedTail = all.filter(isFailedEntity);
-    const live = all.filter((e) => !isFailedEntity(e)).sort(byActivity);
-    return [...live.slice(0, 6 - failedTail.length), ...failedTail];
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- cf. standaloneAccounts
-  }, [visibleAccounts, trades, viewOf, firmById, progressStates]);
-
-
   /* Un compte eval qui a atteint sa cible de profit peut passer funded. */
   const canPassFunded = React.useCallback((acc) => {
     if ((acc.account_type || "live") !== "eval") return false;
@@ -578,109 +448,39 @@ export default function AccountsPage({ accountsLoading = false, accounts = [], t
     return !!params && params.profitTarget > 0 && (s?.pnl || 0) >= params.profitTarget;
   }, [stats, isFailed]);
 
-  /* Lignes du tableau « Prop Firms » : une par firme (dépliable sur ses
-     comptes), puis une par compte hors firme, puis l'agrégat des eval archivés.
-
-     Les lignes dépliées sont persistées (localStorage + Supabase) : replier
-     toutes ses firmes à chaque rechargement était une corvée pour qui en suit
-     plusieurs. Stocké en TABLEAU d'ids — un Set ne survit pas au JSON — et
-     reconverti en Set pour la lecture. */
-  // Voir `dragFor` : l'autorisation de glisser se lit dans le `dragstart`, donc
-  // au même tour de boucle que le `pointerdown` qui la pose. Un état React, lui,
-  // ne serait visible qu'au rendu suivant.
-  const dragArmed = React.useRef(false);
-
-  const [expandedIds, setExpandedIds] = useCloudState(
-    "tao_accounts_expanded_rows", "accounts_expanded_rows", []
-  );
-  const expanded = React.useMemo(
-    () => new Set(Array.isArray(expandedIds) ? expandedIds : []),
-    [expandedIds]
-  );
-  /* Le groupe des échecs s'ouvre sur sa page, comme une firme sur la sienne. */
-  const openFailedGroup = () => setPage?.("failed-accounts");
-  const toggleRow = (id) => setExpandedIds((prev) => {
-    const arr = Array.isArray(prev) ? prev : [];
-    return arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id];
-  });
-
-  /* ── Ordre manuel de la liste ────────────────────────────────────────────
-     Même mécanique que le dépliage juste au-dessus : une liste d'identifiants
-     dans `user_productivity`, donc localStorage d'abord et Supabase derrière.
-     L'ordre suit le COMPTE et non l'appareil — on range ses firmes une fois.
-     ---------------------------------------------------------------------- */
-  const [rowOrder, setRowOrder] = useCloudState(
-    "tao_accounts_order", "accounts_order", []
-  );
-
-  /* Firmes et comptes autonomes sur UN seul rang. Sans cette liste unique, un
-     compte ne pouvait pas remonter au-dessus d'une firme : la page les rendait
-     en deux passes, et l'ordre naturel voulait les firmes d'abord. */
-  const orderedRows = React.useMemo(() => {
-    const rows = [
-      ...firmSummaries.map((summary) => ({ id: `firm:${summary.firm.id}`, kind: "firm", summary })),
-      ...standaloneAccounts.map((account) => ({ id: `acc:${account.id}`, kind: "account", account })),
-    ];
-    return orderEntries(rows, rowOrder);
-  }, [firmSummaries, standaloneAccounts, rowOrder]);
-
-  /* Le glissé en cours : la ligne tirée, celle qu'on survole et le bord visé.
-     État LOCAL — un tri abandonné en cours de route n'a rien à écrire. */
-  const [dragRow, setDragRow] = React.useState({ sourceId: null, overId: null, edge: null });
-
-  /* Les gestionnaires d'une ligne, montés à la demande.
-
-     La ligne est `draggable` en PERMANENCE et c'est `onDragStart` qui refuse les
-     départs illégitimes : armer l'attribut au `pointerdown` arrive trop tard —
-     le navigateur a déjà décidé s'il y avait un glissé, et le geste partait en
-     sélection de texte (même piège que la page Objectifs). */
-  const dragFor = (id) => ({
-    dragging: dragRow.sourceId === id,
-    edge: dragRow.sourceId && dragRow.sourceId !== id && dragRow.overId === id ? dragRow.edge : null,
-    /* On attrape la ligne, pas ses commandes : un clic qui part du chevron, d'un
-       bouton d'action ou d'un sous-compte déplié ne doit rien déplacer. */
-    onPointerDown: (e) => {
-      if (e.pointerType === "mouse" && e.button !== 0) return;
-      dragArmed.current = !e.target.closest("button, input, a, select, textarea");
-    },
-    onStart: (e) => {
-      if (!dragArmed.current) { e.preventDefault(); return; }
-      setDragRow({ sourceId: id, overId: null, edge: null });
-      try {
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", id);
-      } catch { /* Safari refuse parfois `setData` hors geste utilisateur. */ }
-    },
-    onOver: (e) => {
-      if (!dragRow.sourceId || dragRow.sourceId === id) return;
-      e.preventDefault();
-      try { e.dataTransfer.dropEffect = "move"; } catch { /* idem */ }
-      // La moitié survolée décide du bord : au-dessus on insère avant, en
-      // dessous après. Pas de zone morte — toute la ligne est une cible.
-      const rect = e.currentTarget.getBoundingClientRect();
-      const edge = e.clientY - rect.top < rect.height / 2 ? "before" : "after";
-      if (dragRow.overId !== id || dragRow.edge !== edge) {
-        setDragRow((d) => ({ ...d, overId: id, edge }));
-      }
-    },
-    onLeave: (e) => {
-      // Un enfant survolé n'est pas une sortie : sans ce test, le trait
-      // clignotait au passage sur chaque cellule de la ligne.
-      if (e.relatedTarget && e.currentTarget.contains(e.relatedTarget)) return;
-      setDragRow((d) => (d.overId === id ? { ...d, overId: null, edge: null } : d));
-    },
-    onDrop: (e) => {
-      e.preventDefault();
-      const { sourceId, edge } = dragRow;
-      if (sourceId && sourceId !== id) setRowOrder(moveEntry(orderedRows, sourceId, id, edge || "after"));
-      setDragRow({ sourceId: null, overId: null, edge: null });
-      dragArmed.current = false;
-    },
-    onEnd: () => {
-      setDragRow({ sourceId: null, overId: null, edge: null });
-      dragArmed.current = false;
-    },
-  });
+  /* La grille : vivants d'abord, rangés par activité sur 30 jours (puis
+     volume, puis dernier trade) ; les échecs ont leur propre onglet. */
+  const activityOf = new Map();
+  {
+    const since = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    for (const tr of trades || []) {
+      if (!tr?.account_id) continue;
+      const ts = new Date(tr.date || tr.entry_time || 0).getTime();
+      if (isNaN(ts)) continue;
+      const e = activityOf.get(tr.account_id) || { recent: 0, last: 0 };
+      if (ts >= since) e.recent += 1;
+      if (ts > e.last) e.last = ts;
+      activityOf.set(tr.account_id, e);
+    }
+  }
+  const byActivity = (a, b) => {
+    const x = activityOf.get(a.id) || { recent: 0, last: 0 };
+    const y = activityOf.get(b.id) || { recent: 0, last: 0 };
+    return (y.recent - x.recent) || (viewOf(b).trades - viewOf(a).trades) || (y.last - x.last);
+  };
+  const typeOf = (a) => a.account_type || "live";
+  const filterTabs = [
+    { id: "all", label: "Tous", count: liveAccounts.length },
+    { id: "eval", label: "Eval", count: liveAccounts.filter((a) => typeOf(a) === "eval").length },
+    { id: "funded", label: "Funded", count: liveAccounts.filter((a) => typeOf(a) === "funded").length },
+    { id: "live", label: "Live", count: liveAccounts.filter((a) => typeOf(a) === "live" || typeOf(a) === "demo").length },
+    { id: "failed", label: "Échoués", count: failedAccounts.length },
+  ].filter((f) => f.id === "all" || f.count > 0);
+  const shownAccounts = (accountFilter === "failed" ? failedAccounts
+    : accountFilter === "all" ? liveAccounts
+    : accountFilter === "live" ? liveAccounts.filter((a) => typeOf(a) === "live" || typeOf(a) === "demo")
+    : liveAccounts.filter((a) => typeOf(a) === accountFilter)
+  ).slice().sort(byActivity);
 
   /* Comptes et firmes arrivent de Supabase après l'authentification. L'état
      vide de cette page est une invitation à créer un premier compte : la
@@ -690,7 +490,7 @@ export default function AccountsPage({ accountsLoading = false, accounts = [], t
       <SkeletonScreen label={t("nav.accounts")} gap={24}>
         {/* La page ouvre comme une fiche de compte : le total en 40 px, une
             ligne de repères dessous, puis les comptes eux-mêmes. */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 36 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
             <SkeletonHero />
             <div style={{ display: "flex", alignItems: "center", gap: 24, flexWrap: "wrap" }}>
@@ -705,216 +505,6 @@ export default function AccountsPage({ accountsLoading = false, accounts = [], t
       </SkeletonScreen>
     );
   }
-
-  /* Une firme : ligne dépliable sur ses comptes rattachés. Extraite du JSX pour
-     que la liste unique (firmes ET comptes autonomes, cf. `orderedRows`) reste
-     un seul `map` lisible plutôt qu'un branchement de cent lignes. */
-  const renderFirmRow = (summary, drag) => {
-    const id = `firm:${summary.firm.id}`;
-    const open = expanded.has(id);
-    const payout = summary.accounts.reduce((sum, a) => sum + payoutFor(a), 0);
-    return (
-      <TableRow
-        key={id}
-        flat
-        drag={drag}
-        /* Logo de la firme = son nom (Topstep, Apex…). Sa
-           plateforme d'exécution ne sert qu'à l'import. */
-        icon={firmLogo(summary.firm)}
-        fallbackIcon={<Building2 size={12} strokeWidth={1.75} color={T.textSub} />}
-        label={summary.firm.name}
-        cells={[
-          String(summary.count),
-          summary.capital > 0 ? fmtNoCents(summary.capital + summary.pnl) : fmt(summary.pnl, false),
-          summary.trades > 0 ? `${Math.round(summary.winRate)}%` : "—",
-          fmtNoCents(payout),
-        ]}
-        /* Une firme vide n'a rien à déplier : le chevron ouvrait sur une
-           seule phrase (« aucun compte rattaché »), ce que la colonne
-           « comptes » à 0 dit déjà. */
-        expandable={summary.accounts.length > 0}
-        open={open}
-        onToggle={() => toggleRow(id)}
-        onOpen={() => onOpenFirm(summary.firm.id)}
-        actions={
-          <>
-            <RowIconButton
-              label={t("firms.editFirm")}
-              onClick={() => setEditingFirm(summary.firm)}
-            >
-              <Pencil size={14} strokeWidth={1.75} />
-            </RowIconButton>
-            <RowIconButton
-              label={t("firms.deleteFirm")}
-              danger
-              busy={deleting && confirmFirmDelete?.id === summary.firm.id}
-              onClick={() => { setDeleteFirmAccounts(false); setConfirmFirmDelete(summary.firm); }}
-            >
-              <Trash2 size={14} strokeWidth={1.75} />
-            </RowIconButton>
-          </>
-        }
-      >
-        {summary.accounts.map((acc) => {
-          const v = viewOf(acc);
-          return (
-            <SubRow
-              key={acc.id}
-              label={acc.name || acc.eval_account_size || "Compte"}
-              dot={<AccountDot account={acc} firm={summary.firm} />}
-              badge={canPassFunded(acc) ? (
-                <PassFundedButton busy={passing === acc.id} onClick={() => setConfirmFunded(acc)} />
-              ) : null}
-              cells={[
-                /* Le type reste écrit en toutes lettres : la pastille
-                   de gauche le code par la couleur, elle ne le dit
-                   pas — et la couleur seule ne suffit jamais. */
-                isFailed(acc) ? <FailedLabel account={acc} /> : accountTypeLabel(acc),
-                v.capital != null ? fmtNoCents(v.value) : fmt(v.pnl, false),
-                v.winRate != null ? `${Math.round(v.winRate)}%` : "—",
-                fmtNoCents(v.payout),
-              ]}
-              onOpen={() => onOpenDetail(acc.id)}
-              actions={
-                <>
-                  <RowIconButton
-                    label={t("common.edit")}
-                    onClick={() => setEditingAccount(acc)}
-                  >
-                    <Pencil size={14} strokeWidth={1.75} />
-                  </RowIconButton>
-                  <RowIconButton
-                    label={t("common.delete")}
-                    danger
-                    busy={deleting && confirmDelete?.id === acc.id}
-                    onClick={() => setConfirmDelete(acc)}
-                  >
-                    <Trash2 size={14} strokeWidth={1.75} />
-                  </RowIconButton>
-                </>
-              }
-            />
-          );
-        })}
-      </TableRow>
-    );
-  };
-
-  /* Comptes en échec : TOUJOURS sous leur ligne dépliable, même seuls. La
-     liste est l'index exhaustif, et un compte tombé doit s'y trouver au même
-     endroit qu'il soit le premier ou le dixième. */
-  const renderFailedRows = () => {
-    if (failedAccounts.length === 0) return null;
-    const id = FAILED_GROUP;
-    const open = expanded.has(id);
-    const views = failedAccounts.map(viewOf);
-    const pnl = views.reduce((sum, v) => sum + v.pnl, 0);
-    const capital = views.reduce((sum, v) => sum + (v.capital || 0), 0);
-    const count = views.reduce((sum, v) => sum + v.trades, 0);
-    const wins = failedAccounts.reduce((sum, a) => {
-      const st = stats.get(a.id);
-      if (!st) return sum;
-      return sum + ((a.account_type || "live") === "funded" ? st.fundedWins : st.wins);
-    }, 0);
-    return (
-      <TableRow
-        key={id}
-        flat
-        icon={null}
-        fallbackIcon={<XCircle size={12} strokeWidth={1.75} color={T.red} />}
-        label="Comptes échoués"
-        cells={[
-          String(failedAccounts.length),
-          capital > 0 ? fmtNoCents(capital + pnl) : fmt(pnl, false),
-          count > 0 ? `${Math.round((wins / count) * 100)}%` : "—",
-          fmtNoCents(0),
-        ]}
-        expandable
-        open={open}
-        onToggle={() => toggleRow(id)}
-        onOpen={openFailedGroup}
-        reserveActions
-      >
-        {failedAccounts.map((acc) => {
-          const v = viewOf(acc);
-          const firm = acc.firm_id ? firmById.get(acc.firm_id) : null;
-          return (
-            <SubRow
-              key={acc.id}
-              label={acc.name || acc.eval_account_size || "Compte"}
-              dot={<AccountDot account={acc} firm={firm} />}
-              cells={[
-                <FailedLabel key="type" account={acc} />,
-                v.capital != null ? fmtNoCents(v.value) : fmt(v.pnl, false),
-                v.winRate != null ? `${Math.round(v.winRate)}%` : "—",
-                fmtNoCents(0),
-              ]}
-              onOpen={() => onOpenDetail(acc.id)}
-              actions={
-                <>
-                  <RowIconButton label={t("common.edit")} onClick={() => setEditingAccount(acc)}>
-                    <Pencil size={14} strokeWidth={1.75} />
-                  </RowIconButton>
-                  <RowIconButton
-                    label={t("common.delete")}
-                    danger
-                    busy={deleting && confirmDelete?.id === acc.id}
-                    onClick={() => setConfirmDelete(acc)}
-                  >
-                    <Trash2 size={14} strokeWidth={1.75} />
-                  </RowIconButton>
-                </>
-              }
-            />
-          );
-        })}
-      </TableRow>
-    );
-  };
-
-  /* Un compte qui ne dépend d'aucune firme — même ligne, sans dépliage. */
-  const renderAccountRow = (acc, drag) => {
-    const v = viewOf(acc);
-    return (
-      <TableRow
-        key={`acc:${acc.id}`}
-        flat
-        drag={drag}
-        icon={resolvePlatformIcon(acc.broker)}
-        fallbackIcon={<Wallet size={12} strokeWidth={1.75} color={T.textSub} />}
-        label={acc.name || "Compte"}
-        badge={canPassFunded(acc) ? (
-          <PassFundedButton busy={passing === acc.id} onClick={() => setConfirmFunded(acc)} />
-        ) : null}
-        cells={[
-          "1",
-          v.capital != null ? fmtNoCents(v.value) : fmt(v.pnl, false),
-          v.winRate != null ? `${Math.round(v.winRate)}%` : "—",
-          fmtNoCents(v.payout),
-        ]}
-        expandable={false}
-        onOpen={() => onOpenDetail(acc.id)}
-        actions={
-          <>
-            <RowIconButton
-              label={t("common.edit")}
-              onClick={() => setEditingAccount(acc)}
-            >
-              <Pencil size={14} strokeWidth={1.75} />
-            </RowIconButton>
-            <RowIconButton
-              label={t("common.delete")}
-              danger
-              busy={deleting && confirmDelete?.id === acc.id}
-              onClick={() => setConfirmDelete(acc)}
-            >
-              <Trash2 size={14} strokeWidth={1.75} />
-            </RowIconButton>
-          </>
-        }
-      />
-    );
-  };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 24, fontFamily: "var(--font-sans)" }} className="anim-1">
@@ -946,180 +536,116 @@ export default function AccountsPage({ accountsLoading = false, accounts = [], t
         </DAModal>
       )}
 
-      {/* Corps de page : blocs séparés de 36 px (maquette « Frame 94 »). */}
+      {/* Corps de page : blocs séparés de 20 px, comme la fiche d'un compte. */}
       <div style={{ display: "flex", flexDirection: "column", gap: 36 }}>
 
-        {/* ─── Bandeau de KPI (5 tuiles égales, gap 12) ─── */}
-        {/* Totaux posés à même le fond, sans carte : même construction que
-            l'en-tête d'une fiche de compte — le montant en tête, puis une
-            ligne de repères. Les cinq cartes d'avant donnaient à des totaux le
-            même poids visuel qu'aux comptes eux-mêmes, qui sont le sujet. */}
-        <div className="tao-accounts-kpis" style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-          {/* Même construction que le chiffre héros du dashboard : libellé
-              au-dessus, montant en 40 px, variation en montant PUIS en
-              pourcentage — les deux pages doivent se lire de la même façon. */}
-          {/* Les actions de création partagent la ligne du chiffre héros —
-              comme les pastilles de période sur le dashboard. Elles s'alignent
-              sur le libellé, pas sur le montant : c'est la première ligne du
-              bloc qui donne le repère horizontal. */}
-          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
-            <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
-              <div style={{ fontSize: 14, lineHeight: "18.6px", color: T.textSub }}>
-                {t("accountsPage.totalValue")}
-              </div>
-              {/* Pas de ligne de variation sous le montant : le P&L ouvre la
-                  rangée de repères juste en dessous, l'afficher deux fois de
-                  suite n'apporterait rien. */}
-              <HeroAmount value={totals.fundedCapital > 0 ? totals.fundedCapital + totals.fundedPnl : totals.fundedPnl} />
-              {/* Repères en une ligne discrète sous le héros, comme sur le
-                  dashboard : en colonnes de 20 px ils lui disputaient le
-                  regard. Ordre de lecture : la performance d'abord (P&L,
-                  winrate), les volumes ensuite (capital, comptes, trades). */}
-              <div style={{ display: "flex", alignItems: "baseline", gap: 24, flexWrap: "wrap", rowGap: 4, fontSize: 14, lineHeight: "18.6px", whiteSpace: "nowrap" }}>
-                {[
-                  { label: "P&L", value: fmt(totals.pnl, true), color: totals.pnl > 0 ? T.pnlPos : totals.pnl < 0 ? T.pnlNeg : undefined },
-                  { label: t("accountsPage.colWinrate"), value: totals.trades > 0 ? `${winRateGlobal.toFixed(1)}%` : "—" },
-                  { label: t("accountsPage.capitalShort"), value: totals.capital > 0 ? fmtNoCents(totals.capital) : "—" },
-                  { label: t("accountsPage.kpiAccounts"), value: String(totals.accounts) },
-                  { label: t("common.trades"), value: String(totals.trades) },
-                ].map((k) => (
-                  <span key={k.label} style={{ display: "inline-flex", alignItems: "baseline", gap: 6 }}>
-                    <span style={{ color: T.textSub }}>{k.label}</span>
-                    <span style={{ color: k.color || T.text, fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>{k.value}</span>
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", flexShrink: 0 }}>
-              <button
-                type="button"
-                onClick={() => setCreatingAccount({ firmId: "" })}
-                style={{
-                  display: "inline-flex", alignItems: "center", gap: 6,
-                  padding: "8px 16px", minHeight: 34, borderRadius: 999, border: "none",
-                  background: T.white, boxShadow: T.elevPill, color: T.text,
-                  fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit",
-                }}
-              >
-                <Plus size={13} strokeWidth={1.75} /> {t("accountsPage.newAccount")}
-              </button>
-              <button
-                type="button"
-                onClick={() => setCreatingFirm(true)}
-                style={{
-                  display: "inline-flex", alignItems: "center", gap: 6,
-                  padding: "8px 16px", minHeight: 34, borderRadius: 999, border: "none",
-                  background: T.text, color: TEXT_INVERTED,
-                  fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit",
-                }}
-              >
-                <Building2 size={13} strokeWidth={1.75} /> {t("firms.newFirm")}
-              </button>
-            </div>
+        {/* ═══ 1. EN-TÊTE ═══
+            Titre et créations sur une ligne, comme la barre d'action d'une
+            fiche de compte : la page commence par ce qu'on y fait. */}
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+          <h1 style={{ ...TYPE.title2, margin: 0, color: T.text }}>{t("nav.accounts")}</h1>
+          <div style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <DAPillButton onClick={() => setCreatingFirm(true)}>
+              <Building2 size={14} strokeWidth={1.75} /> {t("firms.newFirm")}
+            </DAPillButton>
+            <DAPillButton variant="primary" onClick={() => setCreatingAccount({ firmId: "" })}>
+              <Plus size={14} strokeWidth={2} /> {t("accountsPage.newAccount")}
+            </DAPillButton>
           </div>
         </div>
 
-        {/* ─── Les plus actifs : jusqu'à 6 cartes, prop firm ou non ─── */}
-        {topActiveEntities.length > 0 && (
-          <section style={{ display: "flex", flexDirection: "column", gap: 24 }}>
-            <SectionTitle>{t("accountsPage.mostActive")}</SectionTitle>
-            {/* Six colonnes : le gap descend à 16 pour laisser de la largeur
-                aux cartes, qui portent chacune un chiffre et une courbe. */}
-            <div className="tao-accounts-live" style={{ display: "grid", gridTemplateColumns: "repeat(6, minmax(0, 1fr))", gap: 16 }}>
-              {topActiveEntities.map((entity) => {
-                /* Une entité rattachée à une firme est présentée par sa FIRME :
-                   nom, logo, courbe et chiffres agrégés de tous ses comptes. */
-                if (entity.firm) {
-                  const f = entity.firm;
-                  const agg = entity.accounts.reduce((acc, a) => {
-                    const v = viewOf(a);
-                    acc.pnl += v.pnl;
-                    acc.trades += v.trades;
-                    if (v.capital != null) acc.capital += v.capital;
-                    // Même règle que la ligne du tableau Prop Firms : un compte
-                    // funded ne compte que ses trades depuis son passage funded.
-                    const s = stats.get(a.id);
-                    if (s) acc.wins += (a.account_type === "funded") ? s.fundedWins : s.wins;
-                    return acc;
-                  }, { pnl: 0, trades: 0, capital: 0, wins: 0 });
-                  const view = {
-                    pnl: agg.pnl,
-                    trades: agg.trades,
-                    capital: agg.capital > 0 ? agg.capital : null,
-                    value: agg.capital > 0 ? agg.capital + agg.pnl : agg.pnl,
-                    winRate: agg.trades > 0 ? (agg.wins / agg.trades) * 100 : null,
-                    pnlPct: agg.capital > 0 ? (agg.pnl / agg.capital) * 100 : null,
-                  };
-                  const n = entity.accounts.length;
-                  return (
-                    <LiveAccountCard
-                      key={entity.key}
-                      account={{ id: f.id, name: f.name }}
-                      /* La carte porte l'identité de la firme : son logo vient
-                         de son nom, pas de sa plateforme d'exécution. */
-                      firm={f}
-                      /* Rien ne distinguait une carte de firme d'une carte de
-                         compte : la pastille de type laisse place au badge
-                         « Prop firm ». */
-                      isFirm
-                      firmName={n === 1 ? t("firms.oneAccount") : t("firms.nAccounts").replace("{n}", String(n))}
-                      view={view}
-                      series={seriesByFirm.get(f.id)}
-                      canPass={false}
-                      passing={false}
-                      heroMode={firmMeta[f.id]?.hero === "pnl" ? "pnl" : "value"}
-                      onOpen={() => onOpenFirm(f.id)}
-                    />
-                  );
-                }
-                if (entity.failed) {
-                  const views = entity.accounts.map(viewOf);
-                  const pnl = views.reduce((sum, v) => sum + v.pnl, 0);
-                  const capital = views.reduce((sum, v) => sum + (v.capital || 0), 0);
-                  const count = views.reduce((sum, v) => sum + v.trades, 0);
-                  const wins = entity.accounts.reduce((sum, a) => {
-                    const s = stats.get(a.id);
-                    return s ? sum + (a.account_type === "funded" ? s.fundedWins : s.wins) : sum;
-                  }, 0);
-                  return (
-                    <LiveAccountCard
-                      key={entity.key}
-                      account={{ id: FAILED_GROUP, name: "Comptes échoués" }}
-                      firm={null}
-                      groupBadge="Échec"
-                      /* Même marque que la ligne du groupe dans la liste. */
-                      logoFallback={<XCircle size={18} strokeWidth={1.75} color={T.red} />}
-                      failed
-                      firmName={t("firms.nAccounts").replace("{n}", String(entity.accounts.length))}
-                      view={{
-                        pnl,
-                        trades: count,
-                        capital: capital > 0 ? capital : null,
-                        value: capital > 0 ? capital + pnl : pnl,
-                        winRate: count > 0 ? (wins / count) * 100 : null,
-                        pnlPct: capital > 0 ? (pnl / capital) * 100 : null,
-                      }}
-                      series={seriesByFirm.get(FAILED_GROUP)}
-                      canPass={false}
-                      passing={false}
-                      onOpen={openFailedGroup}
-                    />
-                  );
-                }
-                const acc = entity.account;
+        {/* ═══ 2. SYNTHÈSE ═══
+            Même carte que le bandeau d'une fiche de compte : l'identité à
+            gauche, les chiffres à droite séparés par des filets. Les totaux
+            portent sur les comptes vivants — les eval passés et les échecs
+            gardent leur P&L sur leur propre fiche. */}
+        <section
+          aria-label="Synthèse des comptes"
+          className="tao-accounts-kpis"
+          style={{ ...CARD, padding: 0, display: "flex", alignItems: "stretch", flexWrap: "wrap", minHeight: 120 }}
+        >
+          <div style={{ flex: "1 1 260px", display: "flex", flexDirection: "column", justifyContent: "flex-end", gap: 3, padding: "20px 24px", minWidth: 0 }}>
+            <span style={{ ...TYPE.caption2, textTransform: "uppercase", color: T.textMut }}>{t("accountsPage.totalValue")}</span>
+            <span style={{ ...TYPE.display, ...TABULAR, color: T.text, whiteSpace: "nowrap" }}>
+              {fmtNoCents(totals.fundedCapital > 0 ? totals.fundedCapital + totals.fundedPnl : totals.fundedPnl)}
+            </span>
+            <span style={{ ...TYPE.caption, color: T.textMut }}>
+              {liveAccounts.length} compte{liveAccounts.length > 1 ? "s" : ""} actif{liveAccounts.length > 1 ? "s" : ""}
+              {firmSummaries.length > 0 ? ` · ${firmSummaries.length} firme${firmSummaries.length > 1 ? "s" : ""}` : ""}
+            </span>
+          </div>
+          <dl style={{
+            flex: "2 1 480px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
+            rowGap: 14, margin: 0, padding: "20px 24px", minWidth: 0,
+          }}>
+            {[
+              { label: "P&L", value: fmt(totals.pnl, true), color: totals.pnl > 0 ? T.pnlPos : totals.pnl < 0 ? T.pnlNeg : T.text },
+              { label: t("accountsPage.colWinrate"), value: totals.trades > 0 ? `${winRateGlobal.toFixed(1)}%` : "—" },
+              { label: t("accountsPage.colPayout"), value: fmtNoCents(liveAccounts.reduce((s, a) => s + payoutFor(a), 0)) },
+              { label: t("common.trades"), value: String(totals.trades) },
+            ].map((k) => (
+              <div key={k.label} style={{
+                borderLeft: `1px solid ${HAIRLINE}`, paddingLeft: 20,
+                display: "flex", flexDirection: "column", justifyContent: "flex-end", gap: 3, minWidth: 0,
+              }}>
+                <dt style={{ ...TYPE.caption2, textTransform: "uppercase", color: T.textMut }}>{k.label}</dt>
+                <dd style={{ ...TYPE.title2, ...TABULAR, margin: 0, color: k.color || T.text, whiteSpace: "nowrap" }}>{k.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+
+        {/* ═══ 3. COMPTES ═══
+            Une seule grille, filtrée par type : elle remplace « les plus
+            actifs » et le tableau, qui montraient deux fois les mêmes comptes.
+            Les plus actifs sur 30 jours viennent en premier. */}
+        {/* Pas de carte autour : les cartes de comptes sont blanches, une
+            carte blanche qui les contient faisait du blanc sur blanc. Le
+            titre et les onglets se posent sur le fond de la page. */}
+        <section style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", minHeight: 32 }}>
+            <span style={{ ...TYPE.callout, color: T.text, flex: 1 }}>{t("accounts.allAccounts")}</span>
+            {/* Onglets en texte, soulignés : le bloc gris segmenté pesait
+                autant que les comptes qu'il filtre. */}
+            <div role="group" aria-label="Filtrer par type" style={{ display: "inline-flex", alignItems: "stretch", gap: 18, flexWrap: "wrap" }}>
+              {filterTabs.map((f) => {
+                const active = accountFilter === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setAccountFilter(f.id)}
+                    style={{
+                      ...TYPE.label, height: 32, padding: 0, border: "none", cursor: "pointer",
+                      fontFamily: "inherit", display: "inline-flex", alignItems: "center", gap: 5,
+                      background: "transparent", color: active ? T.text : T.textMut,
+                      boxShadow: active ? `inset 0 -2px 0 ${T.text}` : "none",
+                    }}
+                  >
+                    {f.label}
+                    <span style={{ ...TYPE.caption, ...TABULAR, color: T.textMut }}>{f.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {shownAccounts.length > 0 ? (
+            <div className="tao-accounts-live" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 16 }}>
+              {shownAccounts.map((acc) => {
+                const failed = isFailed(acc);
+                const firm = firmById.get(acc.firm_id) || null;
                 return (
                   <LiveAccountCard
-                    key={entity.key}
+                    key={acc.id}
                     account={acc}
-                    /* Un compte rattaché à une firme est présenté sous cette
-                       firme (logo + nom) ; sinon c'est un compte personnel. */
-                    firm={firmById.get(acc.firm_id) || null}
-                    firmName={firmById.get(acc.firm_id)?.name || null}
+                    firm={firm}
+                    firmName={firm?.name || null}
                     view={viewOf(acc)}
                     series={seriesByAccount.get(acc.id)}
-                    canPass={canPassFunded(acc)}
-                    failed={isFailed(acc)}
+                    failed={failed}
+                    canPass={!failed && canPassFunded(acc)}
                     passing={passing === acc.id}
                     onPass={() => setConfirmFunded(acc)}
                     onOpen={() => onOpenDetail(acc.id)}
@@ -1127,112 +653,82 @@ export default function AccountsPage({ accountsLoading = false, accounts = [], t
                 );
               })}
             </div>
-          </section>
-        )}
+          ) : (
+            <div style={{ ...TYPE.body, color: T.textMut, padding: "24px 0", textAlign: "center" }}>
+              {visibleAccounts.length === 0 ? "Aucun compte pour l'instant. Crée ton premier compte pour commencer." : "Aucun compte dans ce filtre."}
+            </div>
+          )}
+        </section>
 
-        {/* ─── Prop Firms : tableau de lignes-cartes dépliables ─── */}
-        {(firmSummaries.length > 0 || standaloneAccounts.length > 0 || failedAccounts.length > 0 || archivedAccounts.length > 0) ? (
-          <section style={{ display: "flex", flexDirection: "column", gap: 24 }}>
-            {/* La liste est l'index exhaustif : les 3 comptes mis en avant plus
-                haut y figurent aussi, sinon les agrégats par firme seraient
-                faux (« 3 comptes » avec 2 lignes au dépliage). */}
-            <SectionTitle>{t("accounts.allAccounts")}</SectionTitle>
-
-            {/* Une SEULE carte blanche englobe l'en-tête de colonnes et toutes les
-                lignes. Avant, chaque ligne était sa propre carte et l'en-tête
-                flottait sur le fond gris, détaché des colonnes qu'il nomme. Les
-                lignes passent donc en `flat` : c'est la carte qui porte la surface. */}
-            <div style={{ ...CARD, padding: 20, display: "flex", flexDirection: "column", gap: 12 }}>
-              <AccountRowsHeader flush withActions />
-
-              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                {/* Une ligne par firme (dépliable sur ses comptes) ou par compte
-                    autonome, dans l'ordre choisi : les deux natures se glissent
-                    l'une entre l'autre, cf. `orderedRows`. */}
-                {orderedRows.map((row) => (row.kind === "firm"
-                  ? renderFirmRow(row.summary, dragFor(row.id))
-                  : renderAccountRow(row.account, dragFor(row.id))))}
-
-                {renderFailedRows()}
-
-                {/* Enfin l'agrégat des comptes eval archivés (hors totaux du site) */}
-                {archivedAccounts.length > 0 && (() => {
-                  const id = "archived";
-                  const open = expanded.has(id);
-                  let aTrades = 0, aWins = 0, aPnl = 0, aCapital = 0;
-                  archivedAccounts.forEach((a) => {
-                    const s = archivedStats.get(a.id);
-                    if (s) { aTrades += s.trades; aWins += s.wins; aPnl += s.pnl; }
-                    aCapital += parseEvalSize(a.eval_account_size) || 0;
-                  });
-                  return (
-                    <TableRow
-                      key={id}
-                      flat
-                      icon={null}
-                      fallbackIcon={<Trophy size={12} strokeWidth={1.75} color={T.textSub} />}
-                      label="Comptes eval passés"
-                      cells={[
-                        String(archivedAccounts.length),
-                        aCapital > 0 ? fmtNoCents(aCapital + aPnl) : fmt(aPnl, false),
-                        aTrades > 0 ? `${Math.round((aWins / aTrades) * 100)}%` : "—",
-                        fmtNoCents(0),
-                      ]}
-                      expandable
-                      open={open}
-                      onToggle={() => toggleRow(id)}
-                      onOpen={() => onOpenDetail(ARCHIVED_VIEW_ID)}
-                      reserveActions
+        {/* ═══ 4. PROP FIRMS ET EVAL PASSÉS ═══
+            Les firmes ne regroupent plus les comptes : elles fixent leurs
+            règles et leur logo. Une ligne chacune, modifiable sur place. Les
+            eval passés, hors totaux, ont leur vue agrégée à côté. */}
+        {(firmSummaries.length > 0 || archivedAccounts.length > 0) && (
+          <div style={{ display: "flex", gap: 20, flexWrap: "wrap", alignItems: "stretch" }}>
+            {firmSummaries.length > 0 && (
+              <section style={{ ...CARD, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 6, flex: "2 1 420px", minWidth: 0 }}>
+                <div style={{ display: "flex", alignItems: "center", minHeight: 32 }}>
+                  <span style={{ ...TYPE.callout, color: T.text, flex: 1 }}>Prop firms</span>
+                </div>
+                {firmSummaries.map(({ firm, count }, i) => (
+                  <div key={firm.id} style={{
+                    display: "flex", alignItems: "center", gap: 10, minHeight: 44,
+                    borderTop: i > 0 ? `1px solid ${HAIRLINE}` : "none",
+                  }}>
+                    <LogoTile src={firmLogo(firm)} size={24} name={firm.name} />
+                    <span style={{ ...TYPE.label, color: T.text, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{firm.name}</span>
+                    <span style={{ ...TYPE.caption, color: T.textMut, whiteSpace: "nowrap" }}>
+                      {count === 1 ? t("firms.oneAccount") : t("firms.nAccounts").replace("{n}", String(count))}
+                    </span>
+                    <RowIconButton label={t("firms.editFirm")} onClick={() => setEditingFirm(firm)}>
+                      <Pencil size={14} strokeWidth={1.75} />
+                    </RowIconButton>
+                    <RowIconButton
+                      label={t("firms.deleteFirm")}
+                      danger
+                      busy={deleting && confirmFirmDelete?.id === firm.id}
+                      onClick={() => { setDeleteFirmAccounts(false); setConfirmFirmDelete(firm); }}
                     >
-                      {archivedAccounts.map((a) => {
-                        const s = archivedStats.get(a.id) || { trades: 0, wins: 0, pnl: 0 };
-                        const cap = parseEvalSize(a.eval_account_size);
-                        return (
-                          <SubRow
-                            key={a.id}
-                            label={a.name || a.eval_account_size || "Compte"}
-                            dot={<AccountDot account={a} />}
-                            cells={[
-                              accountTypeLabel(a),
-                              cap != null ? fmtNoCents(cap + s.pnl) : fmt(s.pnl, false),
-                              s.trades > 0 ? `${Math.round((s.wins / s.trades) * 100)}%` : "—",
-                              fmtNoCents(0),
-                            ]}
-                            onOpen={() => onOpenDetail(ARCHIVED_VIEW_ID)}
-                            /* Un eval passé n'existe plus en base (il a été
-                               supprimé au passage funded) : rien à supprimer
-                               ici, seule la colonne est réservée. */
-                            reserveActions
-                          />
-                        );
-                      })}
-                    </TableRow>
-                  );
-                })()}
-              </div>
-            </div>
-          </section>
-        ) : (
-          /* État vide : aucun compte, aucune firme */
-          <div style={{ ...CARD, padding: "64px 40px", textAlign: "center", display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column" }}>
-            <div style={{ width: 48, height: 48, borderRadius: 12, background: T.accentBg, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 16 }}>
-              <Wallet size={22} strokeWidth={1.75} color={T.text} />
-            </div>
-            <div style={{ fontSize: 20, fontWeight: 500, color: T.text, marginBottom: 6 }}>{t("accountsPage.empty")}</div>
-            <div style={{ fontSize: 14, color: T.textSub, marginBottom: 20, maxWidth: 380, lineHeight: 1.5 }}>{t("firms.emptySub")}</div>
-            <div style={{ display: "inline-flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
-              <button type="button" onClick={() => setCreatingFirm(true)} style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 34, padding: "8px 16px", borderRadius: 999, background: T.text, color: TEXT_INVERTED, fontSize: 13, fontWeight: 500, cursor: "pointer", border: "none", fontFamily: "inherit" }}>
-                <Building2 size={14} strokeWidth={1.75} /> {t("firms.newFirm")}
-              </button>
-              <button type="button" onClick={() => setCreatingAccount({ firmId: "" })} style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 34, padding: "8px 16px", borderRadius: 999, background: T.white, boxShadow: T.elevPill, color: T.text, fontSize: 13, fontWeight: 500, cursor: "pointer", border: "none", fontFamily: "inherit" }}>
-                <Plus size={14} strokeWidth={1.75} /> {t("accountsPage.newAccount")}
-              </button>
-            </div>
+                      <Trash2 size={14} strokeWidth={1.75} />
+                    </RowIconButton>
+                  </div>
+                ))}
+              </section>
+            )}
+
+            {archivedAccounts.length > 0 && (() => {
+              let aTrades = 0, aWins = 0, aPnl = 0;
+              archivedAccounts.forEach((a) => {
+                const s = archivedStats.get(a.id);
+                if (s) { aTrades += s.trades; aWins += s.wins; aPnl += s.pnl; }
+              });
+              return (
+                <button
+                  type="button"
+                  onClick={() => onOpenDetail(ARCHIVED_VIEW_ID)}
+                  style={{
+                    ...CARD, padding: "12px 14px", flex: "1 1 260px", minWidth: 0, border: "none", cursor: "pointer",
+                    fontFamily: "inherit", textAlign: "left", display: "flex", flexDirection: "column", gap: 10,
+                  }}
+                >
+                  <span style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 32 }}>
+                    <Trophy size={16} strokeWidth={1.75} color={T.textSub} />
+                    <span style={{ ...TYPE.callout, color: T.text, flex: 1 }}>Comptes eval passés</span>
+                    <span style={{ ...TYPE.caption, ...TABULAR, color: T.textMut }}>{archivedAccounts.length}</span>
+                  </span>
+                  <span style={{ ...TYPE.title3, ...TABULAR, color: aPnl > 0 ? T.pnlPos : aPnl < 0 ? T.pnlNeg : T.text }}>
+                    {fmt(aPnl, true)}
+                  </span>
+                  <span style={{ ...TYPE.caption, color: T.textMut }}>
+                    {aTrades} trade{aTrades > 1 ? "s" : ""}{aTrades > 0 ? ` · ${Math.round((aWins / aTrades) * 100)}% gagnants` : ""} · hors totaux
+                  </span>
+                </button>
+              );
+            })()}
           </div>
         )}
 
-        {/* Simulateur de scaling — hors maquette, conservé (fonctionnalité). */}
-        <ScalingSimulator accounts={visibleAccounts} />
       </div>
 
       {/* Création — firme (parent) et compte isolé, deux parcours distincts */}
@@ -1244,7 +740,7 @@ export default function AccountsPage({ accountsLoading = false, accounts = [], t
             setFirms?.((prev) => [...(prev || []), firm]);
             // On enchaîne directement sur sa page : le menu du sous-titre et le
             // bouton « Modifier » y règlent le nombre et le type de comptes.
-            onOpenFirm(firm.id);
+            setCreatingFirm(false);
           }}
         />
       )}
@@ -1256,15 +752,6 @@ export default function AccountsPage({ accountsLoading = false, accounts = [], t
           onClose={() => setCreatingAccount(null)}
           onSaved={(acc) => {
             setAccounts?.((prev) => [acc, ...(prev || [])]);
-            // Le compte créé depuis une firme apparaît dans sa ligne dépliée :
-            // on ouvre le dépliage pour qu'il soit visible immédiatement.
-            if (creatingAccount.firmId) {
-              const rowId = `firm:${creatingAccount.firmId}`;
-              setExpandedIds((prev) => {
-                const arr = Array.isArray(prev) ? prev : [];
-                return arr.includes(rowId) ? arr : [...arr, rowId];
-              });
-            }
           }}
         />
       )}
@@ -1580,29 +1067,6 @@ function LiveAccountCard({ account, firm, firmName, view, series, canPass, passi
   );
 }
 
-/* Puce d'identité en tête d'une sous-ligne : la couleur de la MAISON du compte
-   (sa prop firm, sinon son broker), la même que sa courbe. Elle repère la
-   ligne d'un coup d'œil ; le type reste écrit dans sa colonne, la couleur ne
-   portant jamais l'information à elle seule. */
-function AccountDot({ account, firm }) {
-  return (
-    <span
-      aria-hidden
-      style={{
-        width: 8, height: 8, borderRadius: "50%", flexShrink: 0,
-        background: accountBrandColor(account, firm),
-      }}
-    />
-  );
-}
-
-/* Le type reste lisible à côté du mot : « Échec » seul ne dirait pas si c'est
-   l'éval ou le financé qui est tombé, et la couleur ne suffit jamais. */
-function FailedLabel({ account }) {
-  const label = isFailedAccount(account) ? accountTypeLabel(account) : `${accountTypeLabel(account)} · Échec`;
-  return <span style={{ color: T.red }}>{label}</span>;
-}
-
 /* Libellé de repli quand le compte n'a pas de broker renseigné. */
 function accountTypeLabel(account) {
   const type = account.account_type || "live";
@@ -1617,221 +1081,6 @@ function accountTypeLabel(account) {
 /* Les lignes de tableau (TableRow / SubRow), le logo rond et le bouton
    « Passer en Funded » vivent dans components/ui/accountRows — partagés avec
    la page détail d'une firme, qui liste ses comptes à l'identique. */
-
-/* ============== SCALING SIMULATOR ============== */
-function ScalingSimulator({ accounts = [] }) {
-  const [sim, setSim] = useCloudState("tao_scaling_sim", "scaling_sim", { capitalSize: 100000, pctMonthly: 5, accountsTarget: 3, weeksPerEval: 7 });
-  const [open, setOpen] = useCloudState("tao_scaling_sim_open", "scaling_sim_open", false);
-
-  // Comptes "financés" = ceux dont le type est funded dans la liste de comptes existante.
-  const fundedAccounts = (accounts || []).filter(a => (a.account_type || "live") === "funded");
-  const fundedCount = fundedAccounts.length;
-  // Capital déjà géré par les comptes existants (somme des eval_account_size).
-  const existingCapital = fundedAccounts.reduce((s, a) => s + (parseEvalSize(a.eval_account_size) || 0), 0);
-  // Cible : nombre total de comptes financés visés
-  const accountsTarget = Math.max(sim.accountsTarget, fundedCount);
-  // Capital total projeté = existant + (manque × capitalSize visé)
-  const remaining = Math.max(0, accountsTarget - fundedCount);
-  const totalCapital = existingCapital + remaining * sim.capitalSize;
-  const monthlyRevenue = totalCapital * (sim.pctMonthly / 100);
-  const weeksPerEval = Number(sim.weeksPerEval) || 7;
-  const challengesLeft = remaining;
-  const weeks = challengesLeft * weeksPerEval;
-
-  const fmtMoney = (n) => `${getCurrencySymbol()}${Math.round(Number(n) || 0).toLocaleString("en-US")}`;
-
-  const monthsEst = weeks > 0 ? (weeks / 4.33).toFixed(1) : "0";
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
-      {/* Carte sliders (en haut) — titre + sous-titre cliquables pour replier */}
-      <div style={{
-        ...CARD,
-        padding: 0,
-        borderRadius: open ? "12px 12px 0 0" : 12,
-      }}>
-        <div
-          onClick={() => setOpen(v => !v)}
-          aria-expanded={open}
-          role="button"
-          style={{
-            padding: "16px 20px",
-            borderBottom: open ? `1px solid ${T.border}` : "none",
-            display: "flex", alignItems: "center", gap: 12,
-            cursor: "pointer",
-            transition: "background .12s ease",
-          }}
-          onMouseEnter={(e) => { e.currentTarget.style.background = T.rowHighlight; }}
-          onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
-        >
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <h2 style={{ fontSize: 16, fontWeight: 500, color: T.text, margin: 0 }}>{t("accountsPage.simTitle")}</h2>
-            <div style={{ fontSize: 14, color: T.textSub, marginTop: 2 }}>{t("accountsPage.simSub")}</div>
-          </div>
-          <span style={{ display: "inline-flex", alignItems: "center", color: T.textSub }}>
-            <ChevronDown size={16} strokeWidth={1.75}
-              style={{ transform: open ? "rotate(180deg)" : "rotate(0deg)", transition: "transform .15s ease" }} />
-          </span>
-        </div>
-        {open && (
-        <div style={{ padding: "20px 24px", display: "flex", flexDirection: "column", gap: 16 }}>
-          <SimSlider label={t("accountsPage.simCapital")} sub={`${fmtMoney(25000)} → ${fmtMoney(200000)}`} value={sim.capitalSize} min={25000} max={200000} step={25000} fmt={fmtMoney} onChange={(v) => setSim((p) => ({ ...p, capitalSize: v }))} />
-          <SimSlider label={t("accountsPage.simPctMonthly")} sub="1 → 20 %" value={sim.pctMonthly} min={1} max={20} step={0.5} fmt={(v) => `${v}%`} onChange={(v) => setSim((p) => ({ ...p, pctMonthly: v }))} />
-          <SimSlider label={t("accountsPage.accountsTarget")} sub="1 → 20" value={sim.accountsTarget} min={1} max={20} step={1} fmt={(v) => `${v}`} onChange={(v) => setSim((p) => ({ ...p, accountsTarget: v }))} />
-          <SimSlider label={t("accountsPage.weeksPerEval")} sub={`1 → 16 ${t("accountsPage.simWeeks")}`} value={sim.weeksPerEval ?? 7} min={1} max={16} step={1} fmt={(v) => `${v} ${t("accountsPage.simWeeks")}`} onChange={(v) => setSim((p) => ({ ...p, weeksPerEval: v }))} />
-        </div>
-        )}
-      </div>
-
-      {/* Carte KPIs + progression (rattachée en dessous, visible quand ouvert) */}
-      {open && (
-      <div style={{ ...CARD, padding: 0, borderRadius: "0 0 12px 12px" }}>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)" }}>
-          <SimKpi label={t("accountsPage.kpiCapital")} value={fmtMoney(totalCapital)} />
-          <SimKpi label={t("accountsPage.simMonthlyRevenue")} value={fmtMoney(monthlyRevenue)} valueColor={T.green} />
-          <SimKpi label={t("accountsPage.estimatedTime")} value={`${weeks} ${t("accountsPage.simWeeks")}`} sub={weeks >= 4 ? `≈ ${monthsEst} ${t("accountsPage.simMonths")}` : null} />
-          <SimKpi label={t("accountsPage.evalsToPass")} value={`${challengesLeft}`} last />
-        </div>
-
-        {/* Stepper de progression — intégré dans la même carte */}
-        {(() => {
-          const pct = accountsTarget > 0 ? Math.min(100, Math.round((fundedCount / accountsTarget) * 100)) : 0;
-          const remaining = Math.max(0, accountsTarget - fundedCount);
-          const allDone = fundedCount >= accountsTarget;
-          return (
-            <div style={{ borderTop: `1px solid ${T.border}`, padding: "14px 20px" }}>
-              {/* Hero avec gros chiffre */}
-              <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 12, gap: 12 }}>
-                <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
-                  <span style={{
-                    fontSize: 24, fontWeight: 700,
-                    color: allDone ? T.green : T.text,
-                    letterSpacing: -0.4, lineHeight: 1, fontVariantNumeric: "tabular-nums",
-                  }}>
-                    {fundedCount}
-                  </span>
-                  <span style={{ fontSize: 13, fontWeight: 500, color: T.textMut, fontVariantNumeric: "tabular-nums" }}>
-                    / {accountsTarget}
-                  </span>
-                  <span style={{ fontSize: 11, color: T.textMut, marginLeft: 4 }}>
-                    {accountsTarget > 1 ? t("accountsPage.simFundedAccounts") : t("accountsPage.simFundedAccount")}
-                  </span>
-                </div>
-                <div style={{
-                  fontSize: 11, fontWeight: 600,
-                  padding: "3px 10px", borderRadius: 999,
-                  background: allDone ? T.greenBg : T.accentBg,
-                  color: allDone ? T.pnlPos : T.text,
-                  border: `1px solid ${allDone ? T.greenBd : T.border}`,
-                  fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap",
-                }}>
-                  {pct}%
-                </div>
-              </div>
-
-              {/* Stepper */}
-              <div style={{ display: "flex", alignItems: "center", padding: "4px 0" }}>
-                {Array.from({ length: accountsTarget }).map((_, idx) => {
-                  const done = idx < fundedCount;
-                  const isNext = idx === fundedCount && !allDone;
-                  return (
-                    <React.Fragment key={idx}>
-                      <div style={{
-                        width: 22, height: 22, borderRadius: "50%",
-                        display: "inline-flex", alignItems: "center", justifyContent: "center",
-                        flexShrink: 0,
-                        background: done ? T.pnlPos : isNext ? T.white : T.calEmptyBg,
-                        color: done ? ON_SOLID : isNext ? T.text : T.textMut,
-                        border: `1px solid ${done ? T.pnlPos : isNext ? T.text : T.border}`,
-                        fontSize: 10, fontWeight: 700,
-                        boxShadow: isNext ? `0 0 0 3px ${T.accentBg}` : "none",
-                        transition: "var(--tr-ui)",
-                      }}>
-                        {done ? <Check size={10} strokeWidth={3} /> : idx + 1}
-                      </div>
-                      {idx < accountsTarget - 1 && (
-                        <div style={{
-                          flex: 1, height: 2, margin: "0 3px",
-                          background: idx < fundedCount - 1
-                            ? T.green
-                            : (idx === fundedCount - 1 ? `linear-gradient(90deg, ${T.green} 0%, ${T.border} 100%)` : T.border),
-                          borderRadius: "var(--radius-field)",
-                          transition: "background .3s ease",
-                        }} />
-                      )}
-                    </React.Fragment>
-                  );
-                })}
-              </div>
-
-              {/* Sous-texte */}
-              <div style={{ marginTop: 8, fontSize: 11, color: T.textMut }}>
-                {allDone
-                  ? t("accountsPage.simAllDone")
-                  : remaining === 1
-                    ? t("accountsPage.simAccountsLeft1")
-                    : t("accountsPage.simAccountsLeftN").replace("{n}", String(remaining))}
-              </div>
-            </div>
-          );
-        })()}
-      </div>
-      )}
-    </div>
-  );
-}
-
-function SimKpi({ label, value, valueColor, sub, last }) {
-  return (
-    <div style={{ padding: "14px 18px", borderRight: last ? "none" : `1px solid ${T.border}` }}>
-      <div style={{ fontSize: 11, color: T.textMut, fontWeight: 500, marginBottom: 4 }}>{label}</div>
-      <div style={{ fontSize: 16, fontWeight: 700, color: valueColor || T.text, letterSpacing: -0.3, fontVariantNumeric: "tabular-nums" }}>{value}</div>
-      {sub && <div style={{ fontSize: 10, color: T.textMut, marginTop: 2 }}>{sub}</div>}
-    </div>
-  );
-}
-
-function SimSlider({ label, value, min, max, step, fmt, onChange }) {
-  const pct = ((value - min) / (max - min)) * 100;
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(160px, 1fr) 2fr 80px", alignItems: "center", gap: 16 }}>
-      <style>{`
-        input[type="range"].tao-slim {
-          -webkit-appearance: none; appearance: none;
-          width: 100%; height: 4px; padding: 0; margin: 0;
-          background: transparent; cursor: pointer; outline: none;
-        }
-        input[type="range"].tao-slim::-webkit-slider-runnable-track {
-          height: 4px; border-radius: 2px;
-          background: linear-gradient(to right, ${T.blue} 0%, ${T.blue} var(--p,0%), ${T.border} var(--p,0%), ${T.border} 100%);
-        }
-        input[type="range"].tao-slim::-moz-range-track { height: 4px; border-radius: 2px; background: ${T.border}; }
-        input[type="range"].tao-slim::-moz-range-progress { height: 4px; border-radius: 2px; background: ${T.blue}; }
-        input[type="range"].tao-slim::-webkit-slider-thumb {
-          -webkit-appearance: none; appearance: none;
-          width: 14px; height: 14px; border-radius: 50%;
-          background: ${T.blue}; border: 2px solid ${T.white};
-          margin-top: -5px; cursor: pointer;
-          box-shadow: 0 0 0 1px ${T.blue}, 0 1px 3px rgba(0,0,0,0.12);
-          transition: transform .12s ease;
-        }
-        input[type="range"].tao-slim::-webkit-slider-thumb:hover { transform: scale(1.15); }
-        input[type="range"].tao-slim::-moz-range-thumb {
-          width: 14px; height: 14px; border-radius: 50%;
-          background: ${T.blue}; border: 2px solid ${T.white};
-          box-shadow: 0 0 0 1px ${T.blue}; cursor: pointer;
-        }
-      `}</style>
-      <span style={{ fontSize: 12, color: T.text, fontWeight: 500 }}>{label}</span>
-      <input
-        className="tao-slim"
-        type="range" min={min} max={max} step={step} value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        style={{ "--p": `${pct}%` }}
-      />
-      <span style={{ fontSize: 13, fontWeight: 600, color: T.text, fontVariantNumeric: "tabular-nums", letterSpacing: -0.1, textAlign: "right" }}>{fmt(value)}</span>
-    </div>
-  );
-}
 
 function SimMetric({ label, value, sub, valueColor }) {
   return (
@@ -2033,6 +1282,95 @@ const PLAN_TYPES = [
     auto: null,
   },
 ];
+
+/**
+ * Aperçu de la fiche « Nouveau plan » : le plan tel que sa carte le montrera —
+ * pastille, nom, puis ce qui le définit (phases et comptes liés pour un
+ * template, cible pour un plan simple) et l'échéance.
+ *
+ * Le formulaire est long et les règles du template sont au milieu : une fois
+ * descendu jusqu'au nom et à la date, on ne voyait plus quel template était
+ * choisi ni combien de comptes étaient cochés. La teinte de la pastille passe
+ * par `color-mix` et non par un suffixe hexadécimal : la couleur du plan
+ * personnalisé est un `var(--…)`, auquel on ne peut pas coller d'alpha.
+ */
+function PlanPreview({ form, accounts }) {
+  const isTemplate = form.mode === "template";
+  const tpl = PLAN_TEMPLATES.find(x => x.id === form.templateId) || null;
+  const def = PLAN_TYPES.find(x => x.id === form.type) || PLAN_TYPES[3];
+  const color = isTemplate ? (tpl?.color || T.textMut) : def.color;
+  const Icon = isTemplate ? TargetIcon : def.Icon;
+  const placeholder = isTemplate ? "ex. Topstep 50k — passe Q1 2026" : "ex. Passer 3 évals 50k cette année";
+  const sub = isTemplate
+    ? (tpl ? `${tpl.name} · ${tpl.phases.length} phase${tpl.phases.length > 1 ? "s" : ""}` : "Plan eval (template)")
+    : def.label;
+  const linked = (accounts || []).filter(a => form.accountIds.includes(a.id));
+  const target = parseFloat(form.target);
+  const dueLabel = form.deadline
+    ? new Date(form.deadline + "T00:00:00").toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" })
+    : null;
+  const muted = { color: T.textMut, fontWeight: 400 };
+  const LINKED_MAX = 3;
+
+  return (
+    <>
+      <div aria-hidden style={{
+        width: 48, height: 48, borderRadius: "50%", flexShrink: 0,
+        background: `color-mix(in srgb, ${color} 14%, transparent)`, color,
+        display: "inline-flex", alignItems: "center", justifyContent: "center",
+      }}>
+        <Icon size={20} strokeWidth={1.75} />
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <div style={{
+          ...TYPE.title3, color: form.title.trim() ? T.text : T.textMut,
+          overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+        }}>{form.title.trim() || placeholder}</div>
+        <div style={{ ...TYPE.label, color: T.textSub }}>{sub}</div>
+      </div>
+      <PreviewRule />
+      {isTemplate ? (
+        <>
+          {tpl && (
+            <PreviewLine label="Phases">
+              <span style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
+                {tpl.phases.map((ph, i) => (
+                  <span key={ph.id} style={{ display: "flex", alignItems: "baseline", gap: 6, minWidth: 0 }}>
+                    <span style={{ minWidth: 0 }}>{i + 1}. {ph.label}</span>
+                    <span style={{ ...TABULAR, color: T.textSub, fontWeight: 400, whiteSpace: "nowrap" }}>
+                      {ph.profitTarget ? fmtNoCents(ph.profitTarget) : "—"}
+                    </span>
+                  </span>
+                ))}
+              </span>
+            </PreviewLine>
+          )}
+          <PreviewLine label={`Comptes liés · ${linked.length}`}>
+            {linked.length === 0 ? (
+              <span style={muted}>Aucun</span>
+            ) : (
+              <span style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
+                {linked.slice(0, LINKED_MAX).map(a => (
+                  <span key={a.id} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.name || "Compte"}</span>
+                ))}
+                {linked.length > LINKED_MAX && (
+                  <span style={{ ...TYPE.caption, color: T.textMut }}>+{linked.length - LINKED_MAX}</span>
+                )}
+              </span>
+            )}
+          </PreviewLine>
+        </>
+      ) : (
+        <PreviewLine label="Cible">
+          {Number.isFinite(target) ? <span style={TABULAR}>{def.fmt(target)}</span> : <span style={muted}>—</span>}
+        </PreviewLine>
+      )}
+      <PreviewLine label="Échéance">
+        {dueLabel || <span style={muted}>Sans deadline</span>}
+      </PreviewLine>
+    </>
+  );
+}
 
 function AccountPlans({ accounts, trades }) {
   const [plans, setPlans] = useCloudState("tao_account_plans", "account_plans", []);
@@ -2255,6 +1593,7 @@ function AccountPlans({ accounts, trades }) {
           title={editingId ? "Modifier le plan" : "Nouveau plan"}
           onClose={close}
           width={560}
+          preview={<PlanPreview form={form} accounts={accounts} />}
           maxHeight="min(85vh, 760px)"
           footer={<>
             <DAPillButton variant="ghost" onClick={close}>Annuler</DAPillButton>

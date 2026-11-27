@@ -46,9 +46,10 @@ import { backdropDismiss } from "@/lib/hooks/useBackdropDismiss";
 import { useEscapeDismiss } from "@/lib/hooks/useEscapeDismiss";
 import { useIsMobile } from "@/lib/hooks/useBreakpoint";
 import { FIELD_BG as DA_FIELD_BG } from "@/lib/ui/tokens";
-import { Modal as DAModal, PillButton as DAPillButton } from "@/components/ui/form";
+import { Modal as DAModal, PillButton as DAPillButton, PreviewLine, PreviewRule } from "@/components/ui/form";
 import TradesFilterBar from "@/components/ui/TradesFilterBar";
-import { EMPTY_FILTERS, filterTrades, tradeStats } from "@/lib/tradeFilters";
+import { TYPE } from "@/lib/ui/type";
+import { EMPTY_FILTERS, filterTrades } from "@/lib/tradeFilters";
 
 /* Tailles de page proposées sous le tableau. Le choix est mémorisé en local
    (clé tao_trades_page_size). */
@@ -1488,6 +1489,22 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
     return isMobile ? ReactDOM.createPortal(panel, document.body) : panel;
   })() : null;
 
+  /* Libellés des colonnes, sortis de la grille de cases : l'aperçu de la
+     fiche « Colonnes du tableau » les relit, et deux tables à tenir à jour
+     finiraient par se contredire. */
+  const columnLabelMap = {
+    asset: t("trades.colAsset"), side: t("trades.colSide"),
+    entryDate: t("trades.colEntryDate"), entryTime: t("trades.colEntryTime"),
+    entry: t("trades.colEntry"), exitDate: t("trades.colExitDate"),
+    exitTime: t("trades.colExitTime"), exit: t("trades.colExit"),
+    lots: t("trades.colLots"), volume: t("trades.colVolume"),
+    pnl: t("trades.colPnL"), pnlPct: t("trades.colPnLPct"),
+    r: "R", duration: t("trades.colDuration"),
+    fees: "Frais", netPnl: "P&L net", strategy: "Stratégie",
+    session: "Session", weekday: "Jour",
+    account: t("addTrade.account"),
+  };
+
   if (panelOnly) return sidePanel;
 
   return (
@@ -1500,21 +1517,11 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
           title="Colonnes du tableau"
           onClose={() => setColumnsMenuOpen(false)}
           width={560}
+          preview={<ColumnsPreview ids={columnOrder.filter(id => visibleColumns.includes(id))} total={TRADE_COLUMN_IDS.length} labels={columnLabelMap} />}
           maxHeight="min(80vh, 720px)"
           bodyStyle={{ padding: "6px 16px 14px", display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 4 }}>
               {TRADE_COLUMN_IDS.map(id => {
-                const labelMap = {
-                  asset: t("trades.colAsset"), side: t("trades.colSide"),
-                  entryDate: t("trades.colEntryDate"), entryTime: t("trades.colEntryTime"),
-                  entry: t("trades.colEntry"), exitDate: t("trades.colExitDate"),
-                  exitTime: t("trades.colExitTime"), exit: t("trades.colExit"),
-                  lots: t("trades.colLots"), volume: t("trades.colVolume"),
-                  pnl: t("trades.colPnL"), pnlPct: t("trades.colPnLPct"),
-                  r: "R", duration: t("trades.colDuration"),
-                  fees: "Frais", netPnl: "P&L net", strategy: "Stratégie",
-                  session: "Session", weekday: "Jour",
-                  account: t("addTrade.account"),
-                };
+                const labelMap = columnLabelMap;
                 const checked = visibleColumns.includes(id);
                 return (
                   <label key={id}
@@ -1551,7 +1558,6 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
             strategyOptions={strategyOptions}
             sort={`${sortBy === "pnl" ? "pnl" : "date"}:${sortDir === "asc" ? "asc" : "desc"}`}
             onSort={(id) => { const [by, dir] = id.split(":"); setSortBy(by); setSortDir(dir); }}
-            stats={tradeStats(filteredTrades.map(netPnlOf), (n) => tradeOutcome(n) === "win")}
             onImport={onImportClick}
           />
         </div>
@@ -1583,7 +1589,7 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
                 largeurs de colonnes déclarées sur les `th` continueraient de
                 s'appliquer à une cellule unique et rouvriraient le défilement
                 horizontal qu'on vient de supprimer. */}
-            <table style={{tableLayout:isMobile?"auto":"fixed",width:isMobile?"100%":"max-content",minWidth:"100%",borderCollapse:"separate",borderSpacing:"0 8px",fontSize:12,fontFamily:"var(--font-sans)"}}>
+            <table style={{tableLayout:isMobile?"auto":"fixed",width:isMobile?"100%":"max-content",minWidth:"100%",borderCollapse:"separate",borderSpacing:0,fontSize:13,fontFamily:"var(--font-sans)"}}>
               {/* L'en-tête nomme dix-sept colonnes qui n'existent plus en
                   tactile : on le retire au lieu de le laisser flotter. */}
               <thead style={{position:"sticky",top:0,background:T.white,zIndex:10,display:isMobile?"none":undefined}}>
@@ -1854,9 +1860,6 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
                     setSelectedIds(next);
                     setLastSelectedIndex(i);
                   };
-                  const selectedBg = "var(--color-hover-bg, #F0F0F0)";
-                  const hoverBg = "var(--color-hover-bg, #F0F0F0)";
-                  const openBg = "var(--color-hover-bg, #F0F0F0)";
 
                   /* ─── Rendu tactile ────────────────────────────────────────
                      Dix-sept colonnes ne tiennent pas sur 375 px. La réponse
@@ -1877,6 +1880,8 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
                      Toutes les valeurs sont celles déjà calculées plus haut
                      pour le tableau : la carte ne recalcule rien, elle ne peut
                      donc pas diverger du bureau. */
+                  const openBg = "var(--color-hover-bg, #F0F0F0)";
+
                   if (isMobile) {
                     const qty = t._groupQty != null && t._groupQty > 0 ? t._groupQty : qtyOf(t);
                     const rTxt = fmtR(rMultiple({ ...t, pnl: rowNet }));
@@ -1954,14 +1959,19 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
                   return (
                     <tr
                       key={i}
-                      /* Ligne = carte de la maquette : fond blanc, coins 12 (posés
-                         sur les td d'extrémité, un <tr> n'accepte pas le radius),
-                         séparées par le borderSpacing du tableau et non par un filet. */
+                      /* Le dessin des « Trades récents » du tableau de bord posé
+                         sur des colonnes : lignes de 48 px, sans filet — la
+                         hauteur suffit à les séparer —, aucun fond au repos,
+                         `rowHighlight` au survol, à
+                         l'ouverture et à la sélection. La ligne à deux étages du
+                         dashboard, elle, ne se compare pas d'un trade à l'autre
+                         sur des centaines de lignes — d'où les colonnes gardées.
+                         Coins 10 sur les td d'extrémité : un <tr> n'accepte pas
+                         le radius. */
                       style={{
-                        background: isOpen ? openBg : (isChecked ? selectedBg : (isHovered ? hoverBg : T.white)),
-                        boxShadow: isOpen ? `inset 3px 0 0 0 ${T.text}` : "none",
+                        background: (isOpen || isChecked || isHovered) ? T.rowHighlight : "transparent",
                         cursor:"pointer",
-                        transition:"background .12s ease, box-shadow .12s ease",
+                        transition:"background var(--dur-fast) var(--ease-out)",
                       }}
                       onClick={()=>{
                         const isSelectedDetail = selectedTrade && tradeKey(selectedTrade) === tKey;
@@ -1978,7 +1988,7 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
                           Le carré de 22 px qui porte le chevron de groupe ou la case
                           à cocher reste devant, à largeur fixe, pour que la vignette
                           ne se décale jamais au survol. */}
-                      <td style={{padding:"12px 6px",boxSizing:"border-box",borderTopLeftRadius:12,borderBottomLeftRadius:12,color:T.text,minWidth:182,width:182, paddingLeft: isChild ? 24 : 12}}>
+                      <td style={{padding:"0 6px",height:48,boxSizing:"border-box",borderTopLeftRadius:10,borderBottomLeftRadius:10,color:T.text,minWidth:182,width:182, paddingLeft: isChild ? 24 : 12}}>
                         <span style={{display:"inline-flex",alignItems:"center",gap:8,verticalAlign:"middle"}}>
                           {/* Une case pour chaque ligne — trade seul, groupe ET
                               exécution d'un groupe. Elle n'occupait le carré qu'au
@@ -2000,7 +2010,7 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
                               />
                             )}
                           </span>
-                          <SymbolCell symbol={t.symbol} />
+                          <SymbolCell symbol={t.symbol} size={16} gap={8} nameSize={13} framed />
                           {/* Le chevron vit dans la pastille « ×3 » : posé dans une
                               colonne à lui, il décalait le symbole des groupes, et
                               lui réserver la place sur chaque ligne laissait un
@@ -2043,9 +2053,9 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
                            passer le fond de la carte entre les cellules et cassé la
                            surbrillance de ligne. */
                         const tdBase = {
-                          padding: "12px 6px", boxSizing: "border-box",
+                          padding: "0 6px", height: 48, boxSizing: "border-box",
                           minWidth: 100, width: 100,
-                          fontSize: 12, fontWeight: 500, lineHeight: 1,
+                          ...TYPE.label, fontWeight: 400, lineHeight: 1,
                           color: T.textSub, textAlign: "left",
                           // En `table-layout: fixed`, un contenu trop long
                           // déborderait sur la colonne voisine.
@@ -2104,11 +2114,13 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
                         // du même ordre : elles partagent leur compte).
                         const accountLabel = accountNameById.get(t.account_id) || "—";
 
-                        /* Cellules de la maquette : 12px Medium, encre atténuée,
+                        /* Cellules en sous-ligne du dashboard : 12px régulier, encre atténuée,
                            colonnes de 88 px, alignées à gauche comme l'en-tête.
                            Seuls P&L / % / R portent la couleur du résultat. */
                         const num = { fontVariantNumeric: "tabular-nums" };
                         const money = { ...num, fontWeight: 500 };
+                        // Le P&L, ce qu'on vient lire, au gabarit de celui du dashboard : un cran au-dessus.
+                        const lead = { ...TYPE.body, fontWeight: 500, lineHeight: 1 };
                         const cells = {
                           asset:     <td key="asset" style={cellStyle("asset",{...tdBase})}>Future</td>,
                           side:      <td key="side" style={cellStyle("side",{...tdBase,color:T.text})}><DirectionTag direction={t.direction} /></td>,
@@ -2120,13 +2132,13 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
                           exit:      <td key="exit" style={cellStyle("exit",{...tdBase,...money})}>${t.exit.toFixed(2)}</td>,
                           lots:      <td key="lots" style={cellStyle("lots",{...tdBase,...num,color:T.text})}>{(() => { const q = t._groupQty != null && t._groupQty > 0 ? t._groupQty : qtyOf(t); return q != null ? q : "—"; })()}</td>,
                           volume:    <td key="volume" style={cellStyle("volume",{...tdBase,...num})}>{(() => { const v = t._groupVolume != null && t._groupVolume > 0 ? t._groupVolume : volOf(t); return v != null ? fmt(v, false) : "—"; })()}</td>,
-                          pnl:       (() => { const p = t._groupPnl != null ? t._groupPnl : t.pnl; return <td key="pnl" style={cellStyle("pnl",{...tdBase,...money,color:pnlColorFor(rowNet)})}>{p>=0?"+":""}{fmt(p,false)}{tradeOutcome(rowNet)==="be"?" BE":""}</td>; })(),
+                          pnl:       (() => { const p = t._groupPnl != null ? t._groupPnl : t.pnl; return <td key="pnl" style={cellStyle("pnl",{...tdBase,...money,...lead,color:pnlColorFor(rowNet)})}>{p>=0?"+":""}{fmt(p,false)}{tradeOutcome(rowNet)==="be"?" BE":""}</td>; })(),
                           pnlPct:    <td key="pnlPct" style={cellStyle("pnlPct",{...tdBase,...money,color:pnlColorFor(rowNet)})}>{ret>0?"+":""}{ret}%</td>,
                           r:         <td key="r" style={cellStyle("r",{...tdBase,...money,color:pnlColorFor(rowNet),whiteSpace:"nowrap"})}>{fmtR(rMultiple({...t, pnl: rowNet}))}</td>,
                           duration:  <td key="duration" style={cellStyle("duration",{...tdBase,...num})}>{duration}</td>,
                           // Nouvelles cellules
                           fees:      <td key="fees" style={cellStyle("fees",{...tdBase,...money})}>{fees > 0 ? `$${fees.toFixed(2)}` : "—"}</td>,
-                          netPnl:    <td key="netPnl" style={cellStyle("netPnl",{...tdBase,...money,color:pnlColorFor(netPnl)})}>{netPnl>=0?"+":""}{fmt(netPnl,false)}{tradeOutcome(netPnl)==="be"?" BE":""}</td>,
+                          netPnl:    <td key="netPnl" style={cellStyle("netPnl",{...tdBase,...money,...lead,color:pnlColorFor(netPnl)})}>{netPnl>=0?"+":""}{fmt(netPnl,false)}{tradeOutcome(netPnl)==="be"?" BE":""}</td>,
                           strategy:  <td key="strategy" style={cellStyle("strategy",{...tdBase,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"})}>{stratNames.length ? stratNames.join(", ") : "—"}</td>,
                           session:   <td key="session" style={cellStyle("session",{...tdBase})}>{sessionLabel}</td>,
                           weekday:   <td key="weekday" style={cellStyle("weekday",{...tdBase,textTransform:"capitalize"})}>{weekdayLabel}</td>,
@@ -2135,7 +2147,7 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
                         return columnOrder.filter(id => visibleColumns.includes(id) && !(embedded && HIDDEN_WHEN_EMBEDDED.includes(id))).map(id => cells[id] || null);
                       })()}
                       {/* Cellule vide pour aligner avec le header settings */}
-                      <td style={{padding:"12px 12px 12px 6px",width:32,borderTopRightRadius:12,borderBottomRightRadius:12}} />
+                      <td style={{padding:"0 12px 0 6px",height:48,width:32,borderTopRightRadius:10,borderBottomRightRadius:10}} />
                     </tr>
                   );
                 });
@@ -2376,6 +2388,53 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
    Composant à part parce qu'il est rendu dans une boucle : chaque menu a besoin
    de SA propre ancre. Une référence partagée serait écrasée par la dernière
    stratégie rendue, et tous les menus s'ouvriraient au même endroit. */
+/**
+ * Aperçu de la fiche « Colonnes du tableau » : combien de colonnes restent
+ * visibles, et lesquelles, dans l'ordre où le tableau les montrera.
+ *
+ * La grille de cases ne dit ni l'un ni l'autre — elle suit l'ordre du code,
+ * pas celui du tableau, et vingt cases ne se comptent pas d'un coup d'œil. Les
+ * six premières suffisent à reconnaître le début du tableau ; le reste se
+ * compte, sinon l'aperçu redeviendrait la liste qu'il résume.
+ */
+function ColumnsPreview({ ids, total, labels }) {
+  const MAX = 6;
+  return (
+    <>
+      <div aria-hidden style={{
+        width: 48, height: 48, borderRadius: "50%", flexShrink: 0, background: T.white, color: T.textSub,
+        display: "inline-flex", alignItems: "center", justifyContent: "center",
+      }}>
+        <LucideSlidersHorizontal size={20} strokeWidth={1.75} />
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <div style={{ ...TYPE.title3, color: ids.length ? T.text : T.textMut, fontVariantNumeric: "tabular-nums" }}>
+          {ids.length} / {total}
+        </div>
+        <div style={{ ...TYPE.label, color: T.textSub }}>Colonnes visibles</div>
+      </div>
+      <PreviewRule />
+      <PreviewLine label="Ordre du tableau">
+        {ids.length === 0 ? (
+          <span style={{ color: T.textMut, fontWeight: 400 }}>—</span>
+        ) : (
+          <span style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
+            {ids.slice(0, MAX).map((id, i) => (
+              <span key={id} style={{ display: "flex", alignItems: "baseline", gap: 8, minWidth: 0 }}>
+                <span style={{ ...TYPE.caption, color: T.textMut, fontVariantNumeric: "tabular-nums", minWidth: 14 }}>{i + 1}</span>
+                <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{labels[id] || id}</span>
+              </span>
+            ))}
+            {ids.length > MAX && (
+              <span style={{ ...TYPE.caption, color: T.textMut }}>+{ids.length - MAX}</span>
+            )}
+          </span>
+        )}
+      </PreviewLine>
+    </>
+  );
+}
+
 function StratMenu({ open, onToggle, onClose, onDetach }) {
   const ref = React.useRef(null);
   const item = {

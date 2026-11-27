@@ -36,13 +36,14 @@
  */
 
 import React, { useCallback, useMemo, useState } from "react";
-import { Info, RotateCcw } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import { notify, ensureNotifyPermission } from "@/lib/notify";
 import { useFocusStore, FOCUS_STORAGE_KEY } from "@/lib/focus/useFocusStore";
 import { useFirstLoad } from "@/lib/hooks/useFirstLoad";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 import { T } from "@/lib/ui/tokens";
-import { CARD, PeriodPills, PillButton } from "@/components/ui/da";
+import { TYPE } from "@/lib/ui/type";
+import { CARD, CELL_TITLE, PeriodPills, PillButton } from "@/components/ui/da";
 import { closeSession, emptyStore, pause, resume } from "@/lib/focus/model";
 import { useTicker, useNativeGuardStatus } from "@/lib/focus/guard";
 import { MIN_MS, fmtDur } from "@/lib/focus/stats";
@@ -51,6 +52,7 @@ import SessionRunner from "@/components/focus/SessionRunner";
 import BlocklistsTab from "@/components/focus/BlocklistsTab";
 import SchedulesTab from "@/components/focus/SchedulesTab";
 import InsightsTab from "@/components/focus/InsightsTab";
+import { Notice, PAD } from "@/components/focus/focusUi";
 
 const TABS = [
   { id: "session", label: "Session" },
@@ -168,9 +170,7 @@ export default function FocusPage() {
           <SchedulesTab store={store} setStore={setStore} />
           {/* Ce que le blocage tient réellement. Dit une fois, en bas, sans
               alarme : c'est une limite, pas une panne. */}
-          <div style={{ ...CARD, padding: "12px 14px", display: "flex", gap: 10, alignItems: "flex-start" }}>
-            <Info size={15} color={T.textMut} style={{ flexShrink: 0, marginTop: 1 }} />
-            <div style={{ fontSize: 12, color: T.textSub, lineHeight: 1.6 }}>
+          <Notice>
               {native.available
                 ? native.reading
                   ? <>Blocage système actif : une appli listée qui passe devant est fermée — on lui
@@ -195,8 +195,7 @@ export default function FocusPage() {
                   : <>Blocage au niveau du navigateur : seuls les liens de l&apos;app vers un site
                       coupé sont interceptés. Couper une appli ou un onglet ouvert ailleurs demande
                       l&apos;app de bureau.</>}
-            </div>
-          </div>
+          </Notice>
         </div>
       )}
 
@@ -204,10 +203,12 @@ export default function FocusPage() {
         <div style={{ display: "flex", flexDirection: "column", gap: 26 }}>
           <BlocklistsTab store={store} setStore={setStore} actionSlot={actionSlot} />
 
-          <div style={{ ...CARD, padding: 18, display: "flex", flexDirection: "column", gap: 12, maxWidth: 520 }}>
+          {/* Titrée comme une cellule du bandeau : c'est un réglage rare, il
+              n'a pas à parler plus fort que les listes qu'il remet à zéro. */}
+          <div style={{ ...CARD, padding: PAD, display: "flex", flexDirection: "column", gap: 12, maxWidth: 520 }}>
             <div>
-              <div style={{ fontSize: 13, fontWeight: 600, color: T.text }}>Repartir de zéro</div>
-              <div style={{ fontSize: 12, color: T.textSub, marginTop: 4, lineHeight: 1.6 }}>
+              <div style={CELL_TITLE}>Repartir de zéro</div>
+              <div style={{ ...TYPE.label, color: T.textSub, marginTop: 6, lineHeight: 1.6 }}>
                 Remet les listes et les presets d&apos;origine. Le journal des sessions est conservé :
                 c&apos;est le seul contenu de cette page qu&apos;on ne peut pas refaire.
               </div>

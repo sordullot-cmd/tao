@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import React from "react";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 
-/* Un compte qui a touché son plancher quitte sa firme et les « plus actifs »
-   pour son propre groupe. Mêmes neutralisations que accountsPageExpand. */
+/* Un compte qui a touché son plancher quitte la grille des comptes vivants
+   pour l'onglet « Échoués », et sort des totaux. */
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
     auth: { getUser: async () => ({ data: { user: null } }) },
@@ -54,72 +54,52 @@ const renderPage = (accounts: unknown[], trades: unknown[]) =>
     />
   );
 
-const inTable = () =>
+const inGrid = () =>
   within(screen.getByText("All accounts").closest("section") as HTMLElement);
-const inActive = () =>
-  within(screen.getByText("Most active").closest("section") as HTMLElement);
 
 beforeEach(() => cloudStore.clear());
 
 describe("Page Comptes — comptes en échec", () => {
-  it("sort un compte échoué de sa firme et le range dans le groupe, même seul", () => {
+  it("sort un compte échoué de la grille et le range sous l'onglet Échoués", () => {
     renderPage(
       [acc("ok", "Vivant"), acc("ko", "Tombé")],
       [trade("ok", 300), trade("ko", -2_100)],
     );
-    // Le groupe existe dès le premier échec, replié comme une firme.
-    expect(inTable().getByText("Comptes échoués")).toBeTruthy();
-    expect(inTable().queryByText("Tombé")).toBeNull();
-    const chevrons = inTable().getAllByRole("button", { name: /déplier|expand/i });
-    // Le groupe vient après les firmes : c'est le dernier chevron du tableau.
-    fireEvent.click(chevrons[chevrons.length - 1]);
-    expect(inTable().getByText("Tombé")).toBeTruthy();
-    // La firme, dépliée à son tour, ne liste plus que le compte vivant.
-    fireEvent.click(chevrons[0]);
-    expect(inTable().getAllByText("Vivant")).toHaveLength(1);
-    expect(inTable().getAllByText("Tombé")).toHaveLength(1);
+    expect(inGrid().getByText("Vivant")).toBeTruthy();
+    expect(inGrid().queryByText("Tombé")).toBeNull();
+    fireEvent.click(inGrid().getByRole("button", { name: /Échoués/ }));
+    expect(inGrid().getByText("Tombé")).toBeTruthy();
+    expect(inGrid().queryByText("Vivant")).toBeNull();
   });
 
-  it("montre le compte échoué seul dans les plus actifs, sur sa propre carte", () => {
+  it("ne compte pas un compte échoué dans les totaux de la synthèse", () => {
     renderPage(
       [acc("ok", "Vivant"), acc("ko", "Tombé")],
       [trade("ok", 300), trade("ko", -2_100)],
     );
-    expect(inActive().getByText("Tombé")).toBeTruthy();
-    expect(inActive().queryByText("Comptes échoués")).toBeNull();
+    const synth = within(screen.getByRole("region", { name: "Synthèse des comptes" }));
+    expect(synth.getByText("+$300.00")).toBeTruthy();
   });
 
-  it("résume plusieurs échecs en une seule carte de groupe dans les plus actifs", () => {
-    renderPage(
-      [acc("ok", "Vivant"), acc("ko1", "Tombé 1"), acc("ko2", "Tombé 2")],
-      [trade("ok", 300), trade("ko1", -2_100), trade("ko2", -2_500)],
-    );
-    expect(inActive().getByText("Comptes échoués")).toBeTruthy();
-    expect(inActive().queryByText("Tombé 1")).toBeNull();
-    expect(inActive().queryByText("Tombé 2")).toBeNull();
-    // Les échecs ferment la rangée, à droite des comptes vivants.
-    const cards = (screen.getByText("Most active").closest("section") as HTMLElement)
-      .querySelectorAll("[data-card]");
-    expect(cards[cards.length - 1].textContent).toContain("Comptes échoués");
-  });
-
-  it("ouvre la page du groupe depuis sa carte", () => {
+  it("ouvre la fiche d'un compte depuis sa carte", () => {
     const setPage = vi.fn();
+    const setSelected = vi.fn();
     render(
       <AccountsPage
-        accounts={[acc("ok", "Vivant"), acc("ko1", "Tombé 1"), acc("ko2", "Tombé 2")]}
-        trades={[trade("ok", 300), trade("ko1", -2_100), trade("ko2", -2_500)]}
-        firms={FIRMS}
+        accounts={[acc("ok", "Vivant")] as never[]}
+        trades={[trade("ok", 300)] as never[]}
+        firms={FIRMS as never[]}
+        userId=""
         archivedMeta={{}}
         setAccounts={() => {}}
         setFirms={() => {}}
         setArchivedMeta={() => {}}
         setPage={setPage}
-        setSelectedAccountDetailId={() => {}}
-        setSelectedFirmId={() => {}}
+        setSelectedAccountDetailId={setSelected}
       />
     );
-    fireEvent.click(inActive().getByText("Comptes échoués"));
-    expect(setPage).toHaveBeenCalledWith("failed-accounts");
+    fireEvent.click(inGrid().getByText("Vivant"));
+    expect(setSelected).toHaveBeenCalledWith("ok");
+    expect(setPage).toHaveBeenCalledWith("account-detail");
   });
 });

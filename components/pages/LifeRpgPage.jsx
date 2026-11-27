@@ -89,11 +89,12 @@ import {
 } from "@/lib/lifeRpgCategories";
 import { useDisciplineTracking } from "@/lib/hooks/useDisciplineTracking";
 
-import { CARD, SectionTitle } from "@/components/ui/da";
+import { CARD, CELL_TITLE, SPLIT, SPLIT_CELL } from "@/components/ui/da";
+import { TYPE, TABULAR } from "@/lib/ui/type";
 import { T as BaseT, HAIRLINE, FIELD_BG as DA_FIELD_BG } from "@/lib/ui/tokens";
 import { deepen, dotRing, vignette as vignetteStyle } from "@/lib/ui/color";
 import { PALETTE, GREY } from "@/lib/ui/palette";
-import { Field as DAField, FieldGroup as DAFieldGroup, Modal as DAModal, FIELD as DA_FIELD, FIELD_AREA as DA_FIELD_AREA } from "@/components/ui/form";
+import { Field as DAField, FieldGroup as DAFieldGroup, Modal as DAModal, FIELD as DA_FIELD, FIELD_AREA as DA_FIELD_AREA, PreviewLine, PreviewRule } from "@/components/ui/form";
 // `bg` local (#F5F5F5) = fond subtil : mappé sur la var de survol pour suivre le
 // thème sombre (BaseT.bg vaut #FFFFFF, ce qui ferait perdre le gris léger).
 const T = { ...BaseT, bg: "var(--color-hover-bg, #F5F5F5)" };
@@ -882,18 +883,21 @@ export default function LifeRpgPage() {
   if (useFirstLoad(stateReady, STORAGE_KEY)) {
     return (
       <SkeletonScreen label={t("nav.lifeRpg")} gap={28}>
-        {/* Libellé + millésime à gauche, jauge d'XP et action à droite —
-            alignés en haut, comme la vraie ligne de tête. */}
-        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
-            <Skeleton width={188} height={17} />
-            <Skeleton width={72} height={24} radius={8} />
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-            <Skeleton width={200} height={12} radius={999} />
-            <Skeleton width={148} height={34} radius={999} />
-          </div>
+        {/* Les actions seules sur leur ligne, à droite, puis le bandeau de
+            l'année — la même géométrie que la vraie tête de page. */}
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
+          <Skeleton width={132} height={34} radius={999} />
+          <Skeleton width={220} height={34} radius={999} />
         </div>
+        <SkeletonCard>
+          <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10, minWidth: 0 }}>
+              <Skeleton width={160} height={10} />
+              <Skeleton width={72} height={24} radius={8} />
+            </div>
+            <Skeleton width={240} height={12} radius={999} />
+          </div>
+        </SkeletonCard>
         <SkeletonStats count={3} />
         <SkeletonCard><SkeletonList rows={5} /></SkeletonCard>
       </SkeletonScreen>
@@ -905,22 +909,40 @@ export default function LifeRpgPage() {
        celle-ci en empile davantage et respirait trop). */
     <div style={{ display: "flex", flexDirection: "column", gap: 28, fontFamily: "var(--font-sans)" }} className="anim-1">
 
-      {/* ─── Bloc héros : l'ANNÉE, comme le P&L du dashboard ───
-          Le cadre de la page n'est plus le niveau mais l'année en cours : ce
-          qu'il en reste, et ce qu'on en a fait. Le niveau global (barre d'XP,
-          feedback « +N XP » et pop de montée de niveau) passe à droite, avec
-          l'action de la page. */}
-      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
-          <span style={{ fontSize: 13, lineHeight: "17.05px", color: T.textSub }}>{`Mes ${MAX_YEAR_GOALS} objectifs de l'année`}</span>
-          <span style={{ fontSize: 24, fontWeight: 500, lineHeight: 1, letterSpacing: -0.2, color: T.text, fontVariantNumeric: "tabular-nums" }}>
-            {YEAR}
-          </span>
-        </div>
-        {/* Les actions se calent en HAUT de la ligne, pas au milieu ni en bas :
-            c'est ce qui pose le bouton au même pixel que sur toutes les autres
-            pages, quelle que soit la hauteur du bloc de tête à sa gauche. */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", flexShrink: 0 }}>
+      {/* ─── Actions de la page ───
+          Seules sur leur ligne, calées à droite : c'est ce qui pose le bouton
+          au même pixel que sur les pages déjà portées au bandeau, au lieu de
+          le faire dépendre de la hauteur d'un bloc de tête à sa gauche. */}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
+        {/* À ne pas confondre avec les trois objectifs de l'année : ceci crée
+            un objectif MESURÉ, celui de la liste plus bas, qui chiffre
+            l'avancement de l'un d'eux. En noir, pas en accent : l'accent est
+            pris par « Définir un objectif de l'année », qui est l'action
+            structurante de la page — deux verts côte à côte ne diraient plus
+            laquelle des deux passe en premier. */}
+        <button type="button" onClick={() => createGoalRef.current?.()} style={btnDark()}>
+          <Plus size={13} strokeWidth={1.75} /> Nouvel objectif
+        </button>
+        {!isFull && (
+          <button type="button" onClick={() => openNewCategory()} style={btnPrimary()}>
+            <Flag size={13} strokeWidth={1.75} /> {"Définir un objectif de l'année"}
+          </button>
+        )}
+      </div>
+
+      {/* ─── Bandeau de l'année, comme celui de la fiche d'un compte ───
+          Le cadre de la page n'est pas le niveau mais l'année en cours : ce
+          qu'il en reste, et ce qu'on en a fait. Première bande : le millésime
+          en grand et, en face, le niveau global (barre d'XP, « +N XP » et pop
+          de montée de niveau). Seconde bande, pleine largeur : la frise. Une
+          seule carte coupée d'un filet, plutôt qu'un titre flottant au-dessus
+          d'un rail nu. */}
+      <div style={SPLIT}>
+        <div style={{ ...SPLIT_CELL, flex: "1 1 100%", display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
+            <span style={{ ...CELL_TITLE, paddingBottom: 10 }}>{`Mes ${MAX_YEAR_GOALS} objectifs de l'année`}</span>
+            <span style={{ ...TYPE.title2, ...TABULAR, color: T.text }}>{YEAR}</span>
+          </div>
           <XpBar
             level={lvl.level}
             pct={lvl.pct}
@@ -933,38 +955,26 @@ export default function LifeRpgPage() {
             mutedColor={T.textMut}
             width={180}
           />
-          {/* À ne pas confondre avec les trois objectifs de l'année : ceci crée
-              un objectif MESURÉ, celui de la liste plus bas, qui chiffre
-              l'avancement de l'un d'eux. En noir, pas en accent : l'accent est
-              pris par « Définir un objectif de l'année », qui est l'action
-              structurante de la page — deux verts côte à côte ne diraient plus
-              laquelle des deux passe en premier. */}
-          <button type="button" onClick={() => createGoalRef.current?.()} style={btnDark()}>
-            <Plus size={13} strokeWidth={1.75} /> Nouvel objectif
-          </button>
-          {!isFull && (
-            <button type="button" onClick={() => openNewCategory()} style={btnPrimary()}>
-              <Flag size={13} strokeWidth={1.75} /> {"Définir un objectif de l'année"}
-            </button>
-          )}
+        </div>
+
+        {/* ─── Frise de l'année ───
+            Le rail montrait le temps qui passe ; il montre maintenant AUSSI les
+            jalons des trois objectifs, à leur place dans l'année. C'est là que
+            « où on va » se lit d'un coup d'œil : ce qui est franchi derrière le
+            curseur du jour, ce qui arrive devant, et les grappes de fin d'année
+            qu'on ne tiendra pas. */}
+        <div style={{ ...SPLIT_CELL, flex: "1 1 100%", paddingBottom: 12 }}>
+          <YearTimeline year={YEAR} yearPct={yp.pct} daysLeft={yp.daysLeft}
+            markers={yearMarkers(categories, YEAR, stepGoalPcts)} today={todayKey} />
         </div>
       </div>
-
-      {/* ─── Frise de l'année ───
-          Le rail montrait le temps qui passe ; il montre maintenant AUSSI les
-          jalons des trois objectifs, à leur place dans l'année. C'est là que
-          « où on va » se lit d'un coup d'œil : ce qui est franchi derrière le
-          curseur du jour, ce qui arrive devant, et les grappes de fin d'année
-          qu'on ne tiendra pas. */}
-      <YearTimeline year={YEAR} yearPct={yp.pct} daysLeft={yp.daysLeft}
-        markers={yearMarkers(categories, YEAR, stepGoalPcts)} today={todayKey} />
 
       {/* ─── Les trois objectifs de l'année ───
           Toujours trois emplacements : ceux qui sont définis, puis autant de
           cartes vides qu'il en manque. L'ordre est celui de création (pas de tri
           par XP) pour que chaque objectif garde sa place dans la page. */}
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <SectionTitle size="sm">Mes {MAX_YEAR_GOALS} objectifs {YEAR}</SectionTitle>
+        <SectionHead>Mes {MAX_YEAR_GOALS} objectifs {YEAR}</SectionHead>
         <div className="tao-rpg-grid" style={{ display: "grid", gridTemplateColumns: `repeat(${MAX_YEAR_GOALS}, minmax(0, 1fr))`, gap: 12, alignItems: "start" }}>
             {categories.slice(0, MAX_YEAR_GOALS).map((cat, i) => (
               <YearGoalCard key={cat.id} cat={cat} rank={i + 1} year={YEAR}
@@ -1004,7 +1014,7 @@ export default function LifeRpgPage() {
       {/* ─── Objectifs (la page Objectifs, absorbée ici) : ce sont eux qui
              mesurent l'avancement des trois objectifs de l'année. ─── */}
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <SectionTitle size="sm">Objectifs</SectionTitle>
+        <SectionHead>Objectifs</SectionHead>
         <GoalsPage embedded registerCreate={(fn) => { createGoalRef.current = fn; }} />
       </div>
 
@@ -1054,11 +1064,42 @@ export default function LifeRpgPage() {
   );
 }
 
+/* ---------- Briques de mise en page ----------
+   Titre de section hors carte, et état d'une carte : la grammaire du bandeau
+   de la fiche d'un compte, posée ici plutôt que dans `components/ui/da.jsx`,
+   dont le `SectionTitle` sert encore des pages qui n'ont pas été portées. */
+
+/** Titre de section en petites capitales grises. Un `h2`, comme le titre gras
+ *  qu'il remplace : le plan de la page reste le même au lecteur d'écran. */
+function SectionHead({ children }) {
+  return <h2 style={{ ...CELL_TITLE, margin: 0 }}>{children}</h2>;
+}
+
+/** Un état, pas une pastille : un point de 6 px et son libellé gris. Le texte
+ *  coloré qu'il remplace (« En retard » en rouge gras) criait plus fort que
+ *  le pourcentage qu'il qualifie. Pas de couleur, pas de point : « Dans les
+ *  temps » n'a rien à signaler. */
+function StateBadge({ color, children }) {
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, ...TYPE.caption, color: T.textSub, whiteSpace: "nowrap" }}>
+      {color && <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", background: color, flexShrink: 0 }} />}
+      {children}
+    </span>
+  );
+}
+
 /* ---------- Carte d'un objectif de l'année ---------- */
 // Une carte = l'un des trois combats de l'année. Elle répond à trois questions
 // dans cet ordre : où j'en suis (avancement confronté au temps écoulé), ce que
 // je vise (résultat + échéance, identité, modèle) et ce que je fais pour y
 // arriver (objectifs chiffrés, tâches, habitudes).
+/* Une bande de carte d'objectif de l'année : pleine largeur, le retrait de
+   24 px des cellules de la fiche d'un compte, un filet au-dessus. Un filet en
+   bordure et non en ombre (`SPLIT_CELL`) : la carte garde `overflow: visible`
+   pour ses menus, et une ombre débordante dessinerait un trait hors de la
+   carte au-dessus de la première bande. */
+const GOAL_BAND = { padding: "16px 24px", borderTop: `1px solid ${HAIRLINE}` };
+
 function YearGoalCard({ cat, rank, year, xp, habits, steps = [], stepsEnabled = true, stepsOpen = false, onToggleStepsOpen, today, linkedGoals = [], allObjectives = [], tasks = [], onAddStep, onMoveStep, onToggleStep, onRenameStep, onDeleteStep, onToggleObjective, onToggleStepObjective, onCreateObjective, onDetachObjective, onCreateTask, onToggleTask, onEditTask, onDeleteTask, onEdit, onDelete }) {
   const cl = categoryLevel(xp);
   /* Répartition des objectifs chiffrés de la carte : ceux rangés sous une étape
@@ -1108,7 +1149,7 @@ function YearGoalCard({ cat, rank, year, xp, habits, steps = [], stepsEnabled = 
     ? { label: "Atteint", color: T.green }
     : delta >= 5 ? { label: "En avance", color: T.green }
     : delta <= -10 ? { label: "En retard", color: T.red }
-    : { label: "Dans les temps", color: T.textMut };
+    : { label: "Dans les temps", color: null };
   const [taskAddHov, setTaskAddHov] = useState(false);
   // Survol des blocs d'exécution : chaque bloc ne révèle son bouton d'ajout que
   // lorsque la souris est SUR LUI (de son titre à sa dernière ligne), et non au
@@ -1143,10 +1184,14 @@ function YearGoalCard({ cat, rank, year, xp, habits, steps = [], stepsEnabled = 
       /* `overflow: visible` contre le réglage par défaut de CARD : le menu
          « Ajouter un objectif » s'ouvre en position absolue sous son
          déclencheur et serait sinon coupé par le bord de la carte. */
-      /* Les sept blocs de la carte (en-tête, progression, identité, modèle,
-         objectifs, tâches, habitudes) se suivaient sans aucun intervalle : leurs
-         seules marges sont internes. Un gap les sépare franchement. */
-      style={{ ...CARD, overflow: "visible", padding: 16, display: "flex", flexDirection: "column", gap: 16 }}>
+      /* La carte est découpée en BANDES pleine largeur séparées d'un filet —
+         la grammaire des cartes de la fiche d'un compte et du Daily flow :
+         en-tête, avancement, modèle, étapes, objectifs, tâches, habitudes.
+         Un simple écart de 16 px entre sept blocs ne disait pas où finissait
+         l'un et où commençait l'autre ; le filet le dit sans ajouter de cadre.
+         Les bandes portent le padding, la carte n'en a plus. */
+      style={{ ...CARD, overflow: "visible", padding: 0, display: "flex", flexDirection: "column" }}>
+      <div style={{ ...GOAL_BAND, borderTop: "none", display: "flex", flexDirection: "column", gap: 12 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
         {/* Vignette ronde : voile de la couleur de la carte sur le disque,
             glyphe dans cette même couleur — celle des pages Focus et Sport,
@@ -1158,8 +1203,10 @@ function YearGoalCard({ cat, rank, year, xp, habits, steps = [], stepsEnabled = 
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           {/* Rang de l'objectif : il y en a trois, et celui-ci est le n°X. */}
-          <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: 0.3, textTransform: "uppercase", color: cat.color, opacity: 0.9 }}>Objectif {rank} · {year}</div>
-          <div style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.25, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", marginTop: 2 }}>{cat.label}</div>
+          {/* Rang en titre de cellule, gris : la vignette porte déjà la
+              couleur de la carte, la répéter ici en faisait deux signaux. */}
+          <div style={CELL_TITLE}>Objectif {rank} · {year}</div>
+          <div style={{ ...TYPE.callout, fontWeight: 600, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", marginTop: 2 }}>{cat.label}</div>
         </div>
         {/* Boutons modifier / supprimer : masqués, révélés au survol de la
             carte (règles dans le <style> de la page, comme la croix qui retire
@@ -1172,19 +1219,20 @@ function YearGoalCard({ cat, rank, year, xp, habits, steps = [], stepsEnabled = 
 
       {/* Résultat visé : la phrase qui dit à quoi ressemble la victoire. */}
       {cat.outcome && (
-        <div style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 13, lineHeight: 1.45, color: T.text }}>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 8, ...TYPE.body, lineHeight: 1.45, color: T.text }}>
           <Flag size={14} strokeWidth={1.9} color={cat.color} style={{ flexShrink: 0, marginTop: 2 }} />
           <span>{cat.outcome}</span>
         </div>
       )}
+      </div>
 
       {/* Avancement de l'objectif, confronté au temps écoulé dans l'année.
           Le repère vertical sur la barre marque où l'on « devrait » en être. */}
-      <div>
+      <div style={GOAL_BAND}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 8 }}>
-          <span style={{ fontSize: 24, fontWeight: 600, lineHeight: 1, letterSpacing: -0.3, color: T.text, fontVariantNumeric: "tabular-nums" }}>{pct}%</span>
-          <span style={{ fontSize: 11, fontWeight: 600, color: status.color }}>{status.label}</span>
-          <span style={{ marginLeft: "auto", fontSize: 11, color: T.textMut, fontVariantNumeric: "tabular-nums", flexShrink: 0 }}>
+          <span style={{ ...TYPE.title2, ...TABULAR, color: T.text }}>{pct}%</span>
+          <StateBadge color={status.color}>{status.label}</StateBadge>
+          <span style={{ marginLeft: "auto", ...TYPE.caption, ...TABULAR, color: T.textMut, flexShrink: 0 }}>
             {dLeft == null ? "" : dLeft >= 0 ? `J-${dLeft}` : `${-dLeft} j de retard`}
           </span>
         </div>
@@ -1199,7 +1247,7 @@ function YearGoalCard({ cat, rank, year, xp, habits, steps = [], stepsEnabled = 
         {/* Ce qui compose le pourcentage, dit explicitement : sans cette ligne,
             un même chiffre pourrait venir des chiffres, des jalons ou du seul
             niveau, et ne voudrait plus rien dire. */}
-        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: T.textMut, marginTop: 6 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", ...TYPE.caption, color: T.textMut, marginTop: 6 }}>
           <span>
             {measured
               ? [
@@ -1212,16 +1260,18 @@ function YearGoalCard({ cat, rank, year, xp, habits, steps = [], stepsEnabled = 
         </div>
       </div>
 
-      {/* Personne à qui je veux ressembler (modèle) — couleur atténuée, moins visible que l'objectif */}
+      {/* Personne à qui je veux ressembler (modèle) — moins visible que
+          l'objectif. Un filet au-dessus plutôt qu'un encart teinté et bordé :
+          c'était une carte dans la carte, un cadre de plus pour une ligne. */}
       {cat.roleModel && (
-        <div style={{ display: "flex", alignItems: "flex-start", gap: 11, padding: "12px 14px", borderRadius: "var(--radius-card)", background: `color-mix(in srgb, ${cat.color} 3%, transparent)`, border: `1px solid color-mix(in srgb, ${cat.color} 11%, transparent)` }}>
+        <div style={{ ...GOAL_BAND, display: "flex", alignItems: "flex-start", gap: 11 }}>
           <div style={{ width: 30, height: 30, borderRadius: 999, background: `color-mix(in srgb, ${cat.color} 8%, transparent)`, display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
             <UserRound size={15} strokeWidth={1.75} color={cat.color} />
           </div>
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: cat.color, marginBottom: 3, opacity: 0.85 }}>Mon modèle</div>
-            <div style={{ fontSize: 13, fontWeight: 600, color: T.text }}>{cat.roleModel}</div>
-            {cat.roleModelWhy && <div style={{ fontSize: 11, color: T.textSub, marginTop: 3, lineHeight: 1.45 }}>{cat.roleModelWhy}</div>}
+            <div style={{ ...CELL_TITLE, marginBottom: 4 }}>Mon modèle</div>
+            <div style={{ ...TYPE.body, fontWeight: 600, color: T.text }}>{cat.roleModel}</div>
+            {cat.roleModelWhy && <div style={{ ...TYPE.caption, color: T.textSub, marginTop: 3, lineHeight: 1.45 }}>{cat.roleModelWhy}</div>}
           </div>
         </div>
       )}
@@ -1232,6 +1282,7 @@ function YearGoalCard({ cat, rank, year, xp, habits, steps = [], stepsEnabled = 
           ce qu'on mesure et ce qu'on fait aujourd'hui. Le bloc ne se montre
           qu'une fois des étapes posées (dans la modale ✎), et replié. */}
       {onToggleStep && (
+        <div style={GOAL_BAND}>
         <StepsBlock cat={cat} steps={steps} enabled={stepsEnabled}
           open={stepsOpen} onOpenChange={onToggleStepsOpen} onAdd={onAddStep}
           onMove={onMoveStep} today={today}
@@ -1240,6 +1291,7 @@ function YearGoalCard({ cat, rank, year, xp, habits, steps = [], stepsEnabled = 
           onCreateObjective={onCreateObjective}
           onToggle={onToggleStep} onRename={onRenameStep}
           onDelete={onDeleteStep} />
+        </div>
       )}
 
       {/* Objectifs liés depuis la page « Objectifs » (rpgCategory). La progression
@@ -1248,8 +1300,8 @@ function YearGoalCard({ cat, rank, year, xp, habits, steps = [], stepsEnabled = 
           Ceux qu'on a rangés sous une étape ne réapparaissent pas ici : ils sont
           affichés sur leur jalon, et les lister deux fois laisserait croire à
           deux objectifs distincts. */}
-      <div>
-        <div style={{ fontSize: 11, fontWeight: 700, color: T.textMut, marginBottom: 8 }}>Objectifs</div>
+      <div style={GOAL_BAND}>
+        <div style={{ ...CELL_TITLE, marginBottom: 10 }}>Objectifs</div>
         {freeGoals.length > 0 && (
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             {freeGoals.map(g => {
@@ -1325,8 +1377,8 @@ function YearGoalCard({ cat, rank, year, xp, habits, steps = [], stepsEnabled = 
           Le titre reste affiché même sans tâche : c'est lui qui donne au bloc
           une zone à survoler pour faire apparaître son bouton d'ajout. */}
       {onCreateTask && (
-        <div>
-          <div style={{ fontSize: 11, fontWeight: 700, color: T.textMut, marginBottom: 8 }}>Tâches</div>
+        <div style={GOAL_BAND}>
+          <div style={{ ...CELL_TITLE, marginBottom: 10 }}>Tâches</div>
           {(tasks.length > 0 || adding) && (
             <>
               <div style={{ display: "flex", flexDirection: "column", marginBottom: 10 }}>
@@ -1374,12 +1426,12 @@ function YearGoalCard({ cat, rank, year, xp, habits, steps = [], stepsEnabled = 
       )}
 
       {/* Habitudes rattachées */}
-      <div>
-        <div style={{ fontSize: 11, color: T.textMut, marginBottom: 6 }}>{habits.length} habitude{habits.length > 1 ? "s" : ""} rattachée{habits.length > 1 ? "s" : ""}</div>
+      <div style={GOAL_BAND}>
+        <div style={{ ...CELL_TITLE, marginBottom: 8 }}>{habits.length} habitude{habits.length > 1 ? "s" : ""} rattachée{habits.length > 1 ? "s" : ""}</div>
         {habits.length > 0 && (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
             {habits.slice(0, 6).map(h => (
-              <span key={h.id} style={{ fontSize: 11, padding: "3px 9px", borderRadius: 999, background: T.bg, border: `1px solid ${T.border}`, color: T.textSub, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{h.name}</span>
+              <span key={h.id} style={{ ...TYPE.caption, padding: "3px 9px", borderRadius: 999, background: DA_FIELD_BG, color: T.textSub, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{h.name}</span>
             ))}
             {habits.length > 6 && <span style={{ fontSize: 11, color: T.textMut, alignSelf: "center" }}>+{habits.length - 6}</span>}
           </div>
@@ -1396,13 +1448,13 @@ function EmptyGoalSlot({ rank, onCreate }) {
   const [hover, setHover] = useState(false);
   return (
     <div onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
-      style={{ ...CARD, boxShadow: "none", background: "transparent", border: `1px dashed ${hover ? T.textMut : T.border}`, padding: 16, display: "flex", flexDirection: "column", gap: 14, alignItems: "center", justifyContent: "center", textAlign: "center", minHeight: 220, transition: "border-color .15s ease" }}>
+      style={{ ...CARD, boxShadow: "none", background: "transparent", border: `1px dashed ${hover ? T.textMut : T.border}`, padding: "20px 24px", display: "flex", flexDirection: "column", gap: 14, alignItems: "center", justifyContent: "center", textAlign: "center", minHeight: 220, transition: "border-color .15s ease" }}>
       <div style={{ width: 34, height: 34, borderRadius: "50%", background: T.accentBg, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
         <Flag size={16} strokeWidth={1.75} color={T.textMut} />
       </div>
       <div>
-        <div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>Objectif {rank}</div>
-        <div style={{ fontSize: 12, color: T.textMut, marginTop: 4, lineHeight: 1.45, maxWidth: 240 }}>
+        <div style={{ ...TYPE.callout, fontWeight: 600, color: T.text }}>Objectif {rank}</div>
+        <div style={{ ...TYPE.label, color: T.textMut, marginTop: 4, lineHeight: 1.45, maxWidth: 240 }}>
           {"Quel est le combat que tu veux gagner cette année ?"}
         </div>
       </div>
@@ -1453,7 +1505,7 @@ function YearTimeline({ year, yearPct, daysLeft, markers, today }) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, fontSize: 12, color: T.textSub }}>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, ...TYPE.label, color: T.textSub }}>
         <span>
           {`${Math.round(yearPct)} % de l'année écoulée`}
           {markers.length > 0 && (
@@ -1463,7 +1515,7 @@ function YearTimeline({ year, yearPct, daysLeft, markers, today }) {
             </span>
           )}
         </span>
-        <span style={{ fontVariantNumeric: "tabular-nums", color: T.textMut }}>{daysLeft} jours restants</span>
+        <span style={{ ...TABULAR, color: T.textMut }}>{daysLeft} jours restants</span>
       </div>
 
       {/* La piste : hauteur suffisante pour porter les pastilles sans les
@@ -1508,7 +1560,7 @@ function YearTimeline({ year, yearPct, daysLeft, markers, today }) {
       <div aria-hidden="true" style={{ position: "relative", height: 12 }}>
         {MONTH_INITIALS.map((mi, i) => (
           <span key={`lbl${i}`}
-            style={{ position: "absolute", left: `${((i + 0.5) / 12) * 100}%`, transform: "translateX(-50%)", fontSize: 10, color: T.textMut, letterSpacing: 0.2 }}>
+            style={{ position: "absolute", left: `${((i + 0.5) / 12) * 100}%`, transform: "translateX(-50%)", ...TYPE.caption2, color: T.textMut }}>
             {mi}
           </span>
         ))}
@@ -1516,7 +1568,7 @@ function YearTimeline({ year, yearPct, daysLeft, markers, today }) {
 
       {/* Détail du jalon survolé, à hauteur fixe pour que la page ne saute pas
           quand on parcourt la frise. */}
-      <div style={{ minHeight: 16, fontSize: 11, color: T.textSub }}>
+      <div style={{ minHeight: 16, ...TYPE.caption, color: T.textSub }}>
         {hover && (
           <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
             <span style={{ width: 7, height: 7, borderRadius: "50%", background: hover.cat.color, boxShadow: dotRing(hover.cat.color), flexShrink: 0 }} />
@@ -1540,17 +1592,8 @@ function YearTimeline({ year, yearPct, daysLeft, markers, today }) {
    voir le chemin parcouru en même temps que celui qui reste.
    ------------------------------------------------------------------------ */
 
-// Teinte d'une étape selon son état. Le retard est la seule chose qui doit
-// sauter aux yeux : tout le reste porte la couleur de l'objectif, atténuée.
-function stepTone(status, color) {
-  if (status === "done") return { dot: color, text: T.textMut, label: null };
-  if (status === "late") return { dot: T.red, text: T.text, label: T.red };
-  if (status === "today") return { dot: color, text: T.text, label: color };
-  return { dot: T.border, text: T.text, label: T.textMut };
-}
-
 /**
- * Le raccord entre deux tuiles d'étape — ce qui dit qu'on lit une CHAÎNE.
+ * Le rail entre deux nœuds d'étape — ce qui dit qu'on lit une CHAÎNE.
  *
  * Sans lui, des tuiles séparées par du vide se lisent comme une liste de choses
  * indépendantes, alors qu'un jalon n'a de sens que par sa place dans un
@@ -1558,7 +1601,7 @@ function stepTone(status, color) {
  * ici, sans le coût qui l'avait fait retirer — le trait ne traverse plus chaque
  * ligne, il occupe juste l'écart entre deux.
  *
- * Aligné sur la pastille : 9 px de marge intérieure de tuile, plus la moitié
+ * Aligné sur la pastille : 12 px de marge intérieure de tuile, plus la moitié
  * d'une pastille de 13 px, moins la moitié de son épaisseur. Un raccord décalé
  * d'un pixel se voit sur une colonne de cinq.
  *
@@ -1566,77 +1609,35 @@ function stepTone(status, color) {
  * règle que le rail, pour que les deux racontent la même histoire : c'est le
  * chemin parcouru qui se colore, pas celui qui reste.
  */
+/* Diamètre d'un nœud de la timeline des étapes, retrait vertical d'une
+   ligne, et le trait du rail — centré sous le nœud (6 px de retrait gauche
+   + la moitié d'un nœud − la moitié du trait). */
+const STEP_NODE = 18;
+const STEP_PAD_Y = 8;
+const RAIL = { position: "absolute", left: 6 + 18 / 2 - 1, width: 2, borderRadius: 999, pointerEvents: "none" };
+
 function StepLink({ done, color }) {
   return (
     <div aria-hidden="true" style={{
-      width: 1.5, height: 8, marginLeft: 14.75, borderRadius: 999,
+      /* Centré sous le nœud (6 px de retrait + la moitié d'un nœud − la
+         moitié du trait) et assez long pour relier un nœud au suivant par-
+         dessus les marges des deux lignes : un rail CONTINU, pas des tirets. */
+      width: 1.5, height: 0, marginLeft: 6 + STEP_NODE / 2 - 0.75,
+      borderRadius: 999,
       background: done ? color : T.border,
       opacity: done ? 0.55 : 1,
     }} />
   );
 }
 
-/**
- * Une étape de la liste — une TUILE dont le fond dit l'état.
- *
- * C'était une ligne nue : une pastille de 13 px, un libellé, et les barres des
- * objectifs rattachés posées en dessous. Trois défauts, tous visibles à
- * l'écran :
- *
- *  • rien ne SÉPARAIT deux étapes. Les barres d'objectifs de la première
- *    touchaient le libellé de la suivante, et une liste de cinq jalons se
- *    lisait comme un paragraphe — on ne voyait plus où commençait quoi ;
- *  • l'état tenait dans neuf pixels de pastille. Franchie, en cours, à venir,
- *    en retard : quatre réponses différentes portées par un seul point, quand
- *    la surface entière pouvait les dire ;
- *  • l'avancement d'un jalon mesuré n'existait qu'en dépliant ses objectifs, et
- *    il fallait les additionner de tête.
- *
- * La tuile répond aux trois : son fond porte l'état, sa barre de pied porte
- * l'avancement, et son contour la sépare de sa voisine. Les objectifs qui la
- * mesurent se replient dedans — on les ouvre pour agir, pas pour savoir.
- *
- * Fond et barre se partagent le travail SANS SE RECOUVRIR : l'état est binaire
- * (franchi, en retard, ni l'un ni l'autre), l'avancement est continu. Un fond
- * teinté dès le premier pourcent a existé le temps d'une version, et c'est ce
- * qu'il coûtait qui l'a fait retirer : sur une carte, la seule différence entre
- * « entamé » et « franchi » devenait l'intensité d'un aplat — 6 % contre 14 %
- * de la même teinte, que rien ne met côte à côte — et une liste de jalons à
- * peine commencés se lisait comme une liste de jalons faits. L'avancement est
- * déjà dit trois fois ailleurs sur la tuile : la pastille en camembert, le
- * pourcentage au bout de la ligne, la barre de pied.
- *
- * Le fond est teinté à la couleur de la carte et non à une palette d'états :
- * trois objectifs de l'année côte à côte doivent rester reconnaissables au
- * premier coup d'œil, et un vert « fait » identique sur les trois effacerait
- * précisément ce qui les distingue.
- */
-function stepTile(status, color) {
-  if (status === "done") {
-    return {
-      bg: `color-mix(in srgb, ${color} 14%, transparent)`,
-      ring: `color-mix(in srgb, ${color} 38%, transparent)`,
-    };
-  }
-  if (status === "late") {
-    return { bg: `color-mix(in srgb, ${T.red} 8%, transparent)`, ring: T.red };
-  }
-  /* Entamé compris : un jalon qui n'est pas franchi garde le fond des jalons
-     intacts. La teinte de la carte ne se pose QUE sur ce qui est fait — c'est
-     ce qui permet de compter le chemin parcouru d'un coup d'œil, sans lire un
-     seul pourcentage. */
-  return { bg: "transparent", ring: T.border };
-}
-
 /* Exportée pour ses tests, comme le rail : c'est la pièce que l'on regarde
    le plus longtemps sur une carte, et son état ne se déduit d'aucune donnée
    nue — il naît de la combinaison mesure / franchi / retard. */
-export function StepRow({ step, cat, status, today = "", goals = [], allObjectives = [], onToggleObjective, onCreateObjective, onToggle, onRename, onDelete, canDrag = false, dragging = false, offsetY = 0, overMode = null, onGrab, onNudge }) {
+export function StepRow({ step, cat, status, today = "", goals = [], allObjectives = [], onToggleObjective, onCreateObjective, onToggle, onRename, onDelete, canDrag = false, dragging = false, offsetY = 0, overMode = null, onGrab, onNudge, railAbove = null, railBelow = null }) {
   const [hov, setHov] = useState(false);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(step.label);
-  const tone = stepTone(status, cat.color);
   /* Une étape mesurée par des objectifs ne se coche plus à la main : elle vaut
      leur avancement, et se franchit quand ils sont tous atteints. Laisser la
      case cliquable permettrait de déclarer franchi un jalon que ses propres
@@ -1645,7 +1646,6 @@ export function StepRow({ step, cat, status, today = "", goals = [], allObjectiv
   const measured = goals.length > 0;
   const done = isStepDone(step, pcts);
   const completion = Math.round(stepCompletion(step, pcts));
-  const tile = stepTile(done ? "done" : status, cat.color);
   /* Échéance affichée : la sienne s'il en porte une (cartes héritées), sinon
      celle de ses objectifs — la PLUS TARDIVE, puisque le jalon ne se franchit
      qu'une fois tous atteints. Prendre la plus proche daterait le jalon d'un
@@ -1687,7 +1687,21 @@ export function StepRow({ step, cat, status, today = "", goals = [], allObjectiv
     onNudge(e.key === "ArrowUp" ? -1 : 1);
   };
 
+  /* Ce que dit la ligne sous le nom : l'avancement d'un jalon mesuré, puis sa
+     date — la sienne ou celle de ses objectifs. */
+  const nodeBorder = done ? "none" : `2px solid ${dueLate || status === "late" ? T.red : measured && completion > 0 ? cat.color : T.border}`;
+  const nodeBg = done
+    ? cat.color
+    : measured && completion > 0
+      ? `conic-gradient(${cat.color} ${Math.min(100, completion)}%, ${T.white} 0)`
+      : T.white;
+
   return (
+    /* Une ÉTAPE DE TIMELINE et non plus une tuile : un nœud sur le rail à
+       gauche, le texte à côté, sans cadre ni aplat. Les tuiles — encadrées
+       puis pleines — faisaient une pile de rectangles là où l'on veut lire un
+       chemin ; ici c'est le rail, continu d'un nœud à l'autre, qui porte la
+       lecture. Seul le survol dessine un fond, le temps du geste. */
     <div onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
       data-step-id={step.id}
       /* En édition, plus de prise : le geste emporterait le curseur avant qu'il
@@ -1696,43 +1710,52 @@ export function StepRow({ step, cat, status, today = "", goals = [], allObjectiv
       style={{
         position: "relative",
         borderRadius: 10,
-        /* Le trait de dépôt se pose SUR le contour de la tuile visée, en haut ou
-           en bas selon la moitié survolée : il dit une place entre deux jalons,
-           là où une tuile entière surlignée dirait « dedans ». */
-        boxShadow: overMode === "before" ? `inset 0 0 0 1px ${tile.ring}, inset 0 2px 0 0 ${T.blue}`
-                 : overMode === "after" ? `inset 0 0 0 1px ${tile.ring}, inset 0 -2px 0 0 ${T.blue}`
-                 : dragging ? `inset 0 0 0 1px ${tile.ring}, var(--elev-hover, 0 4px 12px rgba(0,0,0,.14))`
-                 : `inset 0 0 0 1px ${tile.ring}`,
-        /* SEUL l'axe vertical : une liste de jalons n'a qu'une dimension, et
-           une tuile qui dérive latéralement quitte la colonne où se lit sa
-           place. Le décalage est borné par le bloc aux deux bouts de la liste. */
+        /* Franchie, l'étape passe à l'encre atténuée : elle reste lisible mais
+           cède le premier plan à celles qui restent. */
+        color: done ? T.textMut : T.text,
+        /* Le trait de dépôt se pose en haut ou en bas de l'étape visée, selon
+           la moitié survolée : il dit une place entre deux jalons. */
+        boxShadow: overMode === "before" ? `inset 0 2px 0 0 ${T.blue}`
+                 : overMode === "after" ? `inset 0 -2px 0 0 ${T.blue}`
+                 : dragging ? `inset 0 0 0 1px ${HAIRLINE}, var(--elev-hover, 0 4px 12px rgba(0,0,0,.14))`
+                 : "none",
+        /* SEUL l'axe vertical : une liste de jalons n'a qu'une dimension. Le
+           décalage est borné par le bloc aux deux bouts de la liste. */
         transform: dragging ? `translateY(${offsetY}px)` : "none",
-        /* Soulevée AU-DESSUS des autres, et opaque : c'est la tuile qu'on tient,
-           pas un fantôme — les voisines ne bougent pas, c'est le trait qui dit
-           où elle tombera. */
         zIndex: dragging ? 2 : 0,
-        background: dragging ? (tile.bg === "transparent" ? T.white : tile.bg) : tile.bg,
+        background: dragging ? T.white : hov ? T.rowHighlight : "transparent",
         cursor: canDrag ? (dragging ? "grabbing" : "grab") : "default",
-        overflow: "hidden",
         transition: dragging ? "none" : "background .15s ease, box-shadow .15s ease",
       }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 9px" }}>
+      {/* Le rail, dessiné PAR la ligne et non entre deux lignes : du haut de
+          la ligne jusqu'au nœud (`railAbove`), puis du nœud jusqu'en bas
+          (`railBelow`). Une ligne s'allonge quand elle porte une barre ou ses
+          objectifs dépliés ; un raccord de hauteur fixe posé entre deux lignes
+          se retrouvait alors coupé net sous le nœud. Ici le trait suit la
+          hauteur réelle de chaque ligne — il est continu d'un bout à l'autre. */}
+      {railAbove && !dragging && (
+        <span aria-hidden style={{ ...RAIL, top: 0, height: STEP_PAD_Y + 2, background: railAbove }} />
+      )}
+      {railBelow && !dragging && (
+        <span aria-hidden style={{ ...RAIL, top: STEP_PAD_Y + STEP_NODE - 2, bottom: 0, background: railBelow }} />
+      )}
+      <div style={{ position: "relative", display: "flex", alignItems: "flex-start", gap: 12, padding: `${STEP_PAD_Y}px 8px ${STEP_PAD_Y}px 6px` }}>
+        {/* Le nœud du rail. Mesuré : il se remplit en camembert à
+            l'avancement de ses objectifs et ne se coche pas à la main. Nu :
+            c'est la case qu'on coche. */}
         {measured ? (
-          /* Pastille de mesure : remplie en camembert à l'avancement de ses
-             objectifs. Elle dit d'un coup d'œil ce qu'une case à cocher ne
-             pouvait pas — « à mi-chemin », et pas seulement « pas encore ». */
           <span role="img"
             aria-label={`${step.label} — ${done ? "franchie" : `${completion} %`}`}
             title={done
               ? "Franchie : tous ses objectifs sont atteints"
               : `${completion} % — se franchira quand ses objectifs seront atteints`}
             style={{
-              width: 13, height: 13, borderRadius: "50%", flexShrink: 0,
-              border: `1.5px solid ${done ? cat.color : tone.dot}`,
-              background: `conic-gradient(${cat.color} ${Math.min(100, completion)}%, ${T.white} 0)`,
-              color: "#fff", display: "inline-flex", alignItems: "center", justifyContent: "center",
+              position: "relative", zIndex: 1,
+              width: STEP_NODE, height: STEP_NODE, borderRadius: "50%", flexShrink: 0, boxSizing: "border-box",
+              border: nodeBorder, background: nodeBg, color: T.onSolid,
+              display: "inline-flex", alignItems: "center", justifyContent: "center",
             }}>
-            {done && <Check size={8} strokeWidth={3.5} />}
+            {done && <Check size={11} strokeWidth={3.5} />}
           </span>
         ) : (
           <button type="button" onClick={onToggle}
@@ -1740,156 +1763,248 @@ export function StepRow({ step, cat, status, today = "", goals = [], allObjectiv
             aria-label={`${step.label} — ${step.done ? "franchie" : "à franchir"}`}
             title={step.done ? "Marquer à franchir" : "Marquer franchie"}
             style={{
-              width: 13, height: 13, borderRadius: "50%", flexShrink: 0, padding: 0, cursor: "pointer",
-              border: `1.5px solid ${tone.dot}`, background: step.done ? cat.color : T.white,
-              color: "#fff", display: "inline-flex", alignItems: "center", justifyContent: "center",
+              position: "relative", zIndex: 1,
+              width: STEP_NODE, height: STEP_NODE, borderRadius: "50%", flexShrink: 0, padding: 0, cursor: "pointer", boxSizing: "border-box",
+              border: nodeBorder, background: nodeBg, color: T.onSolid,
+              display: "inline-flex", alignItems: "center", justifyContent: "center",
               transition: "background .12s ease, border-color .12s ease",
             }}>
-            {step.done && <Check size={8} strokeWidth={3.5} />}
+            {step.done && <Check size={11} strokeWidth={3.5} />}
           </button>
         )}
 
-        {editing ? (
-          <input autoFocus value={draft}
-            onChange={e => setDraft(e.target.value)}
-            onKeyDown={e => {
-              if (e.key === "Enter") commit();
-              else if (e.key === "Escape") { setDraft(step.label); setEditing(false); }
-            }}
-            onBlur={commit}
-            style={{ flex: 1, minWidth: 0, border: "none", outline: "none", background: "transparent", fontSize: 12, fontWeight: 600, color: T.text, fontFamily: "inherit", padding: 0 }} />
-        ) : (
-          <button type="button" data-step-label
-            onClick={() => { setDraft(step.label); setEditing(true); }}
-            onKeyDown={handleLabelKey}
-            title={onNudge ? "Renommer l'étape — Alt + ↑ / ↓ pour la déplacer" : "Renommer l'étape"}
-            style={{
-              flex: 1, minWidth: 0, textAlign: "left", border: "none", background: "transparent",
-              padding: 0, cursor: "text", fontFamily: "inherit", fontSize: 12, fontWeight: 500,
-              color: tone.text, textDecoration: done ? "line-through" : "none",
-              overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-            }}>
-            {step.label}
-          </button>
-        )}
+        <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 3 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: STEP_NODE }}>
+            {editing ? (
+              <input autoFocus value={draft}
+                onChange={e => setDraft(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === "Enter") commit();
+                  else if (e.key === "Escape") { setDraft(step.label); setEditing(false); }
+                }}
+                onBlur={commit}
+                style={{ flex: 1, minWidth: 0, border: "none", outline: "none", background: "transparent", ...TYPE.body, fontWeight: 500, color: T.text, fontFamily: "inherit", padding: 0 }} />
+            ) : (
+              <button type="button" data-step-label
+                onClick={() => { setDraft(step.label); setEditing(true); }}
+                onKeyDown={handleLabelKey}
+                title={onNudge ? "Renommer l'étape — Alt + ↑ / ↓ pour la déplacer" : "Renommer l'étape"}
+                style={{
+                  flex: 1, minWidth: 0, textAlign: "left", border: "none", background: "transparent",
+                  padding: 0, cursor: "text", fontFamily: "inherit", ...TYPE.body, fontWeight: 500,
+                  color: "inherit", textDecoration: done ? "line-through" : "none",
+                  overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+                }}>
+                {step.label}
+              </button>
+            )}
 
-        {/* Le chiffre du jalon, à l'endroit où on le cherche : au bout de sa
-            ligne. Il n'existait que dans la somme mentale de ses objectifs. */}
-        {measured && !done && (
-          <span style={{ flexShrink: 0, fontSize: 10, fontWeight: 700, color: T.textMut, fontVariantNumeric: "tabular-nums" }}>
-            {completion} %
-          </span>
-        )}
+            {/* La date au bout de la ligne du nom : c'est le « pour quand » du
+                jalon, il se lit avec lui. Sous le nom, elle s'empilait avec le
+                pourcentage et la barre — trois informations dans le même
+                coin, où l'œil ne savait plus laquelle lire. */}
+            {due && (
+              <span
+                title={step.due
+                  ? undefined
+                  : "Échéance de ses objectifs — le jalon se franchit quand ils sont tous atteints"}
+                style={{ display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0, ...TYPE.caption, ...TABULAR, color: dueLate ? T.red : T.textMut }}>
+                {fmtDayShort(due)}
+                {dueLate && " · retard"}
+              </span>
+            )}
 
-        {/* La date du jalon, en lecture seule (et son retard s'il y en a) : la
-            sienne quand l'étape en porte une — cartes d'avant, la modale n'en
-            propose plus — et sinon celle de ses objectifs. */}
-        {due && (
-          <span
-            title={step.due
-              ? undefined
-              : "Échéance de ses objectifs — le jalon se franchit quand ils sont tous atteints"}
-            style={{ display: "inline-flex", alignItems: "center", gap: 3, flexShrink: 0, fontSize: 10, fontWeight: 600, fontVariantNumeric: "tabular-nums", color: dueLate ? T.red : (tone.label ?? T.textMut) }}>
-            <CalendarClock size={10} strokeWidth={2} />
-            {fmtDayShort(due)}
-            {dueLate && " · retard"}
-          </span>
-        )}
+            {/* Deux affordances qui s'excluent : tant qu'aucun objectif ne
+                mesure l'étape, c'est le bouton d'ajout ; dès qu'il y en a,
+                c'est leur compte, qui ouvre. */}
+            {measured ? (
+              <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
+                title={open ? "Replier les objectifs" : "Voir les objectifs de cette étape"}
+                aria-label={`${open ? "Replier" : "Voir"} les objectifs de l'étape ${step.label}`}
+                style={{
+                  display: "inline-flex", alignItems: "center", gap: 3, flexShrink: 0, padding: "2px 4px",
+                  border: "none", background: "transparent", cursor: "pointer", fontFamily: "inherit",
+                  ...TYPE.caption, ...TABULAR, color: T.textMut, borderRadius: 6,
+                }}>
+                {goals.length}
+                <ChevronRight size={12} strokeWidth={2.5}
+                  style={{ transform: open ? "rotate(90deg)" : "none", transition: "transform var(--dur-fast, .12s) var(--ease-out, ease)" }} />
+              </button>
+            ) : onToggleObjective ? (
+              <ObjectiveMultiSelect objectives={allObjectives}
+                color={cat.color} onToggle={onToggleObjective} onCreate={onCreateObjective}
+                compact label={null} title={`Rattacher un objectif à l'étape ${step.label}`} />
+            ) : null}
 
-        {/* Deux affordances qui s'excluent, et c'est ce qui garde la tuile
-            courte : tant qu'aucun objectif ne mesure l'étape, c'est le bouton
-            d'ajout qui occupe la place — le cacher derrière un dépliage
-            supprimerait le seul chemin pour en rattacher un. Dès qu'il y en a,
-            c'est le compte qui s'affiche, et il ouvre. */}
-        {measured ? (
-          <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
-            title={open ? "Replier les objectifs" : "Voir les objectifs de cette étape"}
-            /* Nommé : « 2 » seul ne dit rien à un lecteur d'écran, et le compte
-               est justement ce que la tuile repliée met à la place du détail. */
-            aria-label={`${open ? "Replier" : "Voir"} les objectifs de l'étape ${step.label}`}
-            style={{
-              display: "inline-flex", alignItems: "center", gap: 3, flexShrink: 0, padding: 0,
-              border: "none", background: "transparent", cursor: "pointer", fontFamily: "inherit",
-              fontSize: 10, fontWeight: 600, color: T.textMut,
-            }}>
-            {goals.length}
-            <ChevronRight size={11} strokeWidth={2.5}
-              style={{ transform: open ? "rotate(90deg)" : "none", transition: "transform var(--dur-fast, .12s) var(--ease-out, ease)" }} />
-          </button>
-        ) : onToggleObjective ? (
-          <ObjectiveMultiSelect objectives={allObjectives}
-            color={cat.color} onToggle={onToggleObjective} onCreate={onCreateObjective}
-            compact label={null} title={`Rattacher un objectif à l'étape ${step.label}`} />
-        ) : null}
+            {onDelete && (
+              <button onClick={onDelete} title="Supprimer l'étape" aria-label={`Supprimer l'étape ${step.label}`}
+                style={{ ...iconBtnSm(), width: 20, height: 20, flexShrink: 0, opacity: hov ? 1 : 0, transition: "opacity .15s ease" }}>
+                <Trash2 size={12} strokeWidth={1.75} />
+              </button>
+            )}
+          </div>
 
-        {onDelete && (
-          <button onClick={onDelete} title="Supprimer l'étape" aria-label={`Supprimer l'étape ${step.label}`}
-            style={{ ...iconBtnSm(), width: 18, height: 18, flexShrink: 0, opacity: hov ? 1 : 0, transition: "opacity .15s ease" }}>
-            <Trash2 size={11} strokeWidth={1.75} />
-          </button>
-        )}
-      </div>
-
-      {/* Objectifs chiffrés qui mesurent ce jalon : ce qu'il faut atteindre pour
-          le franchir, et où l'on en est. Repliés — la tuile dit déjà le total,
-          on ouvre pour AGIR (rattacher, détacher), pas pour savoir. */}
-      {measured && open && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "0 9px 8px 30px" }}>
-          {goals.map(g => {
-            const reached = g.pct >= 100;
-            const negative = g.rawPct < 0;
-            return (
-              <div key={g.id} style={{ display: "flex", alignItems: "center", gap: 7 }}>
-                <span style={{ flexShrink: 0, maxWidth: "40%", fontSize: 11, fontWeight: 600, color: T.textSub, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.label}</span>
-                <div role="progressbar" aria-valuenow={Math.round(g.pct)} aria-valuemin={0} aria-valuemax={100} aria-label={`${g.label} : ${Math.round(g.rawPct)} %`}
-                  style={{ flex: 1, minWidth: 0, height: 4, borderRadius: 999, background: T.accentBg, overflow: "hidden" }}>
-                  <div style={{ width: `${g.pct}%`, height: "100%", background: g.color || cat.color, borderRadius: 999, opacity: 0.85, transition: "width var(--dur-slow) var(--ease-out)" }} />
-                </div>
-                <span style={{ flexShrink: 0, fontSize: 10, fontWeight: 700, color: negative ? T.red : reached ? T.green : T.textMut, fontVariantNumeric: "tabular-nums" }}>
-                  {g.pctOnly ? `${Math.round(g.rawPct)}%` : <>{fmtGoalVal(g.current, g.unit)} / {fmtGoalVal(g.target, g.unit)}</>}
-                </span>
-                {/* « Pour quand » de chaque objectif : la tuile n'en montre que
-                    la dernière, or deux objectifs d'un même jalon n'ont pas
-                    forcément la même échéance — c'est ce qui dit lequel presse.
-                    En rouge une fois la date passée sans que la cible soit
-                    atteinte. */}
-                {g.deadline && (
-                  <span title={`Échéance : ${fmtDayLong(g.deadline)}`}
-                    style={{ flexShrink: 0, fontSize: 10, fontWeight: 600, color: !reached && today && g.deadline < today ? T.red : T.textMut, fontVariantNumeric: "tabular-nums" }}>
-                    {fmtDayShort(g.deadline)}
-                  </span>
-                )}
-                {onToggleObjective && (
-                  <button onClick={() => onToggleObjective(g.id)}
-                    title="Retirer de cette étape (l'objectif reste sur la carte)"
-                    aria-label={`Retirer « ${g.label} » de l'étape ${step.label}`}
-                    style={{ ...iconBtnSm(), width: 16, height: 16, flexShrink: 0 }}>
-                    <X size={10} strokeWidth={2} />
-                  </button>
-                )}
+          {/* Sous le nom, une seule chose : l'avancement d'un jalon MESURÉ et
+              pas encore franchi — la barre, et son pourcentage au bout. Sans
+              objectif, elle n'aurait que 0 ou 100 à montrer, ce que le nœud
+              dit déjà. */}
+          {measured && !done && (
+            <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+              <div style={{ flex: "0 1 180px", height: 3, borderRadius: 999, overflow: "hidden", background: `color-mix(in srgb, ${cat.color} 14%, transparent)` }}>
+                <div style={{
+                  width: `${Math.min(100, completion)}%`, height: "100%", background: cat.color, borderRadius: 999,
+                  transition: "width var(--dur-slow) var(--ease-out)",
+                }} />
               </div>
-            );
-          })}
-          {onToggleObjective && (
-            <ObjectiveMultiSelect objectives={allObjectives}
-              color={cat.color} onToggle={onToggleObjective} onCreate={onCreateObjective}
-              compact label="Objectif" />
+              <span style={{ flexShrink: 0, ...TYPE.caption, ...TABULAR, color: T.textSub }}>
+                {completion} %
+              </span>
+            </div>
+          )}
+
+          {/* Objectifs chiffrés qui mesurent ce jalon : repliés — le nœud et le
+              pourcentage disent déjà le total, on ouvre pour AGIR. */}
+          {measured && open && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, paddingTop: 6 }}>
+              {goals.map(g => {
+                const reached = g.pct >= 100;
+                const negative = g.rawPct < 0;
+                return (
+                  <div key={g.id} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <span style={{ flexShrink: 0, maxWidth: "40%", ...TYPE.caption, fontWeight: 500, color: T.textSub, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.label}</span>
+                    <div role="progressbar" aria-valuenow={Math.round(g.pct)} aria-valuemin={0} aria-valuemax={100} aria-label={`${g.label} : ${Math.round(g.rawPct)} %`}
+                      style={{ flex: 1, minWidth: 0, height: 4, borderRadius: 999, background: DA_FIELD_BG, overflow: "hidden" }}>
+                      <div style={{ width: `${g.pct}%`, height: "100%", background: g.color || cat.color, borderRadius: 999, opacity: 0.85, transition: "width var(--dur-slow) var(--ease-out)" }} />
+                    </div>
+                    <span style={{ flexShrink: 0, ...TYPE.caption, ...TABULAR, fontWeight: 600, color: negative ? T.red : reached ? T.green : T.textMut }}>
+                      {g.pctOnly ? `${Math.round(g.rawPct)}%` : <>{fmtGoalVal(g.current, g.unit)} / {fmtGoalVal(g.target, g.unit)}</>}
+                    </span>
+                    {g.deadline && (
+                      <span title={`Échéance : ${fmtDayLong(g.deadline)}`}
+                        style={{ flexShrink: 0, ...TYPE.caption, ...TABULAR, color: !reached && today && g.deadline < today ? T.red : T.textMut }}>
+                        {fmtDayShort(g.deadline)}
+                      </span>
+                    )}
+                    {onToggleObjective && (
+                      <button onClick={() => onToggleObjective(g.id)}
+                        title="Retirer de cette étape (l'objectif reste sur la carte)"
+                        aria-label={`Retirer « ${g.label} » de l'étape ${step.label}`}
+                        style={{ ...iconBtnSm(), width: 16, height: 16, flexShrink: 0 }}>
+                        <X size={10} strokeWidth={2} />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+              {onToggleObjective && (
+                <ObjectiveMultiSelect objectives={allObjectives}
+                  color={cat.color} onToggle={onToggleObjective} onCreate={onCreateObjective}
+                  compact label="Objectif" />
+              )}
+            </div>
           )}
         </div>
-      )}
+      </div>
+    </div>
+  );
+}
 
-      {/* Barre de pied : l'avancement du jalon, sur toute la largeur de sa
-          tuile. Seulement pour une étape MESURÉE et pas encore franchie — sans
-          objectif rattaché, elle n'aurait que 0 ou 100 à montrer, c'est-à-dire
-          ce que la pastille dit déjà. */}
-      {measured && !done && (
-        <div style={{ height: 3, background: `color-mix(in srgb, ${cat.color} 12%, transparent)` }}>
-          <div style={{
-            width: `${Math.min(100, completion)}%`, height: "100%", background: cat.color,
-            opacity: 0.75, transition: "width var(--dur-slow) var(--ease-out)",
-          }} />
-        </div>
-      )}
+/* Diamètre d'un jalon de la frise, et le trait qui les relie. */
+const FRISE_DOT = 16;
+const FRISE_LINK = {
+  position: "absolute", top: FRISE_DOT / 2 - 1, height: 2, borderRadius: 999,
+  transition: "background var(--dur-base) var(--ease-out)",
+};
+
+/**
+ * La frise des étapes : le parcours de l'objectif de l'année d'un coup d'œil,
+ * de gauche à droite, toujours visible — là où la liste, repliée par défaut,
+ * ne disait que « 2/4 ».
+ *
+ * La même grammaire que la chaîne du Daily flow sur le tableau de bord : des
+ * ronds reliés par un trait qui se colore jusqu'au dernier jalon franchi.
+ * C'est le chemin PARCOURU qui prend la couleur de la carte, pas celui qui
+ * reste. Sous chaque rond, son nom et ce qu'il en reste — « Fait », un
+ * pourcentage, une date.
+ *
+ * Un clic sur un rond déplie la liste détaillée en dessous : la frise sert à
+ * LIRE le parcours, la liste à le modifier (renommer, ranger, rattacher).
+ * Au-delà de ce que la carte peut tenir, la frise défile plutôt que de serrer
+ * les noms jusqu'à l'illisible.
+ */
+function StepsFrise({ steps, cat, today, stepPcts = {}, goalsByStep = {}, onPick }) {
+  const states = steps.map((s) => {
+    const pcts = goalPctsOf(stepPcts, s.id);
+    const done = isStepDone(s, pcts);
+    const completion = Math.round(stepCompletion(s, pcts));
+    const goals = goalsByStep[s.id] || [];
+    const dues = goals.map((g) => g.deadline).filter(Boolean).sort();
+    const due = s.due || (dues.length ? dues[dues.length - 1] : null);
+    const late = !done && Boolean(due) && Boolean(today) && due < today;
+    return { s, done, completion, measured: goals.length > 0, due, late };
+  });
+
+  return (
+    /* Plusieurs rangées plutôt qu'un défilement : la barre de défilement se
+       posait sur les pourcentages, et faire glisser une frise de côté pour
+       lire la fin du parcours cachait justement ce qu'on venait voir. Au bout
+       d'une rangée, le trait file jusqu'au bord et reprend au début de la
+       suivante — le chemin continue à la ligne, comme une phrase. */
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(96px, 1fr))", rowGap: 16, paddingTop: 2 }}>
+        {states.map(({ s, done, completion, measured, due, late }, i) => {
+          const prevDone = i > 0 && states[i - 1].done;
+          const partial = !done && measured && completion > 0;
+          const status = done ? "Fait" : partial ? `${completion} %` : due ? fmtDayShort(due) : "—";
+          return (
+            <button key={s.id} type="button" onClick={onPick}
+              aria-label={`${s.label} : ${done ? "franchie" : late ? `en retard, ${status}` : status}`}
+              title={s.label}
+              style={{
+                minWidth: 0, position: "relative",
+                display: "flex", flexDirection: "column", alignItems: "center", gap: 8,
+                padding: "0 4px", border: "none", background: "transparent",
+                cursor: "pointer", fontFamily: "inherit",
+              }}>
+              {/* Le trait est coupé en deux moitiés, une par colonne, et
+                  s'arrête au bord du rond. La moitié gauche se colore si le
+                  jalon d'avant est franchi, la droite si celui-ci l'est. */}
+              {i > 0 && <span aria-hidden style={{ ...FRISE_LINK, left: 0, right: `calc(50% + ${FRISE_DOT / 2 + 3}px)`, background: prevDone ? cat.color : HAIRLINE }} />}
+              {i < states.length - 1 && <span aria-hidden style={{ ...FRISE_LINK, left: `calc(50% + ${FRISE_DOT / 2 + 3}px)`, right: 0, background: done ? cat.color : HAIRLINE }} />}
+
+              {/* Le rond : plein et coché une fois franchi, en camembert quand
+                  ses objectifs l'ont entamé, vide sinon — cerclé de rouge en
+                  retard. */}
+              <span aria-hidden style={{
+                width: FRISE_DOT, height: FRISE_DOT, borderRadius: "50%", flexShrink: 0, boxSizing: "border-box",
+                display: "inline-flex", alignItems: "center", justifyContent: "center",
+                background: done
+                  ? cat.color
+                  : partial
+                    ? `conic-gradient(${cat.color} ${Math.min(100, completion)}%, ${T.white} 0)`
+                    : T.white,
+                border: done ? "none" : `2px solid ${late ? T.red : partial ? cat.color : T.border}`,
+                color: T.onSolid,
+              }}>
+                {done && <Check size={10} strokeWidth={3.5} />}
+              </span>
+
+              <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, minWidth: 0, maxWidth: "100%" }}>
+                <span style={{
+                  ...TYPE.caption, fontWeight: 500, color: done ? T.textSub : T.text,
+                  maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+                }}>{s.label}</span>
+                <span style={{
+                  ...TYPE.caption2, ...TABULAR,
+                  color: late ? T.red : done ? cat.color : T.textMut,
+                  display: "inline-flex", alignItems: "center", gap: 3, whiteSpace: "nowrap",
+                }}>
+                  {done && <Check size={10} strokeWidth={3} aria-hidden />}
+                  {status}
+                </span>
+              </span>
+            </button>
+          );
+        })}
     </div>
   );
 }
@@ -2047,6 +2162,14 @@ export function StepsBlock({ cat, steps, enabled = true, open: openProp, onOpenC
         )}
       </button>
 
+      {/* Repliée, la frise résume ; dépliée, la liste détaille — les deux à
+          la fois diraient deux fois chaque nom de jalon. */}
+      {!open && ordered.length > 0 && (
+        <StepsFrise steps={ordered} cat={cat} today={today}
+          stepPcts={stepPcts} goalsByStep={goalsByStep}
+          onPick={() => setOpen(true)} />
+      )}
+
       {open && (
         /* Aucun écart entre les tuiles : c'est le RACCORD qui l'occupe, et il
            doit toucher les deux qu'il relie — un trait suspendu entre deux
@@ -2060,7 +2183,7 @@ export function StepsBlock({ cat, steps, enabled = true, open: openProp, onOpenC
           }}
           /* Sans cela, tirer une tuile surligne le texte des voisines : le
              geste part d'un libellé, et le navigateur y voit une sélection. */
-          style={{ display: "flex", flexDirection: "column", userSelect: drag ? "none" : "auto" }}>
+          style={{ display: "flex", flexDirection: "column", gap: 0, margin: "0 -6px", userSelect: drag ? "none" : "auto" }}>
           {ordered.length === 0 && (
             <div style={{ fontSize: 11, color: T.textMut, marginBottom: 2 }}>{"Aucun jalon pour l'instant."}</div>
           )}
@@ -2080,6 +2203,11 @@ export function StepsBlock({ cat, steps, enabled = true, open: openProp, onOpenC
                 offsetY={drag?.id === s.id ? drag.dy : 0}
                 overMode={drag && drag.id !== s.id && drag.overId === s.id ? drag.mode : null}
                 onGrab={grab(s.id)}
+                /* Le rail prend la couleur de la carte sur le chemin
+                   PARCOURU : au-dessus d'un nœud si le jalon d'avant est
+                   franchi, en dessous s'il l'est lui-même. */
+                railAbove={i > 0 ? (isStepDone(ordered[i - 1], goalPctsOf(stepPcts, ordered[i - 1].id)) ? cat.color : T.border) : null}
+                railBelow={i < ordered.length - 1 ? (isStepDone(s, goalPctsOf(stepPcts, s.id)) ? cat.color : T.border) : null}
                 /* Le voisin se calcule ici, où la liste ordonnée existe : une
                    tuile ne connaît ni son rang ni celui d'à côté. */
                 onNudge={onMove ? (dir) => {
@@ -2275,11 +2403,72 @@ function CategoryModal({ initial, onSave, onClose, onGoToObjectives, steps = [] 
 
   const stepsOn = form.stepsEnabled !== false;
 
+  /* L'aperçu : la carte telle qu'elle se lira sur la page, qui suit la saisie.
+     Les jours restants plutôt que la date seule — c'est la question qu'on se
+     pose en fixant une échéance (« est-ce tenable ? »), et la date est déjà
+     écrite dans le champ voisin. */
+  const pvLabel = (form.label || "").trim();
+  const pvDays = (() => {
+    if (!form.deadline) return null;
+    const [y, m, d] = String(form.deadline).split("-").map(Number);
+    if (!y || !m || !d) return null;
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    return Math.round((new Date(y, m - 1, d).getTime() - today.getTime()) / 86400000);
+  })();
+  const pvDone = steps.filter(s => s.done).length;
+  const preview = (
+    <>
+      <div style={{
+        width: 48, height: 48, borderRadius: "50%", flexShrink: 0,
+        display: "inline-flex", alignItems: "center", justifyContent: "center",
+        ...vignetteStyle(form.color),
+      }}>
+        <CatIcon name={form.icon} size={20} strokeWidth={1.75} color={form.color} />
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <div style={{ ...TYPE.title3, color: pvLabel ? T.text : T.textMut, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {pvLabel || "Nouvel objectif de l'année"}
+        </div>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, ...TYPE.label, color: T.textSub }}>
+          <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", background: form.color, flexShrink: 0 }} />
+          {"Objectif de l'année"}
+        </div>
+      </div>
+      <PreviewRule />
+      <PreviewLine label="Échéance">
+        {form.deadline
+          ? <span>
+              <span style={{ textTransform: "capitalize" }}>{fmtDayLong(form.deadline)}</span>
+              {pvDays != null && <span style={{ ...TABULAR, color: pvDays < 0 ? T.red : T.textSub }}>
+                {" · "}{pvDays < 0 ? "dépassée" : pvDays === 0 ? "aujourd'hui" : `J-${pvDays}`}
+              </span>}
+            </span>
+          : <span style={{ color: T.textMut }}>Pas encore fixée</span>}
+      </PreviewLine>
+      <PreviewLine label="Résultat visé">
+        {(form.outcome || "").trim()
+          ? <span style={{ display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{form.outcome.trim()}</span>
+          : <span style={{ color: T.textMut }}>À écrire</span>}
+      </PreviewLine>
+      <PreviewLine label="Modèle">
+        {(form.roleModel || "").trim() || <span style={{ color: T.textMut }}>{"Personne pour l'instant"}</span>}
+      </PreviewLine>
+      <PreviewLine label="Étapes">
+        {!stepsOn
+          ? <span style={{ color: T.textMut }}>Désactivées</span>
+          : steps.length === 0
+            ? <span style={{ color: T.textMut }}>Aucune — à poser sur la carte</span>
+            : <span style={TABULAR}>{pvDone} / {steps.length} franchie{pvDone > 1 ? "s" : ""}</span>}
+      </PreviewLine>
+    </>
+  );
+
   return (
     <Overlay
       title={initial.isNew ? "Objectif de l'année" : "Modifier l'objectif de l'année"}
       onClose={onClose}
       width={480}
+      preview={preview}
       footer={
         <>
           <span style={{ marginRight: "auto", display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, color: T.textMut }}>
@@ -2727,15 +2916,17 @@ function CreateTaskModal({ cat, task, gcal, setTaskRpg, setTaskTimes, onClose, o
  * désormais dans `components/ui/form.jsx`, et le titre redescend dans le corps
  * comme partout ailleurs.
  */
-function Overlay({ title, children, onClose, footer, width = 440 }) {
+function Overlay({ title, children, onClose, footer, width = 440, preview }) {
   /* `draggable={false}` : la poignée de déplacement occupait une bande pleine
      largeur en haut de chaque fenêtre pour un geste que personne ne fait — une
      modale de formulaire n'a nulle part où aller. Le chrome se réduit donc à sa
      croix de fermeture. */
   return (
     <DAModal title={title} onClose={onClose} width={width} maxHeight="90vh" footer={footer}
-      draggable={false} bodyStyle={{ padding: "4px 20px 20px", gap: 16 }}>
-      {title && <div style={{ fontSize: 16, fontWeight: 600, color: T.text, letterSpacing: -0.1 }}>{title}</div>}
+      draggable={false} preview={preview} bodyStyle={{ padding: "4px 20px 20px", gap: 16 }}>
+      {/* En fiche (≥ 460 px), le titre est dans la colonne de gauche : le
+          répéter en tête des champs le dirait deux fois. */}
+      {title && width < 460 && <div style={{ fontSize: 16, fontWeight: 600, color: T.text, letterSpacing: -0.1 }}>{title}</div>}
       {children}
     </DAModal>
   );

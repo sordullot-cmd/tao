@@ -46,8 +46,8 @@ import {
 } from "@/lib/brokers/platforms";
 import { T, FIELD_BG, HAIRLINE } from "@/lib/ui/tokens";
 import { TYPE, TABULAR } from "@/lib/ui/type";
-import { PillButton, Field, CheckBox, FIELD, FIELD_FOCUS_RING } from "@/components/ui/form";
-import { CARD, TILE_HOVER } from "@/components/ui/da";
+import { PillButton, CheckBox, FIELD, FIELD_FOCUS_RING } from "@/components/ui/form";
+import { TILE_HOVER, CELL_TITLE, SPLIT, SPLIT_CELL } from "@/components/ui/da";
 import { LogoTile, AccountLine, ACCOUNT_LINE } from "@/components/ui/accountRows";
 import { accountTypeStyle } from "@/lib/ui/accountTypes";
 import Popover from "@/components/ui/Popover";
@@ -492,20 +492,30 @@ function AccountRow({ account, checked, onToggle }) {
 }
 
 /**
- * Séparation entre deux sections de la carte.
+ * Séparation entre deux sections d'une cellule.
  *
  * Un filet PLEINE LARGEUR — les marges négatives le font sortir du padding de
- * la carte pour toucher ses deux bords. C'est ce qui en fait une séparation et
- * non un contour : un trait qui s'arrête avant le bord dessine un rectangle,
- * un trait qui va d'un bord à l'autre découpe la surface en bandes. La nuance
- * est tout l'intérêt — on veut savoir où finit « le compte » et où commence
- * « la plateforme », pas voir trois cadres.
- *
- * Dilué (`HAIRLINE`, encre à 8 %) et exprimé en transparence : il s'inverse
- * tout seul en thème sombre.
+ * la cellule (24 px, `SPLIT_CELL`) pour toucher ses deux bords. C'est ce qui
+ * en fait une séparation et non un contour : un trait qui s'arrête avant le
+ * bord dessine un rectangle, un trait qui va d'un bord à l'autre découpe la
+ * surface en bandes.
  */
 function Divider() {
-  return <div aria-hidden="true" style={{ height: 1, flexShrink: 0, background: HAIRLINE, margin: "2px -20px" }} />;
+  return <div aria-hidden="true" style={{ height: 1, flexShrink: 0, background: HAIRLINE, margin: "2px -24px" }} />;
+}
+
+/**
+ * Une section du formulaire, titrée comme une cellule de bandeau (petites
+ * capitales grises) plutôt que d'un libellé de champ : le contenu — le champ,
+ * la liste de comptes — tient le premier plan, comme sur le Daily flow.
+ */
+function Section({ title, children }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
+      <span style={CELL_TITLE}>{title}</span>
+      {children}
+    </div>
+  );
 }
 
 /* ── La page ─────────────────────────────────────────────────────────────── */
@@ -1017,35 +1027,85 @@ export default function AddTradePage({ setPage, setAccounts, accounts = [], firm
   const nothingToTarget = (accounts || []).length === 0 && (firms || []).length === 0;
   const ready = targetIds.length > 0 && files.length > 0 && detected > 0 && !loading;
 
+  /* Ce que vise l'import, résumé pour le bandeau : le nom quand un seul
+     compte est visé, le nombre sinon. */
+  const destinationBig = targetIds.length === 1
+    ? (selectedAccountObjects[0]?.name || t("addTrade.account"))
+    : targetIds.length > 1 ? String(targetIds.length) : "—";
+  const destinationUnit = targetIds.length > 1 ? t("addTrade.kpi.accounts") : null;
+  const kpis = [
+    { label: t("addTrade.account"), big: destinationBig, unit: destinationUnit, sub: targetFirm?.name || null },
+    { label: t("addTrade.broker"), big: platform?.name || "—", unit: null, sub: null },
+    { label: t("addTrade.kpi.detected"), big: String(detected), unit: t("addTrade.previewTrades"), sub: null, tabular: true },
+  ];
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 20, minWidth: 0 }}>
-      {/* ─── En-tête ─── */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
-        <h1 style={{ ...TYPE.title2, color: T.text, margin: 0 }}>{t("addTrade.title")}</h1>
-        {/* La création de comptes ne se fait pas ici : cette page n'en modifie
-            aucun, elle y écrit. Le renvoi reste à portée pour le cas où la
-            destination manque. */}
+    <div style={{ display: "flex", flexDirection: "column", gap: 20, minWidth: 0 }} className="anim-1">
+      {/* ─── Barre d'actions ───
+          Une ligne à elle seule, comme sur la fiche d'un compte : le titre
+          vit dans le bandeau juste dessous. La création de comptes ne se fait
+          pas ici — cette page n'en modifie aucun, elle y écrit —, le renvoi
+          reste à portée pour le cas où la destination manque. */}
+      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: -8 }}>
         <PillButton onClick={() => setPage("accounts")} style={{ flexShrink: 0 }}>
           <Wallet size={14} strokeWidth={1.75} /> {t("addTrade.manageAccounts")}
         </PillButton>
       </div>
 
-      {/* Une seule surface, pleine largeur, et AUCUN contour : ni bordure, ni
-          ombre, ni filet interne. Ce qui délimite les blocs, c'est le
-          changement de SURFACE et l'espace — un aplat plus clair pour la zone
-          de dépôt, un aplat plus dense pour les champs, et de l'air entre les
-          deux. Un trait ne fait que redire une limite que l'œil voit déjà, et
-          six traits sur un écran font six rectangles à traverser avant
-          d'atteindre ce qu'on est venu remplir. */}
-      <div style={{ ...CARD, padding: 0, boxShadow: "none", display: "flex", flexDirection: "column", minWidth: 0 }}>
-        <div style={{ padding: 20, display: "flex", flexDirection: "column", gap: 18, minWidth: 0 }}>
+      {/* ─── Bandeau ───
+          La grammaire de la fiche d'un compte et du Daily flow : l'identité
+          à gauche, puis ce qu'on vérifie avant de cliquer — où vont les
+          trades, depuis quelle plateforme, combien on en a lu —, chacun dans
+          sa cellule. Il se remplit à mesure qu'on avance dans le formulaire :
+          c'est le récapitulatif que la page n'avait pas, sans colonne de plus. */}
+      <section aria-label={t("addTrade.title")} style={{ ...SPLIT, borderRadius: 10, minHeight: 120 }}>
+        <div style={{ ...SPLIT_CELL, flex: "1 1 280px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12 }}>
+          <span aria-hidden style={{
+            width: 40, height: 40, borderRadius: 10, background: FIELD_BG, color: T.brand,
+            display: "inline-flex", alignItems: "center", justifyContent: "center",
+          }}>
+            <UploadCloud size={18} strokeWidth={1.75} />
+          </span>
+          <div style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
+            <span style={CELL_TITLE}>{t("addTrade.kpi.eyebrow")}</span>
+            <h1 style={{ ...TYPE.title3, color: T.text, margin: 0 }}>{t("addTrade.title")}</h1>
+          </div>
+        </div>
+        {kpis.map((k) => (
+          <div key={k.label} style={{ ...SPLIT_CELL, flex: "1 1 170px", display: "flex", flexDirection: "column", justifyContent: "flex-end", gap: 3 }}>
+            <span style={{ ...CELL_TITLE, marginBottom: "auto", paddingBottom: 10 }}>{k.label}</span>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 6, minWidth: 0 }}>
+              <span style={{
+                ...TYPE.title2, ...(k.tabular ? TABULAR : null), color: k.big === "—" ? T.textMut : T.text,
+                overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0,
+              }}>
+                {k.big}
+              </span>
+              {k.unit && <span style={{ ...TYPE.caption, color: T.textSub, whiteSpace: "nowrap" }}>{k.unit}</span>}
+            </div>
+            <span style={{ ...TYPE.caption, color: T.textSub, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minHeight: 14 }}>
+              {k.sub || " "}
+            </span>
+          </div>
+        ))}
+      </section>
+
+      {/* ─── Le formulaire ───
+          Une carte coupée de filets, comme le bandeau, en bandes empilées
+          dans l'ordre des décisions : ce qu'on règle (destination,
+          plateforme), puis ce qu'on apporte (le fichier ou le collage), puis
+          le pied d'action. Chaque bande prend toute la largeur (`1 1 100%`) :
+          côte à côte, le fichier se lisait comme une étape parallèle aux
+          réglages, alors qu'il vient après. */}
+      <div style={SPLIT}>
+        <div style={{ ...SPLIT_CELL, flex: "1 1 100%", display: "flex", flexDirection: "column", gap: 18 }}>
           {/* ── Où ça va ── */}
           {/* La destination d'abord, la plateforme ensuite : c'est l'ordre des
               décisions. Le compte visé commande le reste — il désigne lui-même
               la plateforme du champ suivant, et sa prop firm en borne la liste.
               Choisir la plateforme en premier revenait à répondre à une question
               que le compte allait rectifier. */}
-          <Field label={t("addTrade.account")}>
+          <Section title={t("addTrade.account")}>
             {nothingToTarget ? (
               <p style={{ ...TYPE.body, color: T.textMut, margin: 0, lineHeight: 1.5 }}>
                 {t("addTrade.noAccountHint")}
@@ -1058,7 +1118,7 @@ export default function AddTradePage({ setPage, setAccounts, accounts = [], firm
                 onChange={setTarget}
               />
             )}
-          </Field>
+          </Section>
 
           {/* Une firme peut viser plusieurs de ses comptes d'un coup. Liste
               PLATE, comme le menu « N comptes » de sa page : ses comptes y sont
@@ -1088,7 +1148,7 @@ export default function AddTradePage({ setPage, setAccounts, accounts = [], firm
           {/* ── Comment le lire ── */}
           {/* La marche à suivre d'export est collée au champ qu'elle explique,
               et repliée : on ne la lit qu'une fois, la première. */}
-          <Field label={t("addTrade.broker")}>
+          <Section title={t("addTrade.broker")}>
             <div style={{ display: "flex", flexDirection: "column", gap: 10, minWidth: 0 }}>
               <PlatformField
                 value={selectedBroker}
@@ -1101,9 +1161,12 @@ export default function AddTradePage({ setPage, setAccounts, accounts = [], firm
                   elle est propre à chacune. */}
               {platform && <ExportGuide platform={platform} />}
             </div>
-          </Field>
+          </Section>
+        </div>
 
-          <Divider />
+        {/* La cellule du fichier : ce qu'on apporte, une fois le reste réglé. */}
+        <div style={{ ...SPLIT_CELL, flex: "1 1 100%", display: "flex", flexDirection: "column", gap: 12 }}>
+          <span style={CELL_TITLE}>{t("addTrade.kpi.file")}</span>
 
           {/* ── Le fichier, ou le collage ──
               AlphaTrader n'exporte rien : son relevé se recopie à la main. La
@@ -1327,9 +1390,10 @@ export default function AddTradePage({ setPage, setAccounts, accounts = [], firm
             avant de cliquer, et quand il n'y a rien à compter, la ligne dit ce
             qui manque plutôt que de laisser un bouton éteint sans raison. */}
         <div style={{
-          /* Même filet que les séparations internes : il n'y a pas de raison
-             que le pied se détache autrement que les autres sections. */
-          padding: "14px 20px", borderTop: `1px solid ${HAIRLINE}`,
+          /* Une cellule de plus, sur toute la largeur : son filet du haut est
+             celui des autres cellules, il n'y a pas de raison que le pied se
+             détache autrement. */
+          ...SPLIT_CELL, flex: "1 1 100%", padding: "14px 24px",
           display: "flex", alignItems: "center",
           justifyContent: "space-between", gap: 12, flexWrap: "wrap",
         }}>

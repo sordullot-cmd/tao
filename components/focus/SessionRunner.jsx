@@ -11,10 +11,12 @@
  */
 
 import React, { useState } from "react";
-import { Play, ShieldCheck, Lock, Brain, Plus, Coffee } from "lucide-react";
+import { Play, Lock, Plus, Coffee } from "lucide-react";
 import { T, FIELD_BG, HAIRLINE } from "@/lib/ui/tokens";
+import { TYPE, TABULAR } from "@/lib/ui/type";
 import { PALETTE } from "@/lib/ui/palette";
-import { CARD, Input, PillButton } from "@/components/ui/da";
+import { CARD, CELL_TITLE, Input, PillButton, SPLIT, SPLIT_CELL } from "@/components/ui/da";
+import { StateBadge } from "@/components/focus/focusUi";
 import {
   EXIT_PHRASE, LOCKED_EXIT_PHRASE, MODES, canPause, focusedMs, isDone, listSize,
   lockedExitWaitMs, progress, remainingMs,
@@ -47,19 +49,12 @@ function Ring({ ratio, color, children }) {
   );
 }
 
-/** Pastille d'un mode : son nom, à sa couleur. */
+/** Le mode de la session : un état, donc un point à sa couleur et son nom en
+ *  gris. L'anneau porte déjà cette couleur en grand ; une pastille teintée à
+ *  côté du titre la répétait en plus criard. */
 function ModeBadge({ mode }) {
   const m = MODES[mode];
-  const color = PALETTE[m.color] || T.textSub;
-  const Icon = mode === "locked" ? Lock : mode === "deep" ? Brain : ShieldCheck;
-  return (
-    <span style={{
-      display: "inline-flex", alignItems: "center", gap: 5, padding: "3px 9px", borderRadius: 999,
-      background: `color-mix(in srgb, ${color} 14%, transparent)`, color, fontSize: 11, fontWeight: 600,
-    }}>
-      <Icon size={12} /> {m.label}
-    </span>
-  );
+  return <StateBadge color={PALETTE[m.color] || T.textSub}>{m.label}</StateBadge>;
 }
 
 export default function SessionRunner({
@@ -102,16 +97,16 @@ export default function SessionRunner({
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <div style={{ ...CARD, padding: 28, display: "flex", flexDirection: "column", alignItems: "center", gap: 20 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
-          <span style={{ fontSize: 16, fontWeight: 600, color: T.text }}>{session.name}</span>
+          <span style={{ ...TYPE.headline, fontWeight: 600, color: T.text }}>{session.name}</span>
           <ModeBadge mode={session.mode} />
         </div>
 
         <Ring ratio={session.plannedMs ? progress(session, now) : 0} color={paused ? T.textMut : color}>
           <div>
-            <div style={{ fontSize: 28, fontWeight: 600, color: T.text, fontVariantNumeric: "tabular-nums", lineHeight: 1.1 }}>
+            <div style={{ ...TYPE.title1, ...TABULAR, fontWeight: 600, color: T.text }}>
               {left === null ? fmtClock(focusedMs(session, now)) : fmtClock(left)}
             </div>
-            <div style={{ fontSize: 11, color: T.textSub, marginTop: 3 }}>
+            <div style={{ ...TYPE.caption, color: T.textSub, marginTop: 3 }}>
               {paused ? "en pause" : left === null ? "écoulé" : done ? "terminé" : "restant"}
             </div>
           </div>
@@ -119,19 +114,15 @@ export default function SessionRunner({
 
         {/* Ce que la session coupe, en une ligne : sans ça, l'écran ne dit plus
             de quoi on s'est protégé une fois lancé. */}
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center" }}>
+        <div style={{ display: "flex", gap: "4px 16px", flexWrap: "wrap", justifyContent: "center" }}>
           {lists.length === 0 && (
-            <span style={{ fontSize: 12, color: T.textMut }}>Aucune liste : minuteur seul.</span>
+            <span style={{ ...TYPE.label, color: T.textMut }}>Aucune liste : minuteur seul.</span>
           )}
           {lists.map(b => (
-            <span key={b.id} style={{
-              display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 10px", borderRadius: 999,
-              background: FIELD_BG, fontSize: 12, color: T.textSub,
-            }}>
-              <span style={{ width: 7, height: 7, borderRadius: 999, background: PALETTE[b.color] || T.textSub }} />
+            <StateBadge key={b.id} color={PALETTE[b.color] || T.textSub}>
               {b.name}
-              {b.mode === "allow" && <span style={{ fontSize: 10, color: PALETTE.orange }}>seule autorisée</span>}
-            </span>
+              {b.mode === "allow" && <span style={{ ...TYPE.caption2, color: PALETTE.orange }}>seule autorisée</span>}
+            </StateBadge>
           ))}
         </div>
 
@@ -170,7 +161,7 @@ export default function SessionRunner({
         {sealed && wait === null && (
           <div style={{
             display: "flex", alignItems: "center", gap: 8, padding: "10px 14px", borderRadius: 999,
-            background: FIELD_BG, fontSize: 12, color: T.textSub,
+            background: FIELD_BG, ...TYPE.label, color: T.textSub,
           }}>
             <Lock size={13} style={{ flexShrink: 0 }} />
             {left === null
@@ -181,12 +172,15 @@ export default function SessionRunner({
 
         {/* La sortie ne s'ouvre qu'à la demande, et elle porte son prix. */}
         {showExit && (
+          /* Séparée du minuteur par un filet, plus par un encart gris dans la
+             carte : une carte dans la carte, c'était un deuxième objet à lire
+             là où il n'y a qu'une décision à prendre. */
           <div style={{
-            width: "100%", maxWidth: 460, padding: 16, borderRadius: 12,
-            background: FIELD_BG, display: "flex", flexDirection: "column", gap: 10,
+            width: "100%", maxWidth: 460, paddingTop: 16, borderTop: `1px solid ${HAIRLINE}`,
+            display: "flex", flexDirection: "column", gap: 10,
           }}>
             {mode.exit === "free" && (
-              <div style={{ fontSize: 13, color: T.textSub, lineHeight: 1.6 }}>
+              <div style={{ ...TYPE.body, color: T.textSub, lineHeight: 1.6 }}>
                 Il reste {fmtDur(left || 0)}. La session sera enregistrée comme interrompue.
               </div>
             )}
@@ -194,7 +188,7 @@ export default function SessionRunner({
                 tant qu'il reste du temps, sinon on le remplit pendant l'attente
                 et elle ne sert plus à rien. */}
             {sealed && wait > 0 && (
-              <div style={{ fontSize: 13, color: T.textSub, lineHeight: 1.6 }}>
+              <div style={{ ...TYPE.body, color: T.textSub, lineHeight: 1.6 }}>
                 Annulation demandée. Le blocage tient encore{" "}
                 <strong style={{ color: T.text, fontVariantNumeric: "tabular-nums" }}>{fmtClock(wait)}</strong>
                 {" "}— si l’envie passe d’ici là, continuez la session.
@@ -202,7 +196,7 @@ export default function SessionRunner({
             )}
             {(mode.exit === "typed" || (sealed && wait === 0)) && (
               <>
-                <div style={{ fontSize: 13, color: T.textSub, lineHeight: 1.6 }}>
+                <div style={{ ...TYPE.body, color: T.textSub, lineHeight: 1.6 }}>
                   Recopiez <strong style={{ color: T.text }}>« {phrase} »</strong> pour arrêter maintenant.
                 </div>
                 <Input value={typed} onChange={e => setTyped(e.target.value)} placeholder={phrase} autoFocus />
@@ -224,19 +218,20 @@ export default function SessionRunner({
       </div>
 
       {/* Trois mesures de la session, et rien de plus : ce qui est arrivé
-          pendant qu'elle tournait. */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12 }}>
+          pendant qu'elle tournait. En bandeau, comme le haut d'une fiche de
+          compte — une carte coupée de filets plutôt que trois cartes. */}
+      <div style={SPLIT}>
         {[
           { label: "Concentré", value: fmtDur(focusedMs(session, now)), hint: session.plannedMs ? `objectif ${fmtDur(session.plannedMs)}` : "chronomètre libre" },
           { label: "Blocages", value: attempts.length, hint: `${targets} cible${targets > 1 ? "s" : ""} coupée${targets > 1 ? "s" : ""}` },
           { label: "Écarts", value: aways.length, hint: awayMs ? `${fmtDur(awayMs)} hors de l'app` : "attention tenue" },
         ].map(item => (
-          <div key={item.label} style={{ ...CARD, padding: 14 }}>
-            <div style={{ fontSize: 11, color: T.textSub }}>{item.label}</div>
-            <div style={{ fontSize: 20, fontWeight: 600, color: T.text, marginTop: 4, fontVariantNumeric: "tabular-nums" }}>
+          <div key={item.label} style={{ ...SPLIT_CELL, flex: "1 1 170px", display: "flex", flexDirection: "column", gap: 3 }}>
+            <span style={{ ...CELL_TITLE, paddingBottom: 10 }}>{item.label}</span>
+            <span style={{ ...TYPE.title2, ...TABULAR, color: T.text, whiteSpace: "nowrap" }}>
               {item.value}
-            </div>
-            <div style={{ fontSize: 11, color: T.textMut, marginTop: 2 }}>{item.hint}</div>
+            </span>
+            <span style={{ ...TYPE.caption, color: T.textSub }}>{item.hint}</span>
           </div>
         ))}
       </div>

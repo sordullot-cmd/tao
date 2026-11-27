@@ -172,6 +172,16 @@ describe("drawdown EOD et échec du compte", () => {
     expect(p.breached).toBe(false);
   });
 
+  it("ne fait pas monter le plancher tant que la séance du jour n'est pas close", () => {
+    // +1 500 aujourd'hui : le solde le compte, le plancher attend la clôture.
+    const p = evalProgress([tr("2026-09-01", 1_500, "10:00")], apex, { today: "2026-09-01" });
+    expect(p.pnl).toBe(1_500);
+    expect(p.peak).toBe(0);
+    expect(p.floor).toBe(-2_000);
+    // Le lendemain, la même journée est close : il a monté.
+    expect(evalProgress([tr("2026-09-01", 1_500, "10:00")], apex, { today: "2026-09-02" }).floor).toBe(-500);
+  });
+
   it("fait monter le plancher avec la clôture, et le touche en séance", () => {
     // Clôture à +2 000 : plancher verrouillé à 0. Le lendemain, −2 500 le touche.
     const p = evalProgress([tr("2026-09-01", 2_000), tr("2026-09-02", -2_500)], apex);

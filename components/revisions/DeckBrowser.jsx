@@ -21,7 +21,8 @@ import { PALETTE, PALETTE_DARK } from "@/lib/ui/palette";
    (carte, titre de section, fil d'Ariane) viennent bien de `da`, elles y sont
    définies. */
 import { CARD, SectionTitle, BackLink } from "@/components/ui/da";
-import { Field, FieldGrid, Input, Modal, PillButton, Select } from "@/components/ui/form";
+import { Field, FieldGrid, Input, Modal, PillButton, Select, PreviewLine, PreviewRule } from "@/components/ui/form";
+import { TYPE, TABULAR } from "@/lib/ui/type";
 import { noteTitle, ordsForNote } from "@/lib/srs/model";
 import { queueKindOf } from "@/lib/srs/queue";
 import { formatInterval } from "@/lib/srs/fsrs";
@@ -78,7 +79,7 @@ function DeckCounts({ counts }) {
 }
 
 /** Fenêtre de création ou de modification d'un paquet. */
-function DeckModal({ deck, onSave, onDelete, onClose }) {
+function DeckModal({ deck, counts = null, onSave, onDelete, onClose }) {
   const [form, setForm] = useState({
     name: deck?.name || "",
     color: deck?.color || "blue",
@@ -87,10 +88,49 @@ function DeckModal({ deck, onSave, onDelete, onClose }) {
   });
   const set = (patch) => setForm(f => ({ ...f, ...patch }));
 
+  /* L'aperçu rend lisible ce que les deux champs vides veulent dire : « — »
+     ne dit pas que le paquet suivra la limite générale, et c'est pourtant le
+     cas le plus courant. En modification, il rappelle aussi ce que contient le
+     paquet, puisque c'est sur ce volume qu'on règle les limites. */
+  const accent = PALETTE[form.color] || PALETTE.blue;
+  const limit = (v) => (v === ""
+    ? <span style={{ color: T.textMut, fontWeight: 400 }}>Limite générale</span>
+    : <span style={{ ...TABULAR }}>{Math.max(0, Number(v) || 0)} par jour</span>);
+  const preview = (
+    <>
+      <div style={{
+        width: 48, height: 48, borderRadius: 12, flexShrink: 0,
+        background: `color-mix(in srgb, ${accent} 14%, transparent)`, color: accent,
+        display: "inline-flex", alignItems: "center", justifyContent: "center",
+      }}>
+        <Layers size={20} strokeWidth={1.75} />
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <div style={{ ...TYPE.title3, color: form.name.trim() ? T.text : T.textMut, overflowWrap: "anywhere" }}>
+          {form.name.trim() || "Nom du paquet"}
+        </div>
+        <div style={{ ...TYPE.label, color: T.textSub }}>
+          {counts
+            ? `${counts.total} carte${counts.total > 1 ? "s" : ""}${counts.suspended ? ` · ${counts.suspended} suspendue${counts.suspended > 1 ? "s" : ""}` : ""}`
+            : "Paquet vide"}
+        </div>
+      </div>
+      <PreviewRule />
+      <PreviewLine label="Nouvelles / jour">{limit(form.newPerDay)}</PreviewLine>
+      <PreviewLine label="Révisions / jour">{limit(form.reviewsPerDay)}</PreviewLine>
+      {counts && (
+        <PreviewLine label="Aujourd'hui">
+          <DeckCounts counts={counts} />
+        </PreviewLine>
+      )}
+    </>
+  );
+
   return (
     <Modal
       open
       title={deck ? "Modifier le paquet" : "Nouveau paquet"}
+      preview={preview}
       onClose={onClose}
       onDelete={deck ? onDelete : undefined}
       width={480}
@@ -254,6 +294,7 @@ export default function DeckBrowser({
         {modal && (
           <DeckModal
             deck={modal.deck}
+            counts={modal.deck ? byDeck.get(modal.deck.id) : null}
             onSave={(data) => {
               if (modal.deck) onUpdateDeck(modal.deck.id, data);
               else onCreateDeck(data);
@@ -403,6 +444,7 @@ export default function DeckBrowser({
       {modal && (
         <DeckModal
           deck={modal.deck}
+          counts={modal.deck ? byDeck.get(modal.deck.id) : null}
           onSave={(data) => {
             if (modal.deck) onUpdateDeck(modal.deck.id, data);
             else onCreateDeck(data);

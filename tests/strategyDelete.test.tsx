@@ -56,7 +56,9 @@ describe("suppression d'une stratégie", () => {
     const { container } = mount();
     const card = container.querySelector("[data-card]") as HTMLElement;
     const blocs = [...card.children].filter(c => !(c as HTMLElement).dataset.cardActions);
-    expect(blocs.length).toBe(3);
+    // Les deux cellules (identité, règles) : le filet vertical qui les
+    // séparait est devenu l'ombre de la seconde, il n'y a plus de troisième bloc.
+    expect(blocs.length).toBe(2);
     for (const b of blocs) expect((b as HTMLElement).style.pointerEvents).toBe("none");
   });
 

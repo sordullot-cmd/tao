@@ -55,7 +55,8 @@ import { useApp } from "@/lib/contexts/AppContext";
 import { SkeletonScreen, SkeletonCard, SkeletonStats, SkeletonList, SkeletonToolbar, showSkeleton } from "@/components/ui/Skeleton";
 import Popover from "@/components/ui/Popover";
 import { FIELD_BG as DA_FIELD_BG } from "@/lib/ui/tokens";
-import { FIELD_FOCUS_RING as DA_FOCUS_RING, Modal as DAModal, PillButton as DAPillButton, ScrollArea as DAScrollArea } from "@/components/ui/form";
+import { FIELD_FOCUS_RING as DA_FOCUS_RING, Modal as DAModal, PillButton as DAPillButton, ScrollArea as DAScrollArea, PreviewLine, PreviewRule } from "@/components/ui/form";
+import { TYPE, TABULAR } from "@/lib/ui/type";
 import { HAIRLINE as DA_HAIRLINE } from "@/lib/ui/tokens";
 
 
@@ -1718,8 +1719,45 @@ export default function DisciplinePage({ trades = [] }) {
       </div>
 
       {/* MODAL MODIFIER REGLES */}
-      {showRulesModal && (
+      {showRulesModal && (() => {
+        /* L'aperçu de la fiche : ce que la checklist du jour contiendra en
+           fermant. La colonne de droite range les règles par famille, avec
+           leurs descriptions ; ici on lit d'un coup combien sont retenues, et
+           lesquelles. Les libellés viennent des clés existantes — la page est
+           traduite, l'aperçu doit l'être aussi. */
+        const DAILY_IDS = ["premarket", "biais", "news", "followall", "journal"];
+        const counter = (arr) => t("disc.rulesCounter")
+          .replace("{c}", String(arr.filter(r => checkedRuleIds[r.id]).length))
+          .replace("{t}", String(arr.length));
+        const pvDaily = allRules.filter(r => DAILY_IDS.includes(r.id));
+        const pvPersonal = allRules.filter(r => !DAILY_IDS.includes(r.id));
+        const pvOn = allRules.filter(r => checkedRuleIds[r.id]);
+        const pvNames = pvOn.slice(0, 4).map(r => r.label).join(", ");
+        const preview = (
+          <>
+            <div style={{
+              width: 48, height: 48, borderRadius: "50%", flexShrink: 0, background: T.white, color: T.brand,
+              display: "inline-flex", alignItems: "center", justifyContent: "center",
+            }}>
+              <ShieldCheck size={20} strokeWidth={1.75} />
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+              <div style={{ ...TYPE.title3, color: T.text }}>{t("disc.rulesTitle")}</div>
+              <div style={{ ...TYPE.label, ...TABULAR, color: T.textSub }}>{counter(allRules)}</div>
+            </div>
+            <PreviewRule />
+            <PreviewLine label={t("disc.dailyRulesSection")}><span style={TABULAR}>{counter(pvDaily)}</span></PreviewLine>
+            <PreviewLine label={t("disc.personalRules")}><span style={TABULAR}>{counter(pvPersonal)}</span></PreviewLine>
+            {pvNames && (
+              <PreviewLine label={t("disc.rulesToFollow")}>
+                <span>{pvNames}{pvOn.length > 4 ? ` +${pvOn.length - 4}` : ""}</span>
+              </PreviewLine>
+            )}
+          </>
+        );
+        return (
         <DAModal
+          preview={preview}
           title={t("disc.editRules")}
           onClose={() => setShowRulesModal(false)}
           width={480}
@@ -1815,7 +1853,8 @@ export default function DisciplinePage({ trades = [] }) {
                 </div>
               </div>
         </DAModal>
-      )}
+        );
+      })()}
     </>
   );
 }

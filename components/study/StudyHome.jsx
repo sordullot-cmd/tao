@@ -2,9 +2,10 @@
 
 import React, { useState } from "react";
 import { Link2, SquarePlay, LineChart, ChevronRight } from "lucide-react";
-import { T, FIELD_BG, HAIRLINE } from "@/lib/ui/tokens";
+import { T, FIELD_BG } from "@/lib/ui/tokens";
 import { TYPE, TABULAR } from "@/lib/ui/type";
 import { PillButton } from "@/components/ui/form";
+import { CELL_TITLE, SPLIT, SPLIT_CELL } from "@/components/ui/da";
 import { parseYouTube, studyWeek, fmtMinutes } from "@/lib/study/model";
 import NoteRows from "@/components/study/NoteRows";
 import TradePicker from "@/components/study/TradePicker";
@@ -40,74 +41,117 @@ export default function StudyHome({ store, now, trades, folderOf, onOpen, onFrom
     setDraft(""); setError("");
   };
 
+  const ratio = Math.max(0, Math.min(1, week.week / WEEK_GOAL_MIN));
+  const cell = (flex) => ({ ...SPLIT_CELL, flex, display: "flex", flexDirection: "column", justifyContent: "flex-end", gap: 3 });
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 28 }}>
-      <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-          <SourceTab active={source === "video"} onClick={() => setSource("video")}>
-            <SquarePlay size={14} strokeWidth={1.75} /> Vidéo YouTube
-          </SourceTab>
-          <SourceTab active={source === "trade"} onClick={() => setSource("trade")}>
-            <LineChart size={14} strokeWidth={1.75} /> Mon trade
-          </SourceTab>
-          <span style={{ ...TYPE.label, color: T.textMut, marginLeft: 6 }}>
-            Étudie à partir d&apos;une vidéo, de ton propre trade, ou des deux.
-          </span>
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      {/* ─── Bandeau de la semaine ───
+          La grammaire de la fiche d'un compte et du Daily flow : chaque
+          mesure dans sa cellule, titrée en petites capitales grises, son
+          chiffre en grand. L'aplat gris qui les portait avant en faisait un
+          encart à part ; ici elles se lisent comme le haut des autres pages.
+          Le détail jour par jour se déplie en bande pleine largeur dessous. */}
+      <section aria-label="Cette semaine" style={{ ...SPLIT, borderRadius: 10 }}>
+        <div style={cell("2 1 240px")}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: "auto", paddingBottom: 10 }}>
+            <span style={{ ...CELL_TITLE, flex: 1 }}>Cette semaine</span>
+            <button type="button" onClick={() => setInsights(v => !v)} aria-expanded={insights}
+                    style={{ all: "unset", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 2, ...TYPE.caption, color: T.textSub }}>
+              Détail <ChevronRight size={13} strokeWidth={1.75} style={{ transform: insights ? "rotate(90deg)" : "none", transition: "transform 140ms var(--ease-out, ease)" }} />
+            </button>
+          </div>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 6, minWidth: 0 }}>
+            <span style={{ ...TYPE.title2, ...TABULAR, color: T.text, whiteSpace: "nowrap" }}>{fmtMinutes(week.week)}</span>
+            <span style={{ ...TYPE.caption, color: T.textSub, whiteSpace: "nowrap" }}>/ {fmtMinutes(WEEK_GOAL_MIN)}</span>
+          </div>
+          {/* La jauge de l'objectif : la barre des étapes du Daily flow plutôt
+              qu'un anneau, qui faisait un deuxième dessin pour la même mesure. */}
+          <div role="img" aria-label={`${Math.round(ratio * 100)} % de l'objectif hebdomadaire`}
+               style={{ height: 4, marginTop: 8, borderRadius: 999, background: FIELD_BG, overflow: "hidden" }}>
+            <div style={{ width: `${Math.round(ratio * 100)}%`, height: "100%", borderRadius: 999, background: T.brand, transition: "width var(--dur-base) var(--ease-out)" }} />
+          </div>
         </div>
-        {source === "video" ? (
-          <form onSubmit={(e) => { e.preventDefault(); submit(); }}
-                style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 14px", minHeight: 44, borderRadius: 12, background: FIELD_BG }}>
-            <Link2 size={15} strokeWidth={1.75} color={T.textMut} style={{ flexShrink: 0 }} />
-            <input
-              value={draft}
-              onChange={(e) => { setDraft(e.target.value); setError(""); }}
-              placeholder="De quelle vidéo viennent ces notes ? Colle un lien YouTube"
-              aria-label="Lien de la vidéo YouTube"
-              style={{ ...TYPE.callout, fontWeight: 400, flex: 1, minWidth: 0, border: "none", outline: "none", background: "transparent", color: T.text, fontFamily: "inherit" }}
-            />
-            {draft.trim() && <PillButton compact variant="primary" type="submit">Commencer</PillButton>}
-          </form>
-        ) : (
-          <button type="button" onClick={() => setPicking(true)}
-                  style={{ all: "unset", cursor: "pointer", display: "flex", alignItems: "center", gap: 10, padding: "0 14px", minHeight: 44, borderRadius: 12, background: FIELD_BG, ...TYPE.callout, fontWeight: 400, color: T.textMut }}>
-            <LineChart size={15} strokeWidth={1.75} style={{ flexShrink: 0 }} />
-            Quel trade veux-tu comprendre ? Choisis-le dans ton journal
-          </button>
+        <div style={cell("1 1 140px")}>
+          <span style={{ ...CELL_TITLE, marginBottom: "auto", paddingBottom: 10 }}>Aujourd&apos;hui</span>
+          <span style={{ ...TYPE.title2, ...TABULAR, color: T.text, whiteSpace: "nowrap" }}>{fmtMinutes(week.today)}</span>
+        </div>
+        <div style={cell("1 1 140px")}>
+          <span style={{ ...CELL_TITLE, marginBottom: "auto", paddingBottom: 10 }}>Série</span>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+            <span style={{ ...TYPE.title2, ...TABULAR, color: T.text }}>{week.streak}</span>
+            <span style={{ ...TYPE.caption, color: T.textSub }}>jour{week.streak > 1 ? "s" : ""}</span>
+          </div>
+        </div>
+        <div style={cell("1 1 140px")}>
+          <span style={{ ...CELL_TITLE, marginBottom: "auto", paddingBottom: 10 }}>Notes</span>
+          <span style={{ ...TYPE.title2, ...TABULAR, color: T.text }}>{store.notes.length}</span>
+        </div>
+        {insights && (
+          <div style={{ ...SPLIT_CELL, flex: "1 1 100%" }}>
+            <WeekBars days={week.days} />
+          </div>
         )}
-        {error && <div role="alert" style={{ ...TYPE.label, color: T.red }}>{error}</div>}
       </section>
 
-      <section style={{ borderRadius: 14, background: FIELD_BG, padding: 16, display: "flex", flexDirection: "column", gap: 16 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-          <Ring ratio={week.week / WEEK_GOAL_MIN} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ ...TYPE.caption2, letterSpacing: "0.08em", textTransform: "uppercase", color: T.textSub }}>Cette semaine</div>
-            <div style={{ ...TYPE.title3, ...TABULAR, color: T.text, marginTop: 4 }}>{fmtMinutes(week.week)} <span style={{ ...TYPE.body, color: T.textMut }}>sur {fmtMinutes(WEEK_GOAL_MIN)}</span></div>
-            <div style={{ ...TYPE.label, ...TABULAR, color: T.textSub, marginTop: 2 }}>
-              Aujourd&apos;hui {fmtMinutes(week.today)} · Série de {week.streak} jour{week.streak > 1 ? "s" : ""}
+      {/* ─── Commencer, puis les récents ───
+          Une carte coupée d'un filet, en bandes empilées comme la page
+          d'import : d'où part-on, puis ce qu'on a touché récemment. */}
+      <div style={SPLIT}>
+        <section style={{ ...SPLIT_CELL, flex: "1 1 100%", display: "flex", flexDirection: "column", gap: 12 }}>
+          <span style={CELL_TITLE}>Nouvelle étude</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <SourceTab active={source === "video"} onClick={() => setSource("video")}>
+              <SquarePlay size={14} strokeWidth={1.75} /> Vidéo YouTube
+            </SourceTab>
+            <SourceTab active={source === "trade"} onClick={() => setSource("trade")}>
+              <LineChart size={14} strokeWidth={1.75} /> Mon trade
+            </SourceTab>
+            <span style={{ ...TYPE.label, color: T.textMut, marginLeft: 6 }}>
+              Étudie à partir d&apos;une vidéo, de ton propre trade, ou des deux.
+            </span>
+          </div>
+          {source === "video" ? (
+            <form onSubmit={(e) => { e.preventDefault(); submit(); }}
+                  style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 14px", minHeight: 44, borderRadius: 12, background: FIELD_BG }}>
+              <Link2 size={15} strokeWidth={1.75} color={T.textMut} style={{ flexShrink: 0 }} />
+              <input
+                value={draft}
+                onChange={(e) => { setDraft(e.target.value); setError(""); }}
+                placeholder="De quelle vidéo viennent ces notes ? Colle un lien YouTube"
+                aria-label="Lien de la vidéo YouTube"
+                style={{ ...TYPE.callout, fontWeight: 400, flex: 1, minWidth: 0, border: "none", outline: "none", background: "transparent", color: T.text, fontFamily: "inherit" }}
+              />
+              {draft.trim() && <PillButton compact variant="primary" type="submit">Commencer</PillButton>}
+            </form>
+          ) : (
+            <button type="button" onClick={() => setPicking(true)}
+                    style={{ all: "unset", cursor: "pointer", display: "flex", alignItems: "center", gap: 10, padding: "0 14px", minHeight: 44, borderRadius: 12, background: FIELD_BG, ...TYPE.callout, fontWeight: 400, color: T.textMut }}>
+              <LineChart size={15} strokeWidth={1.75} style={{ flexShrink: 0 }} />
+              Quel trade veux-tu comprendre ? Choisis-le dans ton journal
+            </button>
+          )}
+          {error && <div role="alert" style={{ ...TYPE.label, color: T.red }}>{error}</div>}
+        </section>
+
+        <section style={{ ...SPLIT_CELL, flex: "1 1 100%", display: "flex", flexDirection: "column", gap: 6 }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <span style={CELL_TITLE}>Récents</span>
+            <span style={{ ...TYPE.caption, ...TABULAR, color: T.textMut }}>{store.notes.length} note{store.notes.length > 1 ? "s" : ""}</span>
+          </div>
+          {recent.length === 0 ? (
+            <div style={{ ...TYPE.body, color: T.textMut, padding: "8px 0" }}>
+              Aucune note pour l&apos;instant. Colle une vidéo ci-dessus, ou crée un dossier dans les onglets.
             </div>
-          </div>
-          <button type="button" onClick={() => setInsights(v => !v)} aria-expanded={insights}
-                  style={{ all: "unset", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4, ...TYPE.body, color: T.textSub }}>
-            Détail <ChevronRight size={14} strokeWidth={1.75} style={{ transform: insights ? "rotate(90deg)" : "none", transition: "transform 140ms var(--ease-out, ease)" }} />
-          </button>
-        </div>
-        {insights && <WeekBars days={week.days} />}
-      </section>
-
-      <section style={{ display: "flex", flexDirection: "column" }}>
-        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", padding: "0 8px 10px", borderBottom: `1px solid ${HAIRLINE}` }}>
-          <span style={{ ...TYPE.callout, color: T.text }}>Récents</span>
-          <span style={{ ...TYPE.label, ...TABULAR, color: T.textMut }}>{store.notes.length} note{store.notes.length > 1 ? "s" : ""}</span>
-        </div>
-        {recent.length === 0 ? (
-          <div style={{ ...TYPE.body, color: T.textMut, padding: "16px 8px" }}>
-            Aucune note pour l&apos;instant. Colle une vidéo ci-dessus, ou crée un dossier dans les onglets.
-          </div>
-        ) : (
-          <NoteRows notes={recent} folderOf={folderOf} onOpen={onOpen} />
-        )}
-      </section>
+          ) : (
+            /* Les lignes ont leur propre retrait de 8 px : la marge négative
+               les rend à l'alignement des titres de la carte. */
+            <div style={{ margin: "0 -8px" }}>
+              <NoteRows notes={recent} folderOf={folderOf} onOpen={onOpen} />
+            </div>
+          )}
+        </section>
+      </div>
 
       {picking && (
         <TradePicker
@@ -122,18 +166,6 @@ export default function StudyHome({ store, now, trades, folderOf, onOpen, onFrom
 }
 
 
-function Ring({ ratio }) {
-  const r = 22, c = 2 * Math.PI * r;
-  const filled = Math.max(0, Math.min(1, ratio));
-  return (
-    <svg width={52} height={52} viewBox="0 0 52 52" role="img" aria-label={`${Math.round(filled * 100)} % de l'objectif hebdomadaire`} style={{ flexShrink: 0 }}>
-      <circle cx={26} cy={26} r={r} fill="none" stroke={HAIRLINE} strokeWidth={4} />
-      <circle cx={26} cy={26} r={r} fill="none" stroke={T.green} strokeWidth={4} strokeLinecap="round"
-              strokeDasharray={`${filled * c} ${c}`} transform="rotate(-90 26 26)"
-              style={{ transition: "stroke-dasharray 400ms var(--ease-out, ease)" }} />
-    </svg>
-  );
-}
 
 function WeekBars({ days }) {
   const max = Math.max(30, ...days.map(d => d.minutes));

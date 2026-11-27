@@ -22,7 +22,6 @@ const ACCOUNTS = [
 
 const renderPage = (accountId: string, trades: Array<Record<string, unknown>> = []) => {
   const setPage = vi.fn();
-  const setSelectedFirmId = vi.fn();
   render(
     <AccountDetailPage
       accountId={accountId}
@@ -31,19 +30,34 @@ const renderPage = (accountId: string, trades: Array<Record<string, unknown>> = 
       trades={trades as never[]}
       strategies={[]}
       setPage={setPage}
-      setSelectedFirmId={setSelectedFirmId}
       archivedMeta={{}}
     />
   );
-  return { setPage, setSelectedFirmId };
+  return { setPage };
 };
 
-describe("Fiche d'un compte — retour au parent", () => {
-  it("ramène à la prop firm du compte", () => {
-    const { setPage, setSelectedFirmId } = renderPage("a1");
-    fireEvent.click(screen.getByRole("button", { name: "Topstep" }));
-    expect(setSelectedFirmId).toHaveBeenCalledWith("f1");
-    expect(setPage).toHaveBeenCalledWith("firm-detail");
+describe("Fiche d'un compte — navigation", () => {
+  it("ramène à la liste des comptes, même depuis un compte de prop firm", () => {
+    // La firme n'a plus de page : le retour mène toujours à la liste.
+    const { setPage } = renderPage("a1");
+    fireEvent.click(screen.getByRole("button", { name: /^comptes$|^accounts$/i }));
+    expect(setPage).toHaveBeenCalledWith("accounts");
+    expect(setPage).not.toHaveBeenCalledWith("firm-detail");
+  });
+
+  it("change de compte par le menu du titre", () => {
+    const setSelected = vi.fn();
+    const setPage = vi.fn();
+    render(
+      <AccountDetailPage
+        accountId="a1" accounts={ACCOUNTS} firms={FIRMS} trades={[]} strategies={[]}
+        setPage={setPage} setSelectedAccountDetailId={setSelected} archivedMeta={{}}
+      />
+    );
+    fireEvent.click(screen.getByTitle("Changer de compte"));
+    fireEvent.click(screen.getByRole("option", { name: /Compte perso/ }));
+    expect(setSelected).toHaveBeenCalledWith("a2");
+    expect(setPage).toHaveBeenCalledWith("account-detail");
   });
 
   describe("Statistiques selon la période de la timeline", () => {
@@ -64,28 +78,20 @@ describe("Fiche d'un compte — retour au parent", () => {
       expect(screen.getAllByText("66.7%").length).toBeGreaterThan(0);
       expect(screen.getAllByText("4.00").length).toBeGreaterThan(0);
 
-      fireEvent.click(screen.getByRole("button", { name: "Voir plus" }));
+      fireEvent.click(screen.getByRole("button", { name: "Avancé" }));
       const daysLabel = screen.getByText("Total trading days");
       expect(daysLabel.parentElement?.textContent).toContain("3");
     });
   });
 
-  /* Un compte de prop firm ne renvoie QU'À sa firme : la liste des comptes est
-     joignable depuis celle-ci, la doubler ici brouillerait la hiérarchie. */
-  it("ne propose pas la liste des comptes depuis un compte de prop firm", () => {
-    renderPage("a1");
-    expect(screen.queryByRole("button", { name: /^comptes$|^accounts$/i })).toBeNull();
-  });
-
   it("ramène à la liste des comptes depuis un compte sans firme", () => {
-    const { setPage, setSelectedFirmId } = renderPage("a2");
+    const { setPage } = renderPage("a2");
     fireEvent.click(screen.getByRole("button", { name: /^comptes$|^accounts$/i }));
     expect(setPage).toHaveBeenCalledWith("accounts");
-    expect(setSelectedFirmId).not.toHaveBeenCalled();
   });
 
-  it("n'affiche qu'un seul maillon quand le compte n'a pas de firme", () => {
-    renderPage("a2");
+  it("ne propose plus de lien vers la firme", () => {
+    renderPage("a1");
     expect(screen.queryByRole("button", { name: "Topstep" })).toBeNull();
   });
 });

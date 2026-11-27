@@ -1,20 +1,22 @@
 "use client";
 
 import React from "react";
-import { T } from "@/lib/ui/tokens";
+import { T, HAIRLINE } from "@/lib/ui/tokens";
+import { TYPE, TABULAR } from "@/lib/ui/type";
 import { fmt } from "@/lib/ui/format";
 import { getCurrencySymbol } from "@/lib/userPrefs";
-import { ArrowUpRight, ArrowDownRight, Pencil, Link2, Check, Plus, Trash2 } from "lucide-react";
+import { Pencil, Link2, Check, Plus, Trash2 } from "lucide-react";
 import { t, useLang } from "@/lib/i18n";
 import { ARCHIVED_VIEW_ID } from "@/lib/utils/archivedAccounts";
 import { parseAccountSize, updateTradingAccount, deleteTradingAccount, passAccountToFunded } from "@/lib/propFirms";
 import { platformName, resolvePlatformIcon } from "@/lib/brokers/platforms";
 import {
-  CARD, SectionTitle, SectionAction, HeroAmount, BackLink,
+  CARD, BackLink,
   PeriodPills, windowSeries, AGGREGATE_CURVE_COLOR,
-  PnlChart, msOf, MiniKpi, StatsCard, TableFilter,
+  PnlChart, msOf, TableFilter,
 } from "@/components/ui/da";
-import { accountBrandColor, assignSeriesColors } from "@/lib/ui/brandColors";
+import { accountBrandColor } from "@/lib/ui/brandColors";
+import { inkOn } from "@/lib/bank/merchants";
 import { pnlCurve } from "@/lib/ui/pnlCurve";
 import { periodRange } from "@/lib/ui/period";
 import { resolveAccountRules } from "@/lib/propFirmRules";
@@ -25,14 +27,16 @@ import {
 import { useCloudState } from "@/lib/hooks/useCloudState";
 import ContractCard from "@/components/ui/contractCard";
 import { getLocalDateString } from "@/lib/dateUtils";
-import TradesList from "@/components/ui/tradesList";
+import { RecentTradesCard } from "@/components/ui/tradeRow";
 import MonthCalendar from "@/components/ui/monthCalendar";
+import AccountSwitcher from "@/components/ui/accountSwitcher";
+import { isPlaceholderAccount } from "@/lib/utils/placeholderAccount";
+import { isArchivedAccount } from "@/lib/utils/archivedAccounts";
 import { LogoTile } from "@/components/ui/accountRows";
 import Popover from "@/components/ui/Popover";
 import { accountBrand, firmBrandId, firmLogo } from "@/lib/accountBrand";
 import { AccountModal, ConfirmModal, firmErrorLabel } from "@/components/modals/AccountModals";
 import { useAuth } from "@/lib/auth/supabaseAuthProvider";
-import { createClient } from "@/lib/supabase/client";
 import { refreshTradesCache } from "@/lib/tradesCache";
 import { PageSkeleton, showSkeleton } from "@/components/ui/Skeleton";
 
@@ -40,11 +44,11 @@ import { PageSkeleton, showSkeleton } from "@/components/ui/Skeleton";
    Page « détail d'un compte » — portée depuis la maquette Figma
    (fichier mqFgieIhnaljGeybhJRY0V, node 369:3984).
 
-   Ordre des sections, identique à celui de la page d'une prop firm (24 px entre
-   chaque) : barre d'actions → identité → chiffre héros + 4 mini-KPI + graphique
-   → calendrier du mois → Statistiques → trades. Les deux pages sont des fiches
-   de détail : elles partagent leur squelette ET leurs briques (`MiniKpi`,
-   `StatsCard` de components/ui/da.jsx), sinon elles dérivent l'une de l'autre.
+   Ordre des sections (20 px entre chaque) : barre d'actions → bandeau du
+   compte (identité + 3 chiffres) → courbe et trades récents côte à côte →
+   objectifs → statistiques à côté du calendrier. La page d'une prop firm
+   garde l'ancien enchaînement ; les deux partagent encore leurs briques (le
+   calendrier, la ligne de trade), sinon elles dérivent l'une de l'autre.
 
    Règle du projet : aucune couleur en dur, tout passe par les tokens `T`
    (ce sont des var(--color-*), c'est ce qui fait suivre le thème sombre).
@@ -62,45 +66,18 @@ const fmtNoCents = (n) => {
    clés de stratégie) vivent avec la liste elle-même, dans
    components/ui/tradesList.jsx — une seule source pour toutes les pages. */
 
-export default function AccountDetailPage({ accountsLoading = false, accountId, accounts = [], firms = [], trades = [], strategies = [], setPage, setSelectedFirmId, setSelectedAccountDetailId, setAccounts, archivedMeta = {}, setArchivedMeta }) {
+export default function AccountDetailPage({ accountsLoading = false, accountId, accounts = [], firms = [], trades = [], setPage, setSelectedAccountDetailId, setAccounts, archivedMeta = {}, setArchivedMeta }) {
   useLang();
   const { user } = useAuth();
   /* Les couleurs de courbe suivent la prop firm du compte avant son broker :
      il faut donc pouvoir remonter de `firm_id` à la firme. */
   const firmById = React.useMemo(() => new Map((firms || []).map((f) => [f.id, f])), [firms]);
-
-  /* Assignations trade ↔ stratégie : même source que la page Trades (table
-     Supabase `trade_strategies`, miroir local `tao_trade_strategies`). Sans
-     ça la colonne « stratégie » du tableau serait vide alors que la donnée
-     existe. */
-  const [tradeStrategies, setTradeStrategies] = React.useState({});
-  React.useEffect(() => {
-    try {
-      const raw = localStorage.getItem("tao_trade_strategies");
-      if (raw) setTradeStrategies(JSON.parse(raw) || {});
-    } catch {}
-  }, []);
-  React.useEffect(() => {
-    if (!user?.id) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const supabase = createClient();
-        const { data, error } = await supabase
-          .from("trade_strategies")
-          .select("trade_id, strategy_id")
-          .eq("user_id", user.id);
-        if (error || cancelled) return;
-        const map = {};
-        (data || []).forEach((row) => {
-          if (!map[row.trade_id]) map[row.trade_id] = [];
-          map[row.trade_id].push(row.strategy_id);
-        });
-        setTradeStrategies(map);
-      } catch {}
-    })();
-    return () => { cancelled = true; };
-  }, [user?.id]);
+  /* Comptes proposés par le menu du titre : ceux de l'utilisateur, sans le
+     compte factice ni les eval archivés ; les échoués à part. */
+  const switcherAccounts = React.useMemo(() => {
+    const owned = (accounts || []).filter(a => !isPlaceholderAccount(a.id) && !isArchivedAccount(a.id, archivedMeta));
+    return { live: owned.filter(a => !isFailedAccount(a)), failed: owned.filter(a => isFailedAccount(a)) };
+  }, [accounts, archivedMeta]);
 
   // Vue agrégée « Comptes eval passés » : accountId === ARCHIVED_VIEW_ID.
   // On unit les données de tous les comptes archivés, avec un filtre pour trier
@@ -137,7 +114,7 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
   const [filterId, setFilterId] = React.useState("all"); // "all" | id d'un compte passé
   const [period, setPeriod] = React.useState("1A");
   const [statsExpanded, setStatsExpanded] = React.useState(false);
-  const [allTradesShown, setAllTradesShown] = React.useState(false);
+
   React.useEffect(() => {
     if (isArchivedView && filterId !== "all" && !archivedAccts.some(a => a.id === filterId)) {
       setFilterId("all");
@@ -351,31 +328,6 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
      la profondeur change d'une pastille à l'autre, pas la nature du tracé. */
   const curve = React.useMemo(() => windowSeries(fullCurve, period, p => p.date), [fullCurve, period]);
 
-  // Séries des autres comptes : la maquette montre plusieurs courbes. On ne les
-  // invente pas, ce sont les vrais autres comptes de l'utilisateur (c'est ce que
-  // faisait l'onglet « Comparer » de l'ancienne version).
-  const otherSeries = React.useMemo(() => {
-    const srcTrades = isArchivedView ? archivedTrades : (trades || []);
-    const srcAccounts = isArchivedView ? archivedAccts : (accounts || []);
-    const currentId = isArchivedView ? (filterId !== "all" ? filterId : null) : accountId;
-    const kept = srcAccounts.filter(a => a.id !== currentId);
-    /* Couleur de la MAISON du compte (prop firm d'abord, broker ensuite), la
-       même que dans la liste des comptes. Attribuées en un passage : deux
-       comptes de la même firme prennent ses teintes secondaires plutôt que la
-       même couleur. */
-    const colorById = assignSeriesColors(
-      kept.map(a => ({ id: a.id, account: a, firm: firmById.get(a.firm_id) }))
-    );
-    return kept
-      .map(a => ({
-        id: a.id,
-        name: a.name || "Compte",
-        color: colorById.get(a.id),
-        points: pnlCurve(srcTrades.filter(tr => tr.account_id === a.id)),
-      }))
-      .filter(s => s.points.length > 1);
-  }, [isArchivedView, archivedTrades, archivedAccts, trades, accounts, accountId, filterId, firmById]);
-
   /* ─── Contrat du compte : objectifs de passage, puis retraits ───────────
      Le magasin est générique (`useCloudState`) et PARTAGÉ avec la liste des
      comptes : la colonne « payout dispo » y lit les mêmes retraits, sinon les
@@ -456,7 +408,7 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
     /* Même squelette que la page pleine — retour dans sa barre, message dans une
        carte : l'écran vide reste une page de l'app, pas un cul-de-sac. */
     return (
-      <div style={{ display: "flex", flexDirection: "column", gap: 24, fontFamily: "var(--font-sans)" }} className="anim-1">
+      <div style={{ display: "flex", flexDirection: "column", gap: 20, fontFamily: "var(--font-sans)" }} className="anim-1">
         <div style={{ display: "flex", alignItems: "center", minWidth: 0, margin: "-7px -8px" }}>
           <BackLink label={t("nav.accounts")} onClick={() => setPage?.("accounts")} />
         </div>
@@ -486,9 +438,67 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
           ? `Funded${account?.eval_account_size ? ` ${account.eval_account_size}` : ""}${failedSuffix}`
           : "Live";
 
+  const showContract = !isArchivedView && !!account && (type === "eval" || type === "funded");
+  /* Point de départ des règles : le passage pour un financé (son plancher
+     repart de là), le premier trade pour une évaluation. */
+  const contractSince = type === "funded"
+    ? (contract.fundedAt || null)
+    : accountTrades.reduce((min, tr) => {
+        const d = String(tr?.date || "").split("T")[0];
+        return d && (!min || d < min) ? d : min;
+      }, null);
+
   // Capital : agrégat (somme des tailles) en vue « tous », sinon celui du compte.
   const capitalAgg = archivedAccts.reduce((s, a) => s + (parseAccountSize(a.eval_account_size) || 0), 0);
   const capital = aggregatedAll ? (capitalAgg > 0 ? capitalAgg : null) : parseAccountSize(account?.eval_account_size);
+
+  /* Cible et plancher tracés sur la courbe, dans son unité (le P&L cumulé) ;
+     le libellé, lui, parle en valeur du compte quand la taille est connue —
+     c'est le nombre que la firme affiche. */
+  /* Les trois chiffres du bandeau prennent la couleur de la MAISON du compte
+     (firme, sinon broker), la même que sa courbe : on reconnaît le compte
+     avant de lire son nom. L'encre se choisit sur la luminance du fond — une
+     couleur de marque est imposée, ni `onSolid` ni le texte du thème ne
+     tiennent le contraste sur toutes. Vue agrégée : plusieurs maisons, donc
+     l'accent du site. */
+  const heroHex = aggregatedAll ? null : accountBrandColor(account, firmById.get(account?.firm_id));
+  const heroBrand = typeof heroHex === "string" && /^#[\da-f]{6}$/i.test(heroHex);
+  const heroBg = heroBrand ? heroHex : T.brand;
+  const heroInk = heroBrand ? inkOn(heroHex) : T.onSolid;
+
+
+  /* Le titre ouvre le menu des comptes : on passe au compte voisin sans
+     remonter à la firme. La vue agrégée des eval passés n'a pas de compte
+     courant, elle garde un titre simple. */
+  const openAccount = (id) => { setSelectedAccountDetailId?.(id); setPage?.("account-detail"); };
+  const heroH1 = (
+    <h1 style={{ ...TYPE.title3, margin: 0, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+      {displayName}
+    </h1>
+  );
+  const heroTitle = isArchivedView ? heroH1 : (
+    <AccountSwitcher
+      accounts={switcherAccounts.live}
+      failed={switcherAccounts.failed}
+      firms={firms}
+      trades={trades}
+      currentId={accountId}
+      onOpenAccount={openAccount}
+    >
+      {heroH1}
+    </AccountSwitcher>
+  );
+
+  const chartGuides = showContract
+    ? [
+        evalState.target > 0 && type === "eval"
+          ? { key: "target", name: "Cible", value: evalState.target, color: T.pnlPos }
+          : null,
+        evalState.maxDD > 0
+          ? { key: "mll", name: "MLL", value: evalState.floor, color: T.pnlNeg }
+          : null,
+      ].filter(Boolean).map(g => ({ ...g, label: fmt((capital || 0) + g.value) }))
+    : [];
   const balance = capital !== null ? capital + stats.pnl : null;
 
   // Delta affiché sous le chiffre héros : variation sur la fenêtre choisie.
@@ -504,7 +514,6 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
   const deltaBase = capital ? Math.abs(capital + firstCum) : Math.abs(firstCum);
   const deltaPct = deltaBase ? Math.abs((deltaAbs / deltaBase) * 100) : null;
   const deltaColor = deltaAbs > 0 ? T.pnlPos : deltaAbs < 0 ? T.pnlNeg : T.textSub;
-  const DeltaIcon = deltaAbs >= 0 ? ArrowUpRight : ArrowDownRight;
 
   /* Identité affichée : celle de la prop firm du compte (logo + nom). La
      plateforme d'exécution ne sert qu'à l'import, elle n'apparaît pas ici.
@@ -518,33 +527,31 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
      un journal non filtré, où le compte qu'on regardait était perdu de vue. */
   const sortedTrades = [...accountTrades]
     .sort((a, b) => msOf(b.date || b.entry_time || 0) - msOf(a.date || a.entry_time || 0));
-  const shownTrades = allTradesShown ? sortedTrades : sortedTrades.slice(0, 12);
 
   // Chiffre héros de la maquette : « Valeur du compte » = capital + P&L. Sans
   // capital connu (compte live sans taille saisie), on retombe sur le P&L seul
   // plutôt que d'afficher un montant faux.
   const heroValue = balance !== null ? balance : stats.pnl;
 
-  // 4 mini-KPI en ligne (node 369:4349) — ils remplacent la grille de 6 tuiles.
-  // Mêmes mesures, dans le même ordre, que la page d'une prop firm.
-  const miniKpis = [
+  const sincePct = capital ? (stats.pnl / capital) * 100 : null;
+  const kpiCards = [
     {
-      label: "P&L",
-      value: `${stats.pnl > 0 ? "+" : ""}${fmt(stats.pnl, false)}`,
-      tone: stats.pnl > 0 ? "pos" : stats.pnl < 0 ? "neg" : undefined,
+      label: capital !== null ? "Solde" : "P&L",
+      value: fmt(balance !== null ? balance : stats.pnl, balance === null),
+      color: balance === null ? (stats.pnl > 0 ? T.pnlPos : stats.pnl < 0 ? T.pnlNeg : undefined) : undefined,
+      sub: sincePct != null && stats.total > 0 ? `${sincePct > 0 ? "+" : ""}${sincePct.toFixed(2)}% depuis le début` : null,
+      subColor: sincePct > 0 ? T.pnlPos : sincePct < 0 ? T.pnlNeg : undefined,
     },
     {
-      // Coloré au seuil de 50 %, comme la page d'une prop firm : la maquette
-      // montre « 33.3% » en rouge, mais ne dit pas où bascule la couleur.
       label: t("accountsPage.winRateL"),
-      value: periodStats.total > 0 ? `${periodStats.winRate.toFixed(1)}%` : "—",
-      tone: periodStats.total === 0 ? undefined : periodStats.winRate >= 50 ? "pos" : "neg",
+      value: stats.total > 0 ? `${Math.round(stats.winRate)}%` : "—",
+      sub: stats.total > 0 ? `${stats.wins} gagnant${stats.wins > 1 ? "s" : ""} · ${stats.losses} perdant${stats.losses > 1 ? "s" : ""}` : null,
     },
     {
       label: t("accountsPage.profitFactor"),
-      value: periodStats.profitFactor === Infinity ? "∞" : (periodStats.total > 0 ? periodStats.profitFactor.toFixed(2) : "—"),
+      value: stats.profitFactor === Infinity ? "∞" : (stats.total > 0 ? stats.profitFactor.toFixed(2) : "—"),
+      sub: stats.total > 0 ? `Espérance ${fmt(stats.expectancy, true)} / trade` : null,
     },
-    { label: "Trades", value: String(stats.total) },
   ];
 
   /* Suppression du compte, en tout point celle de la page d'une prop firm :
@@ -561,8 +568,7 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
       setAccounts?.((prev) => (prev || []).filter((a) => a.id !== account.id));
       await refreshTradesCache(user?.id);
       setConfirmDelete(false);
-      if (brand.firm) { setSelectedFirmId?.(brand.firm.id); setPage?.("firm-detail"); }
-      else setPage?.("accounts");
+      setPage?.("accounts");
     } catch (e) {
       setDeleteError(firmErrorLabel(e));
       setDeleting(false);
@@ -588,15 +594,8 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
           nom qu'il surmonte se lisaient sinon comme deux blocs sans rapport. */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: -8 }}>
         <div style={{ display: "flex", alignItems: "center", minWidth: 0, margin: "-7px -8px" }}>
-          {brand.firm ? (
-            <BackLink
-              icon={<LogoTile src={brand.logo} size={16} name={brand.firm.name} />}
-              label={brand.firm.name}
-              onClick={() => { setSelectedFirmId?.(brand.firm.id); setPage?.("firm-detail"); }}
-            />
-          ) : (
-            <BackLink label={t("nav.accounts")} onClick={() => setPage?.("accounts")} />
-          )}
+          {/* Toujours vers la liste : la firme n'a plus de page à elle. */}
+          <BackLink label={t("nav.accounts")} onClick={() => setPage?.("accounts")} />
         </div>
 
         <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
@@ -618,15 +617,17 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
               d'une firme. Absente en vue archivée : un eval passé n'existe plus
               en base, il n'y a rien à modifier.
 
-              C'est elle qui porte l'aplat d'encre : on ouvre cette fiche pour
-              régler le compte, le rattachement à une firme se fait une fois. */}
+              Même sobriété que le rattachement : texte simple, fond au survol. */}
           {!isArchivedView && account && (
             <button
               type="button"
               onClick={() => setEditing(true)}
-              style={pillActionStyle(true)}
+              aria-label={t("accountModal.editTitle")}
+              title={t("accountModal.editTitle")}
+              style={pillActionStyle()}
+              {...hoverGhost}
             >
-              <Pencil size={13} strokeWidth={1.75} /> {t("accountModal.editTitle")}
+              <Pencil size={14} strokeWidth={1.75} />
             </button>
           )}
 
@@ -675,109 +676,112 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
         </div>
       )}
 
-      {/* ═══ 2. IDENTITÉ ═══ logo 44 px, nom 16 px Medium, maison · type à 40 % */}
-      <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
-          {/* Vignette du broker — 44 px. Passe par la brique partagée : cette page
-              en avait sa propre copie, qui reposait le logo carré en `contain` au
-              milieu du rond (d'où le cercle qui paraissait incomplet). */}
-          <LogoTile src={brokerLogo} size={44} name={displayName} />
-
-          <div style={{ display: "flex", flexDirection: "column", gap: 4, justifyContent: "center", minWidth: 0 }}>
-            <h1 style={{
-              margin: 0, fontSize: 16, fontWeight: 500, lineHeight: 1.25, color: T.text,
-              overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-            }}>
-              {displayName}
-            </h1>
+      {/* ═══ 2. BANDEAU DU COMPTE ═══
+          Une carte blanche qui porte l'identité à gauche (vignette,
+          « métriques du compte », nom, broker · type) et les trois chiffres
+          qu'on vérifie en ouvrant un compte à droite : solde, win rate, profit
+          factor, chacun avec la ligne qui le replace. Sur toute la vie du
+          compte, pas sur la période de la courbe : c'est un bilan, pas un zoom.
+          L'identité sur le blanc, les chiffres sur la couleur de la maison :
+          un aplat entier criait plus fort que ce qu'il portait. */}
+      <section
+        aria-label="Résumé du compte"
+        style={{
+          ...CARD, borderRadius: 10, color: T.text, overflow: "hidden",
+          display: "flex", alignItems: "stretch",
+          flexWrap: "wrap", minHeight: 146, padding: 0, boxSizing: "border-box",
+        }}
+      >
+        <div style={{ flex: "1 1 300px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 13, minWidth: 0, padding: "20px 24px", boxSizing: "border-box" }}>
+          <LogoTile src={brokerLogo} size={40} name={displayName} />
+          <div style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
+            <span style={{ ...TYPE.caption2, textTransform: "uppercase", opacity: 0.55 }}>
+              Métriques du compte
+            </span>
+            {heroTitle}
             {brokerLine && (
-              <span style={{ fontSize: 14, lineHeight: 1.25, color: T.text, opacity: 0.4, whiteSpace: "nowrap" }}>
+              <span style={{ ...TYPE.caption2, opacity: 0.55, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {brokerLine}
               </span>
             )}
           </div>
         </div>
-      </div>
 
-      {/* ============ VALEUR DU COMPTE + 4 MINI-KPI + GRAPHIQUE ============ */}
-      {/* node 369:3998 — bloc 369:3999 (h 112) puis graphique 369:4020 à 24 px */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
-          {/* node 369:4000 */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
-            {/* node 369:4002 */}
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              {/* Chiffre héros + variation. La maquette posait 40 px : à
-                  l'usage le bloc écrasait tout le haut de page, il descend à
-                  28 px et les mini-KPI suivent. */}
-              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <HeroAmount value={heroValue} size={28} />
-                {/* Montant de la variation PUIS son pourcentage entre
-                    parenthèses, comme le chiffre héros du dashboard : la somme
-                    gagnée ou perdue est ce qu'on lit d'abord, le ratio la
-                    replace dans l'échelle du compte. */}
-                {curve.length > 1 && (
-                  <span
-                    title="Variation sur la période affichée"
-                    style={{
-                      display: "inline-flex", alignItems: "center", gap: 6,
-                      fontSize: 13, fontWeight: 500, lineHeight: 1, color: deltaColor,
-                      whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums",
-                    }}
-                  >
-                    <span>{deltaAbs > 0 ? "+" : ""}{fmt(deltaAbs, false)}</span>
-                    {/* Sans base de calcul, la flèche seule : des parenthèses
-                        vides se liraient comme une valeur manquante. */}
-                    {deltaPct != null ? (
-                      <span style={{ display: "inline-flex", alignItems: "center" }}>
-                        <span>(</span>
-                        <DeltaIcon size={15} strokeWidth={1.75} style={{ margin: "0 1px" }} />
-                        <span>{deltaPct.toFixed(2)}%</span>
-                        <span>&nbsp;)</span>
-                      </span>
-                    ) : (
-                      <DeltaIcon size={15} strokeWidth={1.75} />
-                    )}
-                  </span>
-                )}
-              </div>
-
-              {/* 4 mini-KPI en ligne — brique partagée avec la page d'une firme */}
-              <div style={{ display: "flex", alignItems: "center", gap: 28, flexWrap: "wrap" }}>
-                {miniKpis.map(k => (
-                  <MiniKpi key={k.label} label={k.label} value={k.value} tone={k.tone} />
-                ))}
-              </div>
+        {/* L'identité reste sur le blanc de la carte ; les trois chiffres
+            partagent UNE zone à la couleur de la maison, coupée par des filets
+            de leur encre — une seule pièce, pas trois tuiles. */}
+        <dl style={{
+          flex: "2 1 480px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+          rowGap: 14, margin: 0, minWidth: 0, padding: "20px 24px", boxSizing: "border-box",
+          background: heroBg, color: heroInk,
+        }}>
+          {kpiCards.map((k, i) => (
+            <div key={k.label} style={{
+              borderLeft: i > 0 ? `1px solid color-mix(in srgb, ${heroInk} 22%, transparent)` : "none",
+              paddingLeft: i > 0 ? 20 : 0, paddingRight: 20,
+              display: "flex", flexDirection: "column", justifyContent: "flex-end", gap: 3, minWidth: 0,
+            }}>
+              <dt style={{ ...TYPE.caption2, textTransform: "uppercase", opacity: 0.72 }}>{k.label}</dt>
+              <dd style={{ ...TYPE.title2, ...TABULAR, margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {k.value}
+              </dd>
+              {k.sub && (
+                <dd style={{ ...TYPE.caption, ...TABULAR, margin: 0, opacity: 0.72, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {k.sub}
+                </dd>
+              )}
             </div>
+          ))}
+        </dl>
+      </section>
+
+      {/* ═══ 3. COURBE ═══
+          Sur toute la largeur de la page, hors carte et à fond perdu à gauche
+          (`bleedLeft`) : c'est la pièce maîtresse, la serrer à côté des trades
+          la réduisait à une vignette. Les trades récents passent en bas. */}
+      <div>
+        <div style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12, rowGap: 8, minHeight: 32 }}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6, ...TYPE.callout, color: T.text, whiteSpace: "nowrap" }}>
+              Courbe du compte
+            </span>
+            <PeriodPills value={period} onChange={setPeriod} />
           </div>
 
-          {/* node 369:4014 */}
-          <PeriodPills value={period} onChange={setPeriod} />
-        </div>
+          {/* Chiffre héros + variation sur la période affichée. */}
+          <div style={{ display: "flex", alignItems: "baseline", flexWrap: "wrap", gap: 4, minHeight: 72, padding: "17px 0 18px", boxSizing: "border-box" }}>
+            <span style={{ ...TYPE.display, ...TABULAR, color: T.text, whiteSpace: "nowrap" }}>
+              {fmt(heroValue, false)}
+            </span>
+            {curve.length > 1 && (
+              <span title="Variation sur la période affichée" style={{ ...TYPE.label, ...TABULAR, color: deltaColor, whiteSpace: "nowrap" }}>
+                {deltaAbs > 0 ? "+" : ""}{fmt(deltaAbs, false)}
+                {deltaPct != null ? ` ${deltaAbs >= 0 ? "+" : "-"}${deltaPct.toFixed(2)}%` : ""}
+              </span>
+            )}
+          </div>
 
-        {/* node 369:4020 — inchangé */}
-        <PnlChart
-          points={curve}
-          others={otherSeries}
-          /* Vue « eval passés » agrégée : plusieurs comptes, donc pas de type
-             unique — on prend l'accent des agrégats. */
-          color={aggregatedAll ? AGGREGATE_CURVE_COLOR : accountBrandColor(account, firmById.get(account?.firm_id))}
-        />
+          <PnlChart
+            points={curve}
+            guides={chartGuides}
+            valueOffset={capital || 0}
+            /* Vue « eval passés » agrégée : plusieurs comptes, donc pas de type
+               unique — on prend l'accent des agrégats. */
+            color={aggregatedAll ? AGGREGATE_CURVE_COLOR : accountBrandColor(account, firmById.get(account?.firm_id))}
+          />
+        </div>
       </div>
 
-      {/* Contrat du compte — entre la courbe et le calendrier, parce qu'il
-          répond à la question que la courbe fait naître : « et alors, où j'en
-          suis par rapport à ce que la firme demande ? ». Réservé aux comptes de
-          prop firm : un compte live n'a ni cible à atteindre ni retrait à
-          demander, et la carte y serait vide.
-          Absente aussi de la vue agrégée des eval passés, qui porte plusieurs
-          comptes et donc plusieurs contrats. */}
-      {!isArchivedView && account && (type === "eval" || type === "funded") && (
+      {/* ═══ 4. OBJECTIFS ═══
+          Réservés aux comptes de prop firm : un compte live n'a ni cible à
+          atteindre ni retrait à demander. Absents aussi de la vue agrégée des
+          eval passés, qui porte plusieurs comptes et donc plusieurs contrats. */}
+      {showContract && (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <ContractCard
             funded={type === "funded"}
-            sizeLabel={typeLabel}
             firmName={firmById.get(account.firm_id)?.name}
+            since={contractSince}
             capital={capital}
             contract={contract}
             objectives={objectives}
@@ -790,22 +794,17 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
             onPassFunded={passFunded}
           />
           {passError && (
-            <div style={{ fontSize: 12, color: T.red }}>{passError}</div>
+            <div style={{ ...TYPE.label, color: T.red }}>{passError}</div>
           )}
         </div>
       )}
 
-      {/* Calendrier du mois, juste après la courbe : il prolonge la lecture du
-          graphique (« quand ») avant que les statistiques ne donnent le
-          « combien ». Il porte les trades du compte affiché (ou du filtre, en
-          vue archivée) et s'ouvre sur le dernier mois tradé. */}
-      <MonthCalendar
-        trades={accountTrades}
-        title="Calendrier du mois"
-        onDayClick={!isArchivedView ? () => setPage?.("trades") : undefined}
-      />
-
-      {/* ================= STATISTIQUES (node 369:4167) ================= */}
+      {/* ================= CALENDRIER + STATISTIQUES (node 369:4167) =========
+          Côte à côte : le calendrier dit « quand », les statistiques
+          « combien », et les deux décrivent la même période — les poser l'un
+          sous l'autre obligeait à faire défiler pour les comparer. Le
+          calendrier porte les trades du compte affiché (ou du filtre, en vue
+          archivée) et s'ouvre sur le dernier mois tradé. */}
       <StatsSection
         stats={stats}
         periodStats={periodStats}
@@ -813,34 +812,22 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
         balance={balance}
         expanded={statsExpanded}
         onToggle={() => setStatsExpanded(v => !v)}
+        calendar={
+          <MonthCalendar
+            trades={accountTrades}
+            title="Performance journalière"
+            onDayClick={!isArchivedView ? () => setPage?.("trades") : undefined}
+          />
+        }
       />
 
-      {/* ============ LISTE DES TRADES (node 370:4630, épurée) ============ */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-        {/* Le titre porte le compte de trades, et « Voir plus » déplie la liste
-            sur place — même comportement que la page d'une firme. */}
-        <SectionTitle
-          action={
-            sortedTrades.length > 12 ? (
-              <SectionAction onClick={() => setAllTradesShown(v => !v)}>
-                {allTradesShown ? "Voir moins" : "Voir plus"}
-              </SectionAction>
-            ) : null
-          }
-        >
-          <span style={{ display: "inline-flex", alignItems: "baseline", gap: 8 }}>
-            <span>Trades</span>
-            <span style={{ fontSize: 20, fontWeight: 400, color: T.text, opacity: 0.4 }}>{stats.total}</span>
-          </span>
-        </SectionTitle>
-
-        <TradesList
-          trades={shownTrades}
-          strategies={strategies}
-          tradeStrategies={tradeStrategies}
-          empty="Aucun trade sur ce compte."
-        />
-      </div>
+      {/* Les derniers trades, en pied de page : la courbe a pris toute la
+          largeur, ils ne la bordent plus. */}
+      <RecentTradesCard
+        trades={sortedTrades}
+        onOpen={() => setPage?.("trades")}
+        onMore={!isArchivedView ? () => setPage?.("trades") : undefined}
+      />
 
       {confirmDelete && account && (
         <ConfirmModal
@@ -877,16 +864,23 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
  * L'encre posée dessus est `textInverted` et non `onSolid` : l'aplat est celle
  * du thème, qui s'inverse en sombre, et la lettre doit s'inverser avec lui.
  */
-function pillActionStyle(solid = false) {
+/* Actions de la barre en icône seule (le libellé passe en infobulle), dans
+   la même pastille ronde que la corbeille qui ferme la barre : trois
+   boutons de même forme, l'action se lit à l'icône. */
+function pillActionStyle() {
   return {
-    display: "inline-flex", alignItems: "center", gap: 6,
-    padding: "8px 16px", minHeight: 34, borderRadius: 999,
-    border: solid ? "none" : `1px solid ${T.border}`,
-    background: solid ? T.text : T.white,
-    color: solid ? T.textInverted : T.text,
-    fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit",
+    display: "inline-flex", alignItems: "center", justifyContent: "center",
+    width: 34, height: 34, padding: 0, borderRadius: 999,
+    border: `1px solid ${T.border}`, background: T.white, color: T.textMut,
+    cursor: "pointer", fontFamily: "inherit",
+    transition: "color 120ms var(--ease-out, ease)",
   };
 }
+
+const hoverGhost = {
+  onMouseEnter: (e) => { e.currentTarget.style.color = T.text; },
+  onMouseLeave: (e) => { e.currentTarget.style.color = T.textMut; },
+};
 
 /* ---------------------------------------------------------------------------
    Rattachement du compte à une prop firm.
@@ -936,10 +930,12 @@ function LinkFirmMenu({ account, firms = [], onLinked, onCreateFirm }) {
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-label={linked ? "Changer de prop firm" : "Relier à une prop firm"}
+        title={linked ? "Changer de prop firm" : "Relier à une prop firm"}
         style={pillActionStyle()}
+        {...hoverGhost}
       >
-        <Link2 size={13} strokeWidth={1.75} />
-        {linked ? "Changer de prop firm" : "Relier à une prop firm"}
+        <Link2 size={14} strokeWidth={1.75} />
       </button>
 
       <Popover
@@ -1036,7 +1032,7 @@ function firmOptionStyle(active) {
    montre que 4 lignes par carte ; « Voir plus » déplie la totalité des mesures
    déjà calculées par la page (aucune statistique n'est perdue).
    ------------------------------------------------------------------------- */
-function StatsSection({ stats, periodStats, capital, balance, expanded, onToggle }) {
+function StatsSection({ stats, periodStats, capital, balance, expanded, onToggle, calendar = null }) {
   const money = (v) => fmt(v);
   const num = (v, dec = 2) => Number(v).toFixed(dec);
   const mins = (m) => {
@@ -1113,20 +1109,100 @@ function StatsSection({ stats, periodStats, capital, balance, expanded, onToggle
     groups[1].rows.splice(1, 0, { label: "Capital", value: fmtNoCents(capital) });
   }
 
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <SectionTitle
-        action={<SectionAction onClick={onToggle}>{expanded ? "Voir moins" : "Voir plus"}</SectionAction>}
-      >
-        Statistiques
-      </SectionTitle>
-      {/* Quatre colonnes en desktop ; globals.css les ramène à deux sous 767 px
-          (règle générique sur `repeat(4`), puis à une seule sur mobile étroit. */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 12, alignItems: "stretch" }}>
-        {groups.map(g => (
-          <StatsCard key={g.title} title={g.title} rows={g.rows} expanded={expanded} />
+  /* Une seule carte de tuiles plutôt que quatre colonnes de lignes : posée à
+     côté du calendrier, elle n'a plus la largeur de quatre cartes, et une
+     tuile (libellé au-dessus, chiffre en grand) se lit d'un coup d'œil là où
+     une ligne libellé…valeur obligeait à suivre la ligne du regard.
+     Douze mesures d'abord — celles qu'on vient chercher —, « Voir plus »
+     déplie toutes les autres, déjà calculées. */
+  const byLabel = new Map(groups.flatMap(g => g.rows).map(r => [r.label, r]));
+  const pick = (key) => byLabel.get(t(key));
+  const tone = (v) => (v > 0 ? T.pnlPos : v < 0 ? T.pnlNeg : undefined);
+  const featured = [
+    pick("accountsPage.totalTradesL"),
+    { label: `${t("accountsPage.winners")} / ${t("accountsPage.losers")}`, value: `${stats.wins} / ${stats.losses}` },
+    { ...pick("accountsPage.totalPnL"), value: fmt(stats.pnl, true), color: tone(stats.pnl) },
+    pick("accountsPage.avgWinner"),
+    pick("accountsPage.avgLoser"),
+    pick("accountsPage.expectancyL"),
+    pick("accountsPage.bestTrade"),
+    pick("accountsPage.worstTrade"),
+    pick("accountsPage.maxDrawdown"),
+    pick("accountsPage.profitFactor"),
+    pick("accountsPage.winRateL"),
+    pick("accountsPage.avgHoldWin"),
+  ].filter(Boolean);
+  const taken = new Set([...featured.map(r => r.label), t("accountsPage.winners"), t("accountsPage.losers"), t("accountsPage.totalPnL")]);
+  const tiles = expanded ? [...featured, ...[...byLabel.values()].filter(r => !taken.has(r.label))] : featured;
+  const COLS = 3;
+  const lastRowStart = tiles.length - (tiles.length % COLS || COLS);
+
+  const statsCard = (
+    <div style={{ ...CARD, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 14, height: "100%", boxSizing: "border-box" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 32, flexWrap: "wrap" }}>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, ...TYPE.callout, color: T.text, flex: 1 }}>
+          Statistiques
+        </span>
+        <span style={{ ...TYPE.label, color: T.textMut }}>
+          {stats.total} trade{stats.total > 1 ? "s" : ""}
+        </span>
+        {/* Simple : les douze mesures qu'on vient chercher ; Avancé : toutes
+            celles déjà calculées. Deux états nommés plutôt que « Voir plus » :
+            on sait d'avance ce qu'on va obtenir. */}
+        {/* Onglets en texte soulignés, comme le filtre de la page Comptes. */}
+        <div role="group" aria-label="Niveau de détail" style={{ display: "inline-flex", alignItems: "stretch", gap: 18 }}>
+          {[["simple", "Simple", false], ["advanced", "Avancé", true]].map(([id, label, on]) => {
+            const active = expanded === on;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => { if (!active) onToggle(); }}
+                style={{
+                  ...TYPE.label, height: 32, padding: 0, border: "none", cursor: "pointer",
+                  fontFamily: "inherit", background: "transparent",
+                  color: active ? T.text : T.textMut, boxShadow: active ? `inset 0 -2px 0 ${T.text}` : "none",
+                }}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {/* Les rangées se partagent la hauteur de la carte (`1fr`) : posée à
+          côté du calendrier, elle en prend la hauteur sans laisser de vide en
+          bas. `repeat(3` : globals.css le ramène à deux colonnes sur mobile. */}
+      <div style={{
+        flex: 1, display: "grid", gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))`,
+        gridAutoRows: "1fr", columnGap: 36,
+      }}>
+        {tiles.map((r, i) => (
+          <div key={r.label} style={{
+            display: "flex", flexDirection: "column", justifyContent: "center", gap: 4,
+            padding: "10px 0", minHeight: 36, minWidth: 0,
+            borderBottom: i < lastRowStart ? `1px solid ${HAIRLINE}` : "none",
+          }}>
+            <span style={{ ...TYPE.label, color: T.textMut, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {r.label}
+            </span>
+            <span style={{ ...TYPE.title3, ...TABULAR, color: r.color || T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {r.value}
+            </span>
+          </div>
         ))}
       </div>
+    </div>
+  );
+
+  /* Les statistiques à gauche, le calendrier à droite, dans le rapport 5 / 6
+     et à la même hauteur (`stretch`). Sous ~880 px, le `flex-wrap` passe le
+     calendrier dessous. */
+  return (
+    <div style={{ display: "flex", gap: 20, flexWrap: "wrap", alignItems: "stretch" }}>
+      <div style={{ flex: "5 1 400px", minWidth: 0 }}>{statsCard}</div>
+      {calendar && <div style={{ flex: "6 1 440px", minWidth: 0 }}>{calendar}</div>}
     </div>
   );
 }

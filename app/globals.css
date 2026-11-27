@@ -929,7 +929,10 @@ html, body, * { scrollbar-width: thin; scrollbar-color: rgba(0,0,0,0.18) transpa
    au clic souris), donc aucune gêne esthétique à la souris tout en restant
    conforme WCAG 2.4.7. */
 :focus-visible {
-  outline: 2px solid var(--color-info);
+  /* Gris d'encre et non le violet d'information : l'anneau reste là pour
+     qui navigue au clavier (WCAG 2.4.7), sans tacher l'interface d'une couleur
+     qui n'appartient à aucun de ses éléments. */
+  outline: 2px solid color-mix(in srgb, var(--color-text) 30%, transparent);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -1339,8 +1342,12 @@ select:focus-visible {
      sont des aplats sans cadre (components/ui/form.jsx), cet anneau est le SEUL
      signal qui désigne le champ actif — il doit parler la langue du site, pas
      celle d'un message système. Et il n'y a plus de `border-color` à changer :
-     il n'y a plus de bordure. */
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+     il n'y a plus de bordure.
+
+     Plus d'anneau du tout désormais : les champs portent leur propre signal
+     de focus, neutre (components/ui/form.jsx — la ligne ou le filet qui
+     fonce). Un anneau coloré en plus revenait à chaque clic. */
+  box-shadow: none;
 }
 
 /* === Liens (<a>) : transition couleur fluide === */
@@ -1658,23 +1665,6 @@ img, canvas {
 }
 th:hover > .tao-col-grip { opacity: 0.55; }
 
-/* Barre de records de haut de page (Stratégies) : quatre colonnes espacées.
-   Sous 720 px elles passent en 2×2, avec un écart resserré ; sous 420 px, une
-   par ligne. */
-@media (max-width: 720px) {
-  .tao-kpi-cards { gap: 20px 32px !important; }
-  .tao-kpi-cards > * { flex: 1 1 calc(50% - 32px) !important; }
-  /* Le bouton de création partage la rangée : en 2x2 il reprend sa taille
-     naturelle et son décalage de calage disparaît. */
-  .tao-kpi-cards > button:last-child {
-    flex: 0 0 auto !important;
-    margin-top: 0 !important;
-  }
-}
-@media (max-width: 420px) {
-  .tao-kpi-cards > * { flex: 1 1 100% !important; }
-}
-
 /* === Icônes non cliquables DANS un bouton ===
    Un clic au centre d'un bouton tombe sur son icône, pas sur le bouton. Quand
    un gestionnaire teste la cible — ou quand l'icône est un SVG posé au milieu
@@ -1921,21 +1911,6 @@ button img,
   .tao-eloq-follow { grid-template-columns: minmax(0, 1fr) !important; }
 }
 
-/* Daily flow : trois carrés + résumé sur une rangée. En dessous de 1024 px les
-   carrés (3 × 240) ne laissent plus rien au résumé : il passe dessous, et les
-   carrés vont à la ligne plutôt que de déborder. */
-@media (max-width: 1023px) {
-  .tao-day-head { grid-template-columns: minmax(0, 1fr) !important; }
-  .tao-day-head > [role="tablist"] { flex-wrap: wrap; }
-}
-
-/* Tableau de bord : trois colonnes en desktop. Sous 1280 px, un tiers ne tient
-   plus le calendrier lisible (cases sous 40 px) : on passe à une colonne, dans
-   l'ordre des colonnes — chacune garde ses deux blocs ensemble. */
-@media (max-width: 1279px) {
-  .tao-dash-cols { grid-template-columns: minmax(0, 1fr) !important; row-gap: 48px !important; }
-}
-
 /* Cases du calendrier P&L du tableau de bord. Le seuil se lit sur la CASE et
    non sur la fenêtre : à 1440 px la case fait ~45 px (trois colonnes), à
    1200 px elle en fait le double (une seule). Une media query se tromperait
@@ -1952,10 +1927,10 @@ button img,
   .tao-dash-day-pct { display: none; }
 }
 
-/* Lectures croisées du tableau de bord : deux colonnes, une seule quand la
-   moitié de page ne tient plus les libellés de confluence. */
+/* Tête du tableau de bord : calendrier (deux tiers) et trades récents côte à
+   côte ; empilés quand le tiers ne tient plus les colonnes de la liste. */
 @media (max-width: 1023px) {
-  .tao-dash-insights { grid-template-columns: minmax(0, 1fr) !important; }
+  .tao-dash-main { grid-template-columns: minmax(0, 1fr) !important; }
 }
 
 /* Journal : notes à gauche / trades à droite, empilés quand la liste de trades

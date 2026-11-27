@@ -37,7 +37,8 @@ import { useUndo } from "@/lib/contexts/UndoContext";
 import { getLocalDateString } from "@/lib/dateUtils";
 import { t, useLang } from "@/lib/i18n";
 import { T as BaseT } from "@/lib/ui/tokens";
-import { Field as DAField, Modal as DAModal, FIELD as DA_FIELD } from "@/components/ui/form";
+import { Field as DAField, Modal as DAModal, FIELD as DA_FIELD, PreviewLine, PreviewRule } from "@/components/ui/form";
+import { TYPE, TABULAR } from "@/lib/ui/type";
 import { FIELD_BG as DA_FIELD_BG } from "@/lib/ui/tokens";
 
 export const BLUEPRINT_STORAGE_KEY = "tao_blueprints";
@@ -509,8 +510,61 @@ function Wizard({ initial, onSave, onClose }) {
   const setMilestones = (fn) => set({ milestones: fn([...(draft.milestones || [])]) });
   const setTasks = (fn) => set({ tasks: fn([...(draft.tasks || [])]) });
 
+  /* L'aperçu tient le plan entier pendant qu'on n'en voit qu'une clé : à
+     l'étape « Récompenses », l'objectif et ses jalons sont cinq écrans plus
+     haut, et c'est d'eux que dépend ce qu'on écrit. La vignette prend la
+     couleur de l'étape courante, comme le fil d'étapes au-dessus des champs. */
+  const cat = getCat(draft.category);
+  const draftTitle = (draft.title || "").trim();
+  const draftMarkers = [...(draft.milestones || [])]
+    .filter(m => (m.label || "").trim())
+    .sort((a, b) => a.atPct - b.atPct);
+  const draftTasks = (draft.tasks || []).filter(tk => (tk.label || "").trim());
+  const rewardsSet = draftMarkers.filter(m => (m.reward || "").trim()).length;
+  const muted = { color: T.textMut, fontWeight: 400 };
+  const preview = (
+    <>
+      <div style={{
+        width: 48, height: 48, borderRadius: "50%", flexShrink: 0,
+        background: `color-mix(in srgb, ${pillar.color} 12%, transparent)`, color: pillar.color,
+        display: "inline-flex", alignItems: "center", justifyContent: "center",
+      }}>
+        <pillar.icon size={20} strokeWidth={1.75} />
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <div style={{ ...TYPE.title3, color: draftTitle ? T.text : T.textMut, overflowWrap: "anywhere" }}>
+          {draftTitle || "Votre objectif"}
+        </div>
+        <div style={{ ...TYPE.label, color: T.textSub }}>{`Clé ${step + 1}/5 · ${pillar.title}`}</div>
+      </div>
+      <PreviewRule />
+      <PreviewLine label="Catégorie · échéance">
+        <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", flexShrink: 0, background: cat.color }} />
+        {cat.label} · {draft.deadline ? fmtDate(draft.deadline) : <span style={muted}>sans échéance</span>}
+      </PreviewLine>
+      <PreviewLine label={`Marqueurs · ${draftMarkers.length}`}>
+        {draftMarkers.length
+          ? <span style={{ ...TABULAR }}>{draftMarkers.map(m => `${m.atPct} %`).join(" · ")}</span>
+          : <span style={muted}>Aucun jalon</span>}
+      </PreviewLine>
+      <PreviewLine label="Étapes concrètes">
+        {draftTasks.length
+          ? `${draftTasks.length} étape${draftTasks.length > 1 ? "s" : ""}`
+          : <span style={muted}>Aucune pour l&apos;instant</span>}
+      </PreviewLine>
+      <PreviewLine label="Récompenses">
+        {rewardsSet || (draft.finalReward || "").trim()
+          ? [
+              rewardsSet ? `${rewardsSet}/${draftMarkers.length} jalon${rewardsSet > 1 ? "s" : ""}` : null,
+              (draft.finalReward || "").trim() ? `arrivée : ${draft.finalReward.trim()}` : null,
+            ].filter(Boolean).join(" · ")
+          : <span style={muted}>À décider</span>}
+      </PreviewLine>
+    </>
+  );
+
   return (
-    <Modal onClose={onClose} maxWidth={640}>
+    <Modal onClose={onClose} maxWidth={640} preview={preview}>
       {/* Fil d'étapes */}
       <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "0 4px", marginBottom: 18 }}>
         {PILLARS.map((p, i) => (
@@ -732,9 +786,9 @@ function Field({ label, hint, children, style }) {
  * page d'un cran à chaque ouverture (la barre de défilement disparaît, la
  * largeur utile change).
  */
-function Modal({ children, onClose, maxWidth = 600 }) {
+function Modal({ children, onClose, maxWidth = 600, preview = undefined }) {
   return (
-    <DAModal title="Assistant de création de plan" onClose={onClose} width={maxWidth} bodyStyle={{ padding: 22 }}>
+    <DAModal title="Assistant de création de plan" onClose={onClose} width={maxWidth} bodyStyle={{ padding: 22 }} preview={preview}>
       {children}
     </DAModal>
   );

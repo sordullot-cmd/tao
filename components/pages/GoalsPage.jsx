@@ -11,7 +11,7 @@ import {
 import { getCurrencySymbol } from "@/lib/userPrefs";
 // Coquille de modale et boutons de la nouvelle DA (pages Comptes / Calendrier) :
 // le formulaire d'objectif s'y range plutôt que d'inventer sa propre fenêtre.
-import { ModalShell, PrimaryBtn } from "@/components/modals/AccountModals";
+import { PreviewSheet, PreviewLine, PrimaryBtn } from "@/components/modals/AccountModals";
 import { useTrades, useTradingAccounts } from "@/lib/hooks/useTradeData";
 import { isFailedAccount } from "@/lib/accountContracts";
 import { useCloudState } from "@/lib/hooks/useCloudState";
@@ -35,7 +35,9 @@ import { T as BaseT } from "@/lib/ui/tokens";
 import { dotRing } from "@/lib/ui/color";
 import { PALETTE, PALETTE_DARK, GREY } from "@/lib/ui/palette";
 import { Field as DAField, FIELD as DA_FIELD } from "@/components/ui/form";
-import { FIELD_BG as DA_FIELD_BG, WRITING_BG as DA_WRITING_BG } from "@/lib/ui/tokens";
+import { FIELD_BG as DA_FIELD_BG, WRITING_BG as DA_WRITING_BG, HAIRLINE } from "@/lib/ui/tokens";
+import { TYPE, TABULAR } from "@/lib/ui/type";
+import { CELL_TITLE } from "@/components/ui/da";
 import { FIELD_FOCUS_RING as DA_FOCUS_RING } from "@/components/ui/form";
 // `bg` local (#F5F5F5) = fond subtil : mappé sur la var de survol pour suivre le
 // thème sombre (BaseT.bg vaut #FFFFFF, ce qui ferait perdre le gris léger).
@@ -911,14 +913,73 @@ export default function GoalsPage({ embedded = false, registerCreate }) {
         champ conditionnel s'ouvrait. La modale reprend la coquille des pages
         Comptes / Calendrier (titre, corps défilant, pied d'action) et laisse la
         liste intacte derrière elle. L'enregistrement reste automatique. */}
-    {showForm && (
-      <ModalShell
+    {showForm && (() => {
+      /* L'aperçu de la fiche : l'objectif tel qu'il apparaîtra dans la liste,
+         qui suit la saisie. Créé, il montre aussi où il en est. */
+      const pvCat = CATEGORIES.find(c => c.id === form.category) || CATEGORIES[0];
+      const PvIcon = pvCat.icon;
+      const pvGoal = editingId ? goals.find(gg => gg.id === editingId) : null;
+      const pvProg = pvGoal ? compute(pvGoal) : null;
+      const pvPct = pvProg ? Math.round(pvProg.rawPct ?? pvProg.pct) : null;
+      const pvSource = AUTO_TYPES.find(a => a.id === form.autoType);
+      const pvRpg = rpgCategories.find(c => c.id === form.rpgCategory);
+      const pvDeadline = form.deadline
+        ? new Date(form.deadline + "T00:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })
+        : "Sur un an";
+      const pvUnit = form.autoType === "manual"
+        ? (form.unit === "custom" ? (form.customUnit || "") : (UNITS.find(u => u.id === form.unit)?.suffix || "").trim())
+        : form.autoType === HABIT_AUTO_TYPE ? "jours"
+        : pvSource?.unit === "$" ? getCurrencySymbol() : pvSource?.unit === "%" ? "%" : "";
+      const preview = (
+        <>
+          <div style={{
+            width: 48, height: 48, borderRadius: "50%", flexShrink: 0,
+            background: `color-mix(in srgb, ${pvCat.color} 14%, transparent)`, color: pvCat.color,
+            display: "inline-flex", alignItems: "center", justifyContent: "center",
+          }}>
+            <PvIcon size={20} strokeWidth={1.75} />
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+            <div style={{ ...TYPE.title3, color: form.label.trim() ? T.text : T.textMut, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {form.label.trim() || "Nouvel objectif"}
+            </div>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 6, ...TYPE.label, color: T.textSub }}>
+              <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", background: pvCat.color }} />
+              {pvCat.label}
+            </div>
+          </div>
+          {pvPct != null && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <span style={{ ...TYPE.title2, ...TABULAR, color: pvPct < 0 ? T.red : T.text }}>{pvPct} %</span>
+              <div style={{ height: 4, borderRadius: 999, background: T.white, overflow: "hidden" }}>
+                <div style={{ width: `${Math.max(0, Math.min(100, pvProg.pct))}%`, height: "100%", borderRadius: 999, background: pvCat.color, transition: "width var(--dur-slow) var(--ease-out)" }} />
+              </div>
+            </div>
+          )}
+          <div style={{ height: 1, background: HAIRLINE }} />
+          <PreviewLine label="Échéance">{pvDeadline}</PreviewLine>
+          {form.autoType !== HABIT_AUTO_TYPE && (
+            <PreviewLine label="Cible">
+              <span style={TABULAR}>{form.target !== "" && form.target != null ? `${form.target}${pvUnit ? ` ${pvUnit}` : ""}` : "—"}</span>
+            </PreviewLine>
+          )}
+          <PreviewLine label="Source de suivi">{pvSource?.label || "—"}</PreviewLine>
+          {pvRpg && (
+            <PreviewLine label="Objectif de l'année">
+              <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", background: pvRpg.color, flexShrink: 0 }} />
+              {pvRpg.label}
+            </PreviewLine>
+          )}
+        </>
+      );
+      return (
+      <PreviewSheet
+        preview={preview}
         title={editingId ? "Détail de l'objectif" : "Nouvel objectif"}
         subtitle={editingId
           ? "Les modifications sont enregistrées au fil de la saisie."
           : "Nomme l'objectif et donne-lui une cible : il apparaîtra dès qu'il sera mesurable."}
         onClose={close}
-        width={560}
         footer={
           <>
             <span style={{ marginRight: "auto", display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, color: T.textMut }}>
@@ -1220,8 +1281,9 @@ export default function GoalsPage({ embedded = false, registerCreate }) {
             </div>
           )}
         </GoalField>
-      </ModalShell>
-    )}
+      </PreviewSheet>
+      );
+    })()}
     </div>
   );
 }
@@ -1322,13 +1384,28 @@ function StatCell({ icon: Icon, label, subLabel, value, isLast }) {
   );
 }
 
+/* Un état, pas une pastille : un point de couleur et son libellé gris — la
+   grammaire des états du Daily flow. Les pastilles teintées faisaient de
+   chaque état un petit bouton posé sous le titre. */
+function StateDot({ color, title, children }) {
+  return (
+    <span title={title} style={{ display: "inline-flex", alignItems: "center", gap: 6, color: T.textSub, flexShrink: 0, whiteSpace: "nowrap" }}>
+      <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", background: color, flexShrink: 0 }} />
+      {children}
+    </span>
+  );
+}
+
 function TimelineSection({ title, rows, compute, unitOf, fmtVal, onEdit, onDelete, onDuplicate, onTogglePin, onSetPinnedOpen, onAdjustManual, onSetManual, onSubtasksChange, doneSection, drag, setDrag, onDrop }) {
   return (
     /* 12 px entre les lignes : ce sont désormais des cartes, elles ont besoin
        d'un intervalle pour se lire comme des blocs distincts (2 px les
        recollait en un pavé continu). */
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      <div style={{ fontSize: 14, fontWeight: 600, color: T.text, letterSpacing: -0.1, padding: "0 16px 6px" }}>{title}</div>
+      {/* Titre de cellule de la fiche d'un compte et du Daily flow : en
+          retrait, pour que les cartes — et non leur intitulé — tiennent le
+          premier plan. */}
+      <div style={{ ...CELL_TITLE, padding: "0 4px 2px" }}>{title}</div>
       {rows.map(g => (
         <TimelineRow key={g.id} goal={g}
           compute={compute} unitOf={unitOf} fmtVal={fmtVal}
@@ -1514,7 +1591,7 @@ export function TimelineRow({ goal: g, compute, unitOf, fmtVal, onEdit, onDelete
             : "minmax(70px, 110px) minmax(0, 1fr) minmax(90px, 160px) minmax(110px, 160px) 124px",
           gap: nested ? 14 : 20,
           alignItems: "center",
-          padding: nested ? "12px 14px" : "18px 20px",
+          padding: nested ? "12px 14px" : "18px 24px",
           /* Chaque objectif est sa PROPRE carte blanche posée sur le fond gris
              de la page : au repos il est blanc, le survol et l'ouverture le
              teintent comme n'importe quelle ligne cliquable de l'app. Les
@@ -1537,28 +1614,30 @@ export function TimelineRow({ goal: g, compute, unitOf, fmtVal, onEdit, onDelete
         }}
       >
         {!nested && (
-          <div style={{ fontSize: 12, color: T.textMut, fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>{createdLabel}</div>
+          <div style={{ ...TYPE.caption, ...TABULAR, color: T.textMut }}>{createdLabel}</div>
         )}
 
         <div style={{ display: "flex", alignItems: "center", gap: nested ? 12 : 14, minWidth: 0 }}>
-          {/* Icon bubble — fond plein à la couleur de la catégorie,
-              icône en blanc pour le contraste. */}
+          {/* Vignette : voile de la couleur de la catégorie, glyphe dans cette
+              même couleur — celle des cartes d'objectif de l'année juste
+              au-dessus. L'aplat plein à 80 % avec un glyphe blanc était le seul
+              disque saturé de la page et tirait l'œil avant le titre. */}
           <div style={{
             width: nested ? 26 : 34, height: nested ? 26 : 34, borderRadius: "50%",
-            background: isAchieved ? T.accentBg : `color-mix(in srgb, ${cat.color} 80%, transparent)`,
+            background: isAchieved ? T.accentBg : `color-mix(in srgb, ${cat.color} 14%, transparent)`,
             display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
-            color: isAchieved ? T.textMut : "#FFFFFF",
+            color: isAchieved ? T.textMut : cat.color,
           }}>
             <Ic size={nested ? 12 : 15} strokeWidth={2} />
           </div>
           <div style={{ minWidth: 0 }}>
             <div style={{
-              fontSize: nested ? 12.5 : 13, fontWeight: 600,
+              ...(nested ? TYPE.label : TYPE.body), fontWeight: 600,
               color: T.text,
               overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
               textDecoration: doneSection ? "line-through" : "none",
             }}>{g.label}</div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 5, fontSize: 11, color: T.textMut, overflow: "hidden", whiteSpace: "nowrap" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 5, ...TYPE.caption, color: T.textMut, overflow: "hidden", whiteSpace: "nowrap" }}>
               <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{cat.label}</span>
               {(() => {
                 /* La priorité ne se saisit plus (champ retiré du formulaire) :
@@ -1566,14 +1645,7 @@ export function TimelineRow({ goal: g, compute, unitOf, fmtVal, onEdit, onDelete
                    Seules celles posées du temps du champ restent visibles. */
                 const lv = g.level && g.level !== "normal" ? LEVELS.find(l => l.id === g.level) : null;
                 if (!lv) return null;
-                return (
-                  <span style={{
-                    fontSize: 10, fontWeight: 600,
-                    padding: "2px 8px", borderRadius: 999,
-                    color: lv.color,
-                    background: `color-mix(in srgb, ${lv.color} 10%, transparent)`,
-                  }}>{lv.label}</span>
-                );
+                return <StateDot color={lv.color}>{lv.label}</StateDot>;
               })()}
               {(g.subtasks || []).length > 0 && (() => {
                 const countAll = (arr) => arr.reduce((acc, s) => {
@@ -1586,34 +1658,25 @@ export function TimelineRow({ goal: g, compute, unitOf, fmtVal, onEdit, onDelete
                 }, { total: 0, done: 0 });
                 const { total, done } = countAll(g.subtasks);
                 return (
-                  <span style={{
-                    fontSize: 10, fontWeight: 600,
-                    padding: "2px 8px", borderRadius: 999,
-                    color: T.textSub, background: T.accentBg,
-                    display: "inline-flex", alignItems: "center", gap: 4,
-                  }}>
-                    <Check size={9} strokeWidth={2.5} />
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: T.textSub, ...TABULAR }}>
+                    <Check size={11} strokeWidth={2.5} aria-hidden />
                     {done}/{total}
                   </span>
                 );
               })()}
               {!isAchieved && pace ? (
-                <span title={pace.expectedPct > 0 && pace.expectedPct < 100 ? `Rythme attendu : ${pace.expectedPct}% à ce stade` : undefined}
-                  style={{
-                    fontSize: 10, fontWeight: 600,
-                    padding: "2px 8px", borderRadius: 999,
-                    color: pace.color, background: `color-mix(in srgb, ${pace.color} 10%, transparent)`,
-                    flexShrink: 0,
-                  }}>{pace.label}</span>
+                <StateDot color={pace.color} title={pace.expectedPct > 0 && pace.expectedPct < 100 ? `Rythme attendu : ${pace.expectedPct}% à ce stade` : undefined}>
+                  {pace.label}
+                </StateDot>
               ) : (atRisk && <span style={{ color: T.amber, marginLeft: 2, fontWeight: 600 }}>· à risque</span>)}
             </div>
           </div>
         </div>
 
-        <div style={{ fontSize: 12, color: T.text, fontWeight: 500 }}>
+        <div style={{ ...TYPE.label, color: T.text, fontWeight: 500 }}>
           {dueLabel}
           {dl !== null && !isAchieved && (
-            <div style={{ fontSize: 10, color: dl < 0 ? T.red : dl <= 3 ? T.amber : T.textMut, fontWeight: 500, marginTop: 4 }}>
+            <div style={{ ...TYPE.caption, ...TABULAR, color: dl < 0 ? T.red : dl <= 3 ? T.amber : T.textMut, marginTop: 4 }}>
               {dl < 0 ? `${Math.abs(dl)}j dépassée` : dl === 0 ? "aujourd'hui" : `${dl}j restants`}
             </div>
           )}
@@ -1672,7 +1735,7 @@ export function TimelineRow({ goal: g, compute, unitOf, fmtVal, onEdit, onDelete
                   }} />
               )}
               <div role="progressbar" aria-valuenow={Math.max(0, Math.min(100, Math.round(pct)))} aria-valuemin={0} aria-valuemax={100} aria-label={`Progression : ${Math.round(displayPct)}%`}
-                style={{ height: 3, background: T.accentBg, borderRadius: "var(--radius-field)", overflow: "hidden" }}>
+                style={{ height: 4, background: DA_FIELD_BG, borderRadius: 999, overflow: "hidden" }}>
                 {/* La barre porte la couleur de la CATÉGORIE de l'objectif — la
                     teinte exacte de son icône, pas une version assombrie — et
                     non plus son état : c'est elle qui dit de quoi on parle d'un
@@ -1761,11 +1824,13 @@ export function TimelineRow({ goal: g, compute, unitOf, fmtVal, onEdit, onDelete
              (plus de retrait de 16 px, qui l'aurait fait paraître plus étroit
              et détaché) et coins arrondis en bas seulement. */
           margin: nested ? "0 0 4px" : "0 0 8px",
-          padding: nested ? "8px 10px" : "4px 14px 12px",
-          background: T.accentBg,
+          padding: nested ? "8px 10px" : "8px 24px 16px",
+          /* Blanc et sous un filet, comme une bande de plus de la carte : le
+             gris d'avant en faisait un second bloc accroché dessous. */
+          background: nested ? T.accentBg : T.white,
           borderRadius: nested ? "var(--radius-card)" : "0 0 12px 12px",
           boxShadow: nested ? "none" : T.elevCard,
-          borderTop: `1px solid ${T.border}`,
+          borderTop: `1px solid ${HAIRLINE}`,
           marginTop: -2,
         }}>
           {!nested && <RoadmapStrip subtasks={subtasks} deadline={g.deadline} createdAt={g.createdAt || g.id} color={cat.color} />}

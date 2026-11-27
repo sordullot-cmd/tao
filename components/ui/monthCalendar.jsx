@@ -16,10 +16,12 @@
    ========================================================================== */
 
 import React from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { T } from "@/lib/ui/tokens";
+import { TYPE, TABULAR } from "@/lib/ui/type";
 import { t, useLang } from "@/lib/i18n";
 import { fmtInt } from "@/lib/ui/format";
-import { CARD, StepperPill, TILE_HOVER } from "@/components/ui/da";
+import { CARD, TILE_HOVER } from "@/components/ui/da";
 
 const WEEKDAY_KEYS = ["wd.monday", "wd.tuesday", "wd.wednesday", "wd.thursday", "wd.friday", "wd.saturday", "wd.sunday"];
 
@@ -81,6 +83,11 @@ export default function MonthCalendar({ trades = [], onDayClick, title = "Calend
   const firstDay = new Date(year, month, 1).getDay();
   const leading = firstDay === 0 ? 6 : firstDay - 1;   // semaine démarrée lundi
   const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const daysInPrev = new Date(year, month, 0).getDate();
+  /* Les jours des mois voisins complètent la première et la dernière semaine,
+     atténués : une grille trouée en début de mois se lisait comme des jours
+     manquants, alors que ce sont seulement d'autres mois. */
+  const trailing = (7 - ((leading + daysInMonth) % 7)) % 7;
 
   const DayCell = ({ day }) => {
     const iso = isoOf(year, month, day);
@@ -90,7 +97,7 @@ export default function MonthCalendar({ trades = [], onDayClick, title = "Calend
     const negative = pnl < 0;
 
     const bg = positive ? T.calPosSurface : negative ? T.calNegSurface : T.calEmptyBg;
-    const dayInk = positive ? T.calPosDay : negative ? T.calNegDay : T.calEmptyText;
+    const dayInk = count === 0 ? T.textSub : positive ? T.calPosDay : negative ? T.calNegDay : T.text;
     const amountInk = positive ? T.calPosText : negative ? T.calNegText : T.text;
     const clickable = count > 0 && typeof onDayClick === "function";
     const activate = clickable ? () => onDayClick(iso) : undefined;
@@ -107,19 +114,18 @@ export default function MonthCalendar({ trades = [], onDayClick, title = "Calend
           ? `${day} — ${fmtInt(pnl, true)}, ${count} ${count > 1 ? t("cal.tradesPlural") : t("cal.tradeSingular")}`
           : undefined}
         style={{
-          display: "flex", flexDirection: "column", justifyContent: "space-between",
-          gap: 4, height: 58, padding: 8, borderRadius: 8, background: bg,
+          display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+          gap: 4, height: 58, padding: 6, borderRadius: 8, background: bg,
           cursor: clickable ? "pointer" : "default", minWidth: 0,
           transition: "box-shadow var(--dur-fast) var(--ease-out)",
         }}
         onMouseEnter={clickable ? (e) => { e.currentTarget.style.boxShadow = TILE_HOVER; } : undefined}
         onMouseLeave={clickable ? (e) => { e.currentTarget.style.boxShadow = "none"; } : undefined}
       >
-        <span style={{ fontSize: 12, lineHeight: 1, color: dayInk }}>{day}</span>
+        <span style={{ ...TYPE.body, ...TABULAR, fontWeight: count > 0 ? 600 : 400, lineHeight: 1, color: dayInk }}>{day}</span>
         {count > 0 && (
           <span style={{
-            fontSize: 12, fontWeight: 500, lineHeight: 1, color: amountInk,
-            fontVariantNumeric: "tabular-nums",
+            ...TYPE.caption, ...TABULAR, lineHeight: 1, color: amountInk, maxWidth: "100%",
             overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
           }}>
             {fmtInt(pnl, true)}
@@ -129,37 +135,54 @@ export default function MonthCalendar({ trades = [], onDayClick, title = "Calend
     );
   };
 
+  const OtherMonthCell = ({ day }) => (
+    <div aria-hidden style={{
+      display: "flex", alignItems: "center", justifyContent: "center", height: 58,
+      ...TYPE.body, ...TABULAR, color: T.textMut, opacity: 0.45,
+    }}>
+      {day}
+    </div>
+  );
+
+  const navBtn = {
+    display: "inline-flex", alignItems: "center", justifyContent: "center",
+    width: 28, height: 28, borderRadius: 999, border: "none", background: "none",
+    color: T.textSub, cursor: "pointer", padding: 0,
+  };
+  const monthLabel = new Date(year, month).toLocaleString(locale, { month: "short", year: "numeric" });
+
   return (
-    <div style={{ ...CARD, display: "flex", flexDirection: "column", gap: 12 }}>
-      {/* En-tête : mois + total, navigation à droite */}
+    <div style={{ ...CARD, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 14, height: "100%", boxSizing: "border-box" }}>
+      {/* En-tête : titre et total du mois à gauche, navigation à droite. */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-        <span style={{ display: "inline-flex", alignItems: "baseline", gap: 8, minWidth: 0 }}>
-          <span style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.2, color: T.text }}>{title}</span>
-          <span style={{
-            fontSize: 14, fontWeight: 600, whiteSpace: "nowrap",
-            fontVariantNumeric: "tabular-nums",
-            color: monthPnL > 0 ? T.pnlPos : monthPnL < 0 ? T.pnlNeg : T.textSub,
-          }}>
-            {monthCount > 0 ? fmtInt(monthPnL, true) : "—"}
-          </span>
-          <span style={{ fontSize: 12, color: T.textMut, whiteSpace: "nowrap" }}>
-            {monthCount} {monthCount > 1 ? t("cal.tradesPlural") : t("cal.tradeSingular")}
-          </span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+          <span style={{ ...TYPE.callout, color: T.text }}>{title}</span>
+          {monthCount > 0 && (
+            <span style={{
+              ...TYPE.label, ...TABULAR, whiteSpace: "nowrap",
+              color: monthPnL > 0 ? T.pnlPos : monthPnL < 0 ? T.pnlNeg : T.textMut,
+            }}>
+              {fmtInt(monthPnL, true)}
+            </span>
+          )}
         </span>
-        <StepperPill
-          label={`${new Date(year, month).toLocaleString(locale, { month: "long" })} ${year}`}
-          onPrev={() => step(-1)}
-          onNext={() => step(1)}
-          prevLabel={t("cal.prevMonth")}
-          nextLabel={t("cal.nextMonth")}
-        />
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <button type="button" style={navBtn} onClick={() => step(-1)} aria-label={t("cal.prevMonth")}>
+            <ChevronLeft size={16} strokeWidth={1.75} />
+          </button>
+          <span style={{ ...TYPE.body, fontWeight: 500, color: T.text, minWidth: 72, textAlign: "center", textTransform: "capitalize" }}>
+            {monthLabel}
+          </span>
+          <button type="button" style={navBtn} onClick={() => step(1)} aria-label={t("cal.nextMonth")}>
+            <ChevronRight size={16} strokeWidth={1.75} />
+          </button>
+        </span>
       </div>
 
-      {/* En-têtes de jours — initiale seule, la case ne fait que 58 px */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(7,minmax(0,1fr))", gap: 6 }}>
         {WEEKDAY_KEYS.map(key => (
           <span key={key} style={{
-            fontSize: 11, lineHeight: 1, color: T.textMut, textAlign: "center",
+            ...TYPE.caption, color: T.textMut, textAlign: "center",
             textTransform: "capitalize", overflow: "hidden", whiteSpace: "nowrap",
           }}>
             {t(key).slice(0, 3)}
@@ -168,8 +191,9 @@ export default function MonthCalendar({ trades = [], onDayClick, title = "Calend
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(7,minmax(0,1fr))", gap: 6 }}>
-        {Array.from({ length: leading }, (_, i) => <div key={`lead-${i}`} aria-hidden />)}
+        {Array.from({ length: leading }, (_, i) => <OtherMonthCell key={`lead-${i}`} day={daysInPrev - leading + 1 + i} />)}
         {Array.from({ length: daysInMonth }, (_, i) => <DayCell key={i + 1} day={i + 1} />)}
+        {Array.from({ length: trailing }, (_, i) => <OtherMonthCell key={`trail-${i}`} day={i + 1} />)}
       </div>
     </div>
   );

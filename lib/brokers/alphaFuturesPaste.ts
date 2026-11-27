@@ -109,8 +109,18 @@ const parseStamp = (raw: string, dayFirst: boolean) => {
 
 /** Découpe une ligne collée. Les tabulations d'abord ; à défaut, 2+ espaces. */
 const splitCells = (line: string): string[] => {
-  const cells = line.includes("\t") ? line.split("\t") : line.split(/ {2,}/);
-  return cells.map((c) => c.trim()).filter((c) => c !== "");
+  const cells = (line.includes("\t") ? line.split("\t") : line.split(/ {2,}/))
+    .map((c) => c.trim()).filter((c) => c !== "");
+  if (cells.length >= 12) return cells;
+  /* Dernier recours : colonnes séparées d'UN espace. C'est ce que rend un
+     collage repassé par un terminal, un chat ou un éditeur qui convertit les
+     tabulations — l'instrument et les horodatages contiennent eux-mêmes des
+     espaces, on les reconnaît donc à leur forme plutôt qu'au séparateur.
+     Sans ce repli, toutes les lignes étaient rejetées sans explication. */
+  const m = line.trim().match(
+    /^(.+?)\s+(LONG|SHORT)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\d{1,2}\/\d{1,2}\/\d{4}\s+\d{1,2}:\d{2}:\d{2}(?:\.\d+)?(?:\s*[AaPp]\.?[Mm]\.?)?)\s+(\d{1,2}\/\d{1,2}\/\d{4}\s+\d{1,2}:\d{2}:\d{2}(?:\.\d+)?(?:\s*[AaPp]\.?[Mm]\.?)?)\s*$/i
+  );
+  return m ? m.slice(1) : cells;
 };
 
 const CSV_COLUMNS: Array<[string, (r: AlphaPasteRow) => string | number]> = [

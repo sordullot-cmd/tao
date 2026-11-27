@@ -14,10 +14,13 @@ import { createPortal } from "react-dom";
 import {
   Play, Plus, Pencil, Brain, Timer, Target, Moon, Sparkles, Coffee, BookOpen, Dumbbell, Lock,
 } from "lucide-react";
-import { T, FIELD_BG } from "@/lib/ui/tokens";
+import { T, FIELD_BG, HAIRLINE } from "@/lib/ui/tokens";
+import { TYPE } from "@/lib/ui/type";
 import { BTN } from "@/lib/ui/buttons";
 import { PALETTE } from "@/lib/ui/palette";
-import { CARD, CheckBox, Field, Input, Modal, PillButton, SectionTitle } from "@/components/ui/da";
+import { CARD, CELL_TITLE, CheckBox, Field, Input, Modal, PillButton, SPLIT, SPLIT_CELL } from "@/components/ui/da";
+import { PreviewLine, PreviewRule } from "@/components/ui/form";
+import { PAD, SectionHead } from "@/components/focus/focusUi";
 import { MODES, listSize, newId, sessionFromPreset, startSession } from "@/lib/focus/model";
 import { fmtDur } from "@/lib/focus/stats";
 
@@ -54,9 +57,53 @@ function PresetEditor({ preset, store, onSave, onDelete, onClose }) {
     onClose();
   };
 
+  /* L'aperçu de la fiche : la carte du preset telle qu'elle apparaîtra dans
+     la rangée de lancement, puis ce qu'elle engage — combien de temps, avec
+     quelle fermeté, contre quoi. C'est ce qu'on relit au moment de cliquer
+     « Démarrer », donc ce qu'il faut voir en le composant. */
+  const pvHue = PALETTE[color] || PALETTE.purple;
+  const PvIcon = PRESET_ICONS[icon] || Timer;
+  const pvMode = MODES[mode] || MODES.deep;
+  const pvMin = Math.max(0, Number(durationMin) || 0);
+  const pvLists = store.blocklists.filter(b => blocklistIds.includes(b.id));
+  const pvTargets = pvLists.reduce((n, b) => n + listSize(b), 0);
+  const preview = (
+    <>
+      <div style={{
+        width: 48, height: 48, borderRadius: "50%", flexShrink: 0,
+        background: `color-mix(in srgb, ${pvHue} 14%, transparent)`, color: pvHue,
+        display: "inline-flex", alignItems: "center", justifyContent: "center",
+      }}>
+        <PvIcon size={20} strokeWidth={1.75} />
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <div style={{ ...TYPE.title3, color: name.trim() ? T.text : T.textMut, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {name.trim() || "Nouveau preset"}
+        </div>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, ...TYPE.label, color: T.textSub }}>
+          <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", background: pvHue, flexShrink: 0 }} />
+          {pvMin ? fmtDur(pvMin * 60_000) : "Durée libre"}
+        </div>
+      </div>
+      <PreviewRule />
+      <PreviewLine label="Fermeté">
+        {pvMode.label}{pvMode.breaks ? ` · ${pvMode.breaks} pause${pvMode.breaks > 1 ? "s" : ""}` : " · sans pause"}
+      </PreviewLine>
+      <PreviewLine label="Listes coupées">
+        <span style={{ color: pvLists.length ? T.text : PALETTE.orange }}>
+          {pvLists.length ? pvLists.map(b => b.name).join(", ") : "Aucune"}
+        </span>
+      </PreviewLine>
+      {pvLists.length > 0 && (
+        <PreviewLine label="Cibles">{pvTargets} site{pvTargets > 1 ? "s" : ""} ou appli{pvTargets > 1 ? "s" : ""}</PreviewLine>
+      )}
+    </>
+  );
+
   return (
     <Modal
       open
+      preview={preview}
       title={preset ? "Modifier le preset" : "Nouveau preset"}
       onClose={onClose}
       onDelete={preset && onDelete ? () => { onDelete(preset.id); onClose(); } : undefined}
@@ -208,16 +255,20 @@ export default function SessionStart({ store, setStore, onStart, actionSlot }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       {actionSlot ? createPortal(newPreset, actionSlot) : newPreset}
-      <SectionTitle size="sm">Lancer une session</SectionTitle>
+      <SectionHead>Lancer une session</SectionHead>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 12 }}>
+      {/* Une seule carte coupée de filets plutôt qu'une grille de cartes : les
+          presets sont les cases d'un même choix, et c'est ainsi que le bandeau
+          d'un compte range ses mesures. `flex-wrap` décide seul du nombre de
+          colonnes, comme la grille `auto-fill` qu'il remplace. */}
+      <div style={SPLIT}>
         {store.presets.map(p => {
           const hue = PALETTE[p.color] || PALETTE.purple;
           const Icon = PRESET_ICONS[p.icon] || Timer;
           const picked = store.blocklists.filter(b => p.blocklistIds.includes(b.id));
           const targets = picked.reduce((s, b) => s + listSize(b), 0);
           return (
-            <div key={p.id} style={{ ...CARD, padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
+            <div key={p.id} style={{ ...SPLIT_CELL, flex: "1 1 220px", display: "flex", flexDirection: "column", gap: 12 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <span style={{
                   width: 34, height: 34, borderRadius: 10, display: "grid", placeItems: "center", flexShrink: 0,
@@ -226,10 +277,10 @@ export default function SessionStart({ store, setStore, onStart, actionSlot }) {
                   <Icon size={17} />
                 </span>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <div style={{ ...TYPE.callout, fontWeight: 600, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {p.name}
                   </div>
-                  <div style={{ fontSize: 12, color: T.textSub }}>
+                  <div style={{ ...TYPE.label, color: T.textSub }}>
                     {p.durationMin ? fmtDur(p.durationMin * 60_000) : "chrono libre"} · {MODES[p.mode].label}
                   </div>
                 </div>
@@ -241,13 +292,13 @@ export default function SessionStart({ store, setStore, onStart, actionSlot }) {
                 </button>
               </div>
 
-              <div style={{ fontSize: 12, color: T.textSub, minHeight: 32, lineHeight: 1.5 }}>
+              <div style={{ ...TYPE.label, color: T.textSub, minHeight: 32, lineHeight: 1.5 }}>
                 {picked.length
                   ? <>Coupe {picked.map(b => b.name).join(", ")} — {targets} cible{targets > 1 ? "s" : ""}.</>
                   : "Aucune liste : minuteur seul."}
               </div>
 
-              <PillButton variant="primary" onClick={() => launch(sessionFromPreset(p))} style={{ width: "100%" }}>
+              <PillButton variant="primary" onClick={() => launch(sessionFromPreset(p))} style={{ width: "100%", marginTop: "auto" }}>
                 <Play size={14} /> Démarrer
               </PillButton>
             </div>
@@ -257,23 +308,25 @@ export default function SessionStart({ store, setStore, onStart, actionSlot }) {
 
       {/* Session libre : replié par défaut, parce que le geste attendu est le
           clic sur un preset, pas la composition d'un réglage. */}
-      <div style={{ ...CARD, padding: 16 }}>
+      <div style={{ ...CARD, padding: PAD }}>
+        {/* Titrée en capitales grises comme une cellule : le déclencheur reste
+            un bouton, mais il annonce un bloc, il ne le crie pas. */}
         <button
           type="button"
           onClick={() => setOpen(v => !v)}
           style={{
             background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: "inherit",
-            fontSize: 13, fontWeight: 600, color: T.text, display: "flex", alignItems: "center", gap: 8,
+            ...CELL_TITLE, display: "flex", alignItems: "baseline", gap: 8,
           }}
         >
           Session libre
-          <span style={{ fontSize: 12, fontWeight: 400, color: T.textSub }}>
+          <span style={{ ...TYPE.caption, textTransform: "none", color: T.textSub }}>
             {open ? "" : "durée, listes et fermeté à la demande"}
           </span>
         </button>
 
         {open && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 14, marginTop: 14 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 14, marginTop: 16, paddingTop: 16, borderTop: `1px solid ${HAIRLINE}` }}>
             <Field label="Durée">
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                 {DURATION_CHIPS.map(min => (
@@ -313,12 +366,16 @@ export default function SessionStart({ store, setStore, onStart, actionSlot }) {
                       style={{
                         ...BTN.md, display: "inline-flex", alignItems: "center",
                         border: "none", cursor: "pointer", fontFamily: "inherit",
-                        background: on ? `color-mix(in srgb, ${hue} 16%, transparent)` : FIELD_BG,
-                        color: on ? hue : T.textSub,
-                        boxShadow: on ? `inset 0 0 0 1px ${hue}` : "none",
+                        /* Retenue = l'aplat des autres puces choisies, la
+                           couleur de la liste ne tient plus qu'au point. Un
+                           aplat teinté par liste faisait autant de couleurs
+                           vives que de listes cochées. */
+                        background: on ? FIELD_BG : "transparent",
+                        color: on ? T.text : T.textSub,
+                        boxShadow: on ? "none" : `inset 0 0 0 1px ${HAIRLINE}`,
                       }}
                     >
-                      <span style={{ width: 7, height: 7, borderRadius: 999, background: on ? hue : T.textMut }} />
+                      <span style={{ width: 6, height: 6, borderRadius: 999, background: on ? hue : T.textMut }} />
                       {b.name}
                     </button>
                   );
@@ -336,8 +393,11 @@ export default function SessionStart({ store, setStore, onStart, actionSlot }) {
                       key={id} type="button" onClick={() => setMode(id)} title={m.hint}
                       style={{
                         ...BTN.md, border: "none", cursor: "pointer", fontFamily: "inherit",
-                        background: on ? PALETTE[m.color] : FIELD_BG,
-                        color: on ? T.onSolid : T.textSub,
+                        /* Le cran retenu à l'encre, comme la durée juste
+                           au-dessus : deux rangées de puces, une seule façon
+                           de dire « choisi ». */
+                        background: on ? T.text : FIELD_BG,
+                        color: on ? T.textInverted : T.textSub,
                       }}
                     >
                       {m.label}
@@ -345,7 +405,7 @@ export default function SessionStart({ store, setStore, onStart, actionSlot }) {
                   );
                 })}
               </div>
-              <div style={{ fontSize: 12, color: T.textSub, marginTop: 8, lineHeight: 1.5 }}>{MODES[mode].hint}</div>
+              <div style={{ ...TYPE.label, color: T.textSub, marginTop: 8, lineHeight: 1.5 }}>{MODES[mode].hint}</div>
             </Field>
 
             <div>
@@ -368,8 +428,11 @@ export default function SessionStart({ store, setStore, onStart, actionSlot }) {
       {/* La confirmation du verrou : ce qu'on s'engage à tenir, en toutes
           lettres, avec le mot exact de ce qui devient impossible. */}
       {pending && (
+        /* `scrim` : c'est une décision, pas un réglage — rien à prévisualiser,
+           et la fiche à deux colonnes noierait la phrase qui engage. */
         <Modal
           open
+          scrim
           onClose={() => setPending(null)}
           title="Verrouiller cette session ?"
           footer={

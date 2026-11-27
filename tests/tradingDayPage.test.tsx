@@ -31,15 +31,14 @@ vi.mock("@/lib/hooks/useTradeNotes", () => ({
 vi.mock("@/lib/hooks/useDailySessionNotes", () => ({
   useDailySessionNotes: () => ({ notes: {}, setNote: async () => {} }),
 }));
-/* Le recap est le panneau de la page Trades en mode `panelOnly` ; il a ses
-   propres tests. Ici on vérifie seulement CE qu'on lui confie, et que ses
-   écritures remontent jusqu'au compteur. */
+/* Le recap est la page Trades embarquée ; elle a ses propres tests. Ici on
+   vérifie seulement CE qu'on lui confie, et que ses écritures remontent
+   jusqu'au compteur. */
 vi.mock("@/components/pages/TradesPage", () => ({
-  default: (p: { panelOnly?: boolean; panelTrade?: { _children?: { id: string }[] }; onRecapChange?: (e: unknown) => void; onPanelClose?: () => void }) => (
-    <aside aria-label="Trade panel" data-panel-only={String(!!p.panelOnly)} data-executions={String(p.panelTrade?._children?.length ?? 1)}>
+  default: (p: { embedded?: boolean; trades?: unknown[]; onRecapChange?: (e: unknown) => void }) => (
+    <section aria-label="Trades page" data-embedded={String(!!p.embedded)} data-trades={String(p.trades?.length ?? 0)}>
       <button type="button" onClick={() => p.onRecapChange?.({ type: "note", tradeId: "x1", text: "Entrée propre" })}>write note</button>
-      <button type="button" onClick={() => p.onPanelClose?.()}>close</button>
-    </aside>
+    </section>
   ),
 }));
 
@@ -80,39 +79,16 @@ describe("Page Journée", () => {
     expect(screen.getByText("2 not recapped")).toBeInTheDocument();
   });
 
-  it("fusionne les copies d'un ordre et ouvre le panneau Trades à droite de la liste", () => {
+  it("confie à la page Trades embarquée les exécutions brutes du jour, et compte ses revues", () => {
     render(<TradingDayPage trades={trades} accounts={accounts} />);
     fireEvent.click(tab(/Trade recap/));
-    const recaps = within(panel()).getAllByRole("button", { name: /Recap trade/ });
-    expect(recaps).toHaveLength(2);
-    // La base commune des listes : en-tête « Heure », et une ligne fusionnée annonce ses comptes.
-    expect(within(panel()).getByText("Heure")).toBeInTheDocument();
-    expect(within(panel()).getAllByText("2 comptes").length).toBeGreaterThan(0);
+    // Brutes : c'est la page Trades qui regroupe les copies d'un même ordre.
+    const list = within(panel()).getByRole("region", { name: "Trades page" });
+    expect(list).toHaveAttribute("data-embedded", "true");
+    expect(list).toHaveAttribute("data-trades", "3");
 
-    // Le plus récent en haut : NQ (fusionné, pris le premier) ferme la liste.
-    fireEvent.click(recaps[recaps.length - 1]);
-    const side = screen.getByRole("complementary", { name: "Trade panel" });
-    expect(side).toHaveAttribute("data-panel-only", "true");
-    expect(side).toHaveAttribute("data-executions", "2");
-    fireEvent.click(within(side).getByRole("button", { name: "write note" }));
+    fireEvent.click(within(list).getByRole("button", { name: "write note" }));
     expect(screen.getByText("1 not recapped")).toBeInTheDocument();
-    fireEvent.click(within(side).getByRole("button", { name: "close" }));
-    expect(screen.queryByRole("complementary", { name: "Trade panel" })).toBeNull();
-  });
-
-  it("ouvre le formulaire de revue d'un clic sur la ligne, et en déplie le détail", () => {
-    render(<TradingDayPage trades={trades} accounts={accounts} />);
-    fireEvent.click(tab(/Trade recap/));
-    const row = within(panel()).getByRole("button", { name: /ES/ });
-    expect(row).toHaveAttribute("aria-expanded", "false");
-
-    fireEvent.click(row);
-    expect(screen.getByRole("complementary", { name: "Trade panel" })).toHaveAttribute("data-executions", "1");
-    expect(row).toHaveAttribute("aria-pressed", "true");
-    expect(row).toHaveAttribute("aria-expanded", "true");
-    // Un second clic sur la même ligne referme, comme la commande en bout de ligne.
-    fireEvent.click(row);
-    expect(screen.queryByRole("complementary", { name: "Trade panel" })).toBeNull();
   });
 
   it("crée un set d'objectifs dans une modale et le note sur les trades", () => {

@@ -15,7 +15,8 @@ import { Plus, Pencil, ShieldOff, Infinity as InfinityIcon } from "lucide-react"
 import { T, FIELD_BG } from "@/lib/ui/tokens";
 import { TYPE } from "@/lib/ui/type";
 import { PALETTE } from "@/lib/ui/palette";
-import { CARD, IconButton, PillButton, SectionTitle } from "@/components/ui/da";
+import { CARD, IconButton, PillButton, SPLIT, SPLIT_CELL } from "@/components/ui/da";
+import { SectionHead, StateBadge } from "@/components/focus/focusUi";
 import { CATALOG_BY_ID } from "@/lib/focus/model";
 import BlocklistEditor from "./BlocklistEditor";
 
@@ -25,11 +26,11 @@ function Preview({ list }) {
     ...list.itemIds.map(id => CATALOG_BY_ID[id]?.name).filter(Boolean),
     ...list.custom.map(c => c.name || c.domain),
   ];
-  if (!names.length) return <span style={{ fontSize: 12, color: PALETTE.orange }}>Vide</span>;
+  if (!names.length) return <span style={{ ...TYPE.label, color: PALETTE.orange }}>Vide</span>;
   const shown = names.slice(0, 4).join(", ");
   const rest = names.length - 4;
   return (
-    <span style={{ fontSize: 12, color: T.textSub, lineHeight: 1.5 }}>
+    <span style={{ ...TYPE.label, color: T.textSub, lineHeight: 1.5 }}>
       {shown}{rest > 0 && ` +${rest}`}
     </span>
   );
@@ -82,15 +83,15 @@ export default function BlocklistsTab({ store, setStore, actionSlot }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       {actionSlot ? createPortal(newList, actionSlot) : newList}
-      <SectionTitle size="sm">Listes de blocage</SectionTitle>
+      <SectionHead>Listes de blocage</SectionHead>
 
       {store.blocklists.length === 0 ? (
-        <div style={{ ...CARD, padding: 26, display: "flex", flexDirection: "column", alignItems: "center", gap: 12, textAlign: "center" }}>
+        <div style={{ ...CARD, padding: "28px 24px", display: "flex", flexDirection: "column", alignItems: "center", gap: 12, textAlign: "center" }}>
           <div style={{ width: 48, height: 48, borderRadius: 999, background: FIELD_BG, display: "grid", placeItems: "center" }}>
             <ShieldOff size={22} color={T.brand} />
           </div>
-          <div style={{ fontSize: 16, fontWeight: 600, color: T.text }}>Aucune liste</div>
-          <div style={{ fontSize: 13, color: T.textSub, maxWidth: 420, lineHeight: 1.6 }}>
+          <div style={{ ...TYPE.headline, fontWeight: 600, color: T.text }}>Aucune liste</div>
+          <div style={{ ...TYPE.body, color: T.textSub, maxWidth: 420, lineHeight: 1.6 }}>
             Une liste dit ce qui devient inaccessible pendant une session. Composez-la
             maintenant, à froid : c&apos;est tout l&apos;intérêt du procédé.
           </div>
@@ -99,15 +100,17 @@ export default function BlocklistsTab({ store, setStore, actionSlot }) {
           </PillButton>
         </div>
       ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 12 }}>
+        /* Une carte coupée de filets, une cellule par liste : la grammaire du
+           bandeau d'un compte, et la même que les presets de l'onglet Session. */
+        <div style={SPLIT}>
           {store.blocklists.map(list => {
             const hue = PALETTE[list.color] || PALETTE.purple;
             const used = usedBy(list.id);
             return (
-              <div key={list.id} style={{ ...CARD, padding: 16, display: "flex", flexDirection: "column", gap: 10 }}>
+              <div key={list.id} style={{ ...SPLIT_CELL, flex: "1 1 260px", display: "flex", flexDirection: "column", gap: 10 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <span style={{ width: 9, height: 9, borderRadius: 999, background: hue, flexShrink: 0 }} />
-                  <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <span style={{ width: 8, height: 8, borderRadius: 999, background: hue, flexShrink: 0 }} />
+                  <span style={{ flex: 1, minWidth: 0, ...TYPE.callout, fontWeight: 600, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {list.name}
                   </span>
                   {/* Le compte de cibles vivait ici — il se lit déjà sous le
@@ -156,23 +159,18 @@ export default function BlocklistsTab({ store, setStore, actionSlot }) {
                       ne se change qu'à l'éditeur, où la conséquence est
                       expliquée. */}
                   {list.mode === "allow" && (
-                    <span style={{
-                      padding: "2px 8px", borderRadius: 999, fontSize: 11, fontWeight: 600,
-                      background: `color-mix(in srgb, ${PALETTE.orange} 14%, transparent)`, color: PALETTE.orange,
-                    }}>
-                      Seuls autorisés
-                    </span>
+                    <StateBadge color={PALETTE.orange}>Seuls autorisés</StateBadge>
                   )}
                 </div>
 
                 <Preview list={list} />
 
                 {used.length > 0 ? (
-                  <div style={{ fontSize: 11, color: T.textMut }}>
+                  <div style={{ ...TYPE.caption, color: T.textMut }}>
                     Utilisée par {used.join(", ")}
                   </div>
                 ) : list.always ? (
-                  <div style={{ fontSize: 11, color: T.textMut }}>
+                  <div style={{ ...TYPE.caption, color: T.textMut }}>
                     Aucun preset — elle s&apos;applique quand même, tout le temps.
                   </div>
                 ) : null}

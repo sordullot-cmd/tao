@@ -4,7 +4,8 @@ import React, { useMemo, useState } from "react";
 import { T, HAIRLINE } from "@/lib/ui/tokens";
 import { TYPE, TABULAR } from "@/lib/ui/type";
 import { PeriodPills } from "@/components/ui/da";
-import { Input, Modal, PillButton } from "@/components/ui/form";
+import { Input, Modal, PillButton, PreviewLine, PreviewRule } from "@/components/ui/form";
+import { Link2 } from "lucide-react";
 import { fmtMoney, fmtDay, pnlOf, sideOf, dayOf } from "@/components/study/tradeFormat";
 
 /* Au-delà, la liste s'arrête et invite à affiner : des milliers de lignes
@@ -48,12 +49,59 @@ export default function TradePicker({ trades, taken, onClose, onAdd }) {
   });
   const picked = [...selected];
 
+  /* L'aperçu résume la sélection, pas la liste : on coche en faisant défiler,
+     et les premiers cochés sortent vite de l'écran. Le P&L cumulé dit d'un
+     coup d'œil si l'on relie des réussites, des ratés ou un mélange. */
+  const pickedTrades = available.filter(tr => selected.has(String(tr.id)));
+  const pvPnl = pickedTrades.reduce((sum, tr) => sum + pnlOf(tr), 0);
+  const pvWins = pickedTrades.filter(tr => pnlOf(tr) > 0).length;
+  const n = pickedTrades.length;
+  const preview = (
+    <>
+      <div style={{
+        width: 48, height: 48, borderRadius: "50%", flexShrink: 0,
+        display: "inline-flex", alignItems: "center", justifyContent: "center",
+        background: T.white, color: n > 0 ? T.text : T.textMut,
+      }}>
+        <Link2 size={20} strokeWidth={1.75} />
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <div style={{ ...TYPE.title3, ...TABULAR, color: n > 0 ? T.text : T.textMut }}>
+          {n > 0 ? `${n} trade${n > 1 ? "s" : ""} choisi${n > 1 ? "s" : ""}` : "Aucun trade choisi"}
+        </div>
+        <div style={{ ...TYPE.label, ...TABULAR, color: T.textSub }}>
+          sur {available.length} disponible{available.length > 1 ? "s" : ""}
+        </div>
+      </div>
+      <PreviewRule />
+      <PreviewLine label="P&L cumulé">
+        {n > 0
+          ? <span style={{ ...TABULAR, color: pvPnl > 0 ? T.green : pvPnl < 0 ? T.red : T.textMut }}>{fmtMoney(pvPnl)}</span>
+          : <span style={{ color: T.textMut }}>—</span>}
+      </PreviewLine>
+      <PreviewLine label="Gagnants · perdants">
+        {n > 0 ? <span style={TABULAR}>{pvWins} · {n - pvWins}</span> : <span style={{ color: T.textMut }}>—</span>}
+      </PreviewLine>
+      <PreviewLine label="Sélection">
+        {n > 0
+          ? <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              {pickedTrades.slice(0, 3).map(tr => (
+                <span key={String(tr.id)}>{tr.symbol || "—"} <span style={{ color: T.textMut }}>· {fmtDay(dayOf(tr))}</span></span>
+              ))}
+              {n > 3 && <span style={{ color: T.textMut }}>et {n - 3} autre{n - 3 > 1 ? "s" : ""}</span>}
+            </span>
+          : <span style={{ color: T.textMut }}>Coche des trades dans la liste</span>}
+      </PreviewLine>
+    </>
+  );
+
   return (
     <Modal
       open
       title="Relier des trades"
       onClose={onClose}
       width={620}
+      preview={preview}
       footer={
         <>
           <PillButton variant="ghost" onClick={onClose}>Annuler</PillButton>

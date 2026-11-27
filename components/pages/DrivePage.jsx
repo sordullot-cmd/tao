@@ -17,7 +17,8 @@ import { T as BaseT } from "@/lib/ui/tokens";
 import { Skeleton, SkeletonCircle } from "@/components/ui/Skeleton";
 import { hasFinePointer } from "@/lib/ui/pointer";
 import { FIELD_BG as DA_FIELD_BG } from "@/lib/ui/tokens";
-import { Modal as DAModal, PillButton as DAPillButton, Field as DAField, Input as DAInput, FIELD_FOCUS_RING as DA_FOCUS_RING } from "@/components/ui/form";
+import { Modal as DAModal, PillButton as DAPillButton, Field as DAField, Input as DAInput, FIELD_FOCUS_RING as DA_FOCUS_RING, PreviewLine, PreviewRule } from "@/components/ui/form";
+import { TYPE } from "@/lib/ui/type";
 
 // Palette centralisée (valeurs = var(--color-*), dark-aware). Toutes les clés
 // utilisées ici (white, border, border2, text, textSub, textMut, accent,
@@ -3111,6 +3112,33 @@ function DocEditor({ doc, onClose, onSaved, onRenamed }) {
   );
 }
 
+/* En-tête commun aux aperçus Partager et Membres : ces deux fenêtres règlent
+   l'accès à un PROJET, et c'est lui qu'on doit reconnaître à gauche — ouvertes
+   depuis le menu contextuel, rien d'autre ne dit de quel projet il s'agit.
+   Le dossier ambre reprend celui de la carte du projet sur le canevas. */
+function ProjectPreviewHead({ project, subtitle }) {
+  return (
+    <>
+      <div style={{
+        width: 48, height: 48, borderRadius: "50%", flexShrink: 0,
+        background: `color-mix(in srgb, ${T.amber} 13%, transparent)`, color: T.amber,
+        display: "inline-flex", alignItems: "center", justifyContent: "center",
+      }}>
+        <Folder size={20} strokeWidth={1.75} />
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <div style={{ ...TYPE.title3, color: project?.name ? T.text : T.textMut, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {project?.name || "Projet sans nom"}
+        </div>
+        <div style={{ ...TYPE.label, color: T.textSub }}>{subtitle}</div>
+      </div>
+      <PreviewRule />
+    </>
+  );
+}
+
+const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
+
 /* â”€â”€â”€ Share Modal : gÃ©nÃ¨re un lien d'invitation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 function ShareModal({ project, onClose }) {
   const supabase = createClient();
@@ -3168,9 +3196,28 @@ function ShareModal({ project, onClose }) {
     if (token === tok) setToken(null);
   };
 
+  /* Le rôle choisi est relu ici en clair : les deux boutons du formulaire ne
+     disent pas, une fois le lien copié, ce que le destinataire pourra faire. */
+  const editorLinks = existingInvites.filter((i) => i.role === "editor").length;
+  const viewerLinks = existingInvites.length - editorLinks;
+  const sharePreview = (
+    <>
+      <ProjectPreviewHead project={project} subtitle="Invitation par lien" />
+      <PreviewLine label="Rôle accordé">
+        {role === "editor" ? "Éditeur — peut modifier" : "Lecteur — lecture seule"}
+      </PreviewLine>
+      <PreviewLine label="Liens actifs">
+        {existingInvites.length
+          ? [editorLinks && plural(editorLinks, "éditeur"), viewerLinks && plural(viewerLinks, "lecteur")].filter(Boolean).join(" · ")
+          : <span style={{ color: T.textMut, fontWeight: 400 }}>Aucun</span>}
+      </PreviewLine>
+      <PreviewLine label="Accès">Toute personne connectée qui a le lien</PreviewLine>
+    </>
+  );
+
   return (
     <>
-    <ModalShell title="Partager le projet" onClose={onClose}>
+    <ModalShell title="Partager le projet" onClose={onClose} preview={sharePreview}>
       <div style={{ display: "flex", flexDirection: "column", gap: 14, fontSize: 13 }}>
         <div>
           <label style={{ fontSize: 11, color: T.textMut, fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.4 }}>RÃ´le</label>
@@ -3298,9 +3345,34 @@ function MembersModal({ project, currentUserId, onClose }) {
     },
   });
 
+  /* Tant que la liste charge, l'aperçu le dit plutôt que d'annoncer « 0 membre »
+     — un projet n'en a jamais moins d'un, son propriétaire. */
+  const me = members.find((m) => m.user_id === currentUserId);
+  const editors = members.filter((m) => m.role === "editor").length;
+  const viewers = members.filter((m) => m.role === "viewer").length;
+  const roleName = { owner: "Propriétaire", editor: "Éditeur", viewer: "Lecteur" };
+  const membersPreview = (
+    <>
+      <ProjectPreviewHead
+        project={project}
+        subtitle={loading ? "Chargement…" : `${plural(members.length, "membre")} · ${members.length > 1 ? "partagé" : "privé"}`}
+      />
+      <PreviewLine label="Votre rôle">
+        {isOwner ? "Propriétaire" : (me ? roleName[me.role] || me.role : "—")}
+      </PreviewLine>
+      <PreviewLine label="Invités">
+        {loading
+          ? "—"
+          : (editors || viewers)
+            ? [editors && plural(editors, "éditeur"), viewers && plural(viewers, "lecteur")].filter(Boolean).join(" · ")
+            : <span style={{ color: T.textMut, fontWeight: 400 }}>Personne pour l&apos;instant</span>}
+      </PreviewLine>
+    </>
+  );
+
   return (
     <>
-    <ModalShell title="Membres" onClose={onClose}>
+    <ModalShell title="Membres" onClose={onClose} preview={membersPreview}>
       {loading ? (
         /* Trois lignes de membres : la modale garde sa hauteur au lieu de
            s'agrandir d'un coup quand la liste arrive. */
@@ -3368,12 +3440,11 @@ function MembersModal({ project, currentUserId, onClose }) {
 }
 
 /* â”€â”€â”€ Modal shell â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
-function ModalShell({ title, onClose, children }) {
+function ModalShell({ title, onClose, children, preview = undefined }) {
   return (
-    <DAModal open title={title} onClose={onClose} width={460} maxHeight="85vh">
-      {/* Le titre n'est plus dans le chrome (la DA n'y met qu'une poignee et les
-          actions) : il ouvre le contenu, la ou on le lit avant le formulaire. */}
-      <div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>{title}</div>
+    <DAModal open title={title} onClose={onClose} width={460} maxHeight="85vh" preview={preview}>
+      {/* Le titre est dans la colonne gauche de la fiche : le répéter en tête
+          du contenu le dirait deux fois. */}
       {children}
     </DAModal>
   );

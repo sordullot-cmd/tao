@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import { useCloudState } from "@/lib/hooks/useCloudState";
 import { useFirstLoad } from "@/lib/hooks/useFirstLoad";
-import { SkeletonScreen, SkeletonCard, SkeletonStats, SkeletonList, Skeleton } from "@/components/ui/Skeleton";
+import { SkeletonScreen, SkeletonCard, SkeletonList, Skeleton } from "@/components/ui/Skeleton";
 import { useAudioRecorder } from "@/lib/hooks/useAudioRecorder";
 import { useEloquenceAudio } from "@/lib/hooks/useEloquenceAudio";
 import CommunicationPage from "@/components/pages/CommunicationPage";
@@ -42,7 +42,11 @@ import {
   getTopicsFromBank, pickRandomTopic, todayKey, buildDailyAggregate, migrateEloquenceStore,
 } from "@/lib/eloquenceData";
 import { T } from "@/lib/ui/tokens";
-import { CARD, MiniKpi, PeriodPills, FIELD_BG, HAIRLINE, FIELD as DA_FIELD, FIELD_AREA as DA_FIELD_AREA } from "@/components/ui/da";
+import { TYPE, TABULAR } from "@/lib/ui/type";
+import {
+  CARD, PeriodPills, FIELD_BG, HAIRLINE, FIELD as DA_FIELD, FIELD_AREA as DA_FIELD_AREA,
+  CELL_TITLE, SPLIT, SPLIT_CELL,
+} from "@/components/ui/da";
 
 /* ─────────────── Helpers génériques ─────────────── */
 // Couleur d'un score 0–100.
@@ -79,7 +83,20 @@ function uid() {
 /* Styles partagés : carte sans bordure posée sur l'ombre douce `elevCard`,
    boutons à la métrique 12 px / Medium des autres pages, et aucune couleur en
    dur — `#fff` sur un aplat `T.text` devient invisible en thème sombre. */
-const card = { ...CARD, padding: 20, boxSizing: "border-box" };
+const card = { ...CARD, padding: "20px 24px", boxSizing: "border-box" };
+/* Bande pleine largeur d'une carte `SPLIT` : les blocs d'un même résultat
+   s'empilent séparés par le filet de la cellule, comme le formulaire d'ajout
+   de trade, au lieu de traits tirés à la main entre deux `div`. */
+const band = (extra) => ({ ...SPLIT_CELL, flex: "1 1 100%", display: "flex", flexDirection: "column", gap: 14, ...extra });
+/* Colonnes séparées d'un filet DANS une bande (repères, mesures). Même ruse
+   que `SPLIT_CELL` : le filet est une ombre à gauche de chaque colonne, et la
+   rangée déborde de 16 px puis rogne — la première colonne de chaque ligne
+   perd son trait au lieu d'en dessiner un contre le bord. Une carte dans la
+   carte aurait refait l'encadré teinté qu'on retire. */
+const COLS = { display: "flex", flexWrap: "wrap", rowGap: 16, margin: "0 -16px", overflow: "hidden" };
+const COL = { flex: "1 1 170px", minWidth: 0, padding: "0 16px", boxShadow: `-1px 0 0 ${HAIRLINE}`, display: "flex", flexDirection: "column", gap: 4 };
+// Point de couleur des pastilles d'état : la teinte dit le statut, le texte reste gris.
+const dot = (color) => ({ width: 6, height: 6, borderRadius: 999, background: color, flexShrink: 0 });
 const SURFACE = FIELD_BG;
 const pill = (active) => ({
   display: "inline-flex", alignItems: "center", gap: 6,
@@ -112,10 +129,12 @@ const field = { ...DA_FIELD, fontSize: 14 };
 /* Zone d'écriture : même taille, aplat plus dilué et rayon de zone. */
 const writing = { ...DA_FIELD_AREA, fontSize: 14 };
 const lead = { fontSize: 14, color: T.textSub, lineHeight: 1.5, margin: 0 };
-const sectionTitle = { fontSize: 14, fontWeight: 600, color: T.text, marginBottom: 8 };
-const metricBox = { flex: 1, minWidth: 120, borderRadius: 8, padding: "10px 12px", background: SURFACE };
-const metricLabel = { fontSize: 11, color: T.text, opacity: 0.5, fontWeight: 500 };
-const metricVal = { fontSize: 16, fontWeight: 600, color: T.text, marginTop: 2, fontVariantNumeric: "tabular-nums" };
+// Titres de bloc : les petites capitales grises du bandeau des comptes, pour
+// que le contenu tienne le premier plan plutôt que son étiquette.
+const sectionTitle = { ...CELL_TITLE, marginBottom: 8 };
+const metricBox = { ...COL, flex: "1 1 120px" };
+const metricLabel = CELL_TITLE;
+const metricVal = { ...TYPE.headline, ...TABULAR, color: T.text, marginTop: 2 };
 /* Carte sélectionnable (texte, virelangue, format…). Plate, posée sur le fond de
    champ plutôt qu'en relief : la page en aligne parfois une dizaine à la suite, et
    dix cartes qui flottent chacune sur leur ombre font un damier que l'œil ne trie
@@ -168,25 +187,28 @@ const SERIE_TONES = {
   accelerate: { fg: T.amber, bg: T.amberBg },
   articulate: { fg: T.blue,  bg: T.blueBg },
 };
-// Fond teinté d'un verdict, pour que le statut se voie avant d'être lu.
-const statusBg = (status) => ({ ok: T.greenBg, warn: T.amberBg, bad: T.redBg }[status] || SURFACE);
-/* Cible chiffrée d'un exercice, en pastille teintée : c'est la seule ligne de la
-   consigne qu'on relit en cours de route, elle ne doit pas se perdre dans le
-   gris du paragraphe. Bleu quand elle parle de débit — la couleur du repère. */
-const targetChip = (tone) => ({
-  display: "inline-flex", alignItems: "center", gap: 8, alignSelf: "flex-start",
-  fontSize: 13, fontWeight: 600, color: tone.fg, background: tone.bg,
-  borderRadius: 999, padding: "6px 12px",
+/* Cible chiffrée d'un exercice : c'est la seule ligne de la consigne qu'on
+   relit en cours de route. Elle se détache par son point de couleur (bleu quand
+   elle parle de débit — la couleur du repère) et un filet au-dessus, pas par un
+   aplat teinté : la pastille pleine criait plus fort que le texte à dire. */
+const targetChip = () => ({
+  display: "flex", alignItems: "center", gap: 8,
+  ...TYPE.body, fontWeight: 500, color: T.textSub,
+  paddingTop: 10, borderTop: `1px solid ${HAIRLINE}`,
 });
+function TargetLine({ tone, children }) {
+  return <div style={targetChip()}><span style={dot(tone.fg)} />{children}</div>;
+}
 
-/* Titre de bloc précédé de sa pastille de couleur : c'est ce qui donne à
-   l'onglet son rythme, et ce qui rattache chaque exercice à sa teinte. */
+/* Titre de bloc précédé de sa pastille de couleur : c'est ce qui rattache
+   chaque exercice à sa teinte. Le texte est un titre de cellule, pas un gros
+   titre gras — la consigne et les compteurs dessous tiennent le premier plan. */
 function BlockTitle({ color, children, right }) {
   return (
-    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
       <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-        <span style={{ width: 8, height: 8, borderRadius: 999, background: color, flexShrink: 0, alignSelf: "center" }} />
-        <span style={{ fontSize: 14, fontWeight: 600, color: T.text }}>{children}</span>
+        <span style={dot(color)} />
+        <span style={CELL_TITLE}>{children}</span>
       </span>
       {right}
     </div>
@@ -263,36 +285,40 @@ async function runVoiceAnalysis(audioBuffer, mode, topic) {
    à chaque visite — il passe en infobulle et rend la barre deux fois plus
    courte, ce qui laisse l'exercice arriver plus haut dans l'écran.
 
-   Une seule carte blanche à quatre colonnes, sans teinte : c'est la consigne
+   Une seule carte blanche à quatre cellules, sans teinte : c'est la consigne
    permanente, elle est là à chaque visite et n'a pas à réclamer l'attention. La
-   couleur des repères reste là où elle informe — le verdict d'une prise et le
-   suivi « repères tenus ». */
+   grammaire est celle du bandeau d'un compte — titre de cellule en petites
+   capitales, filet entre les cellules — pour que la barre se lise comme la
+   suite du bandeau des chiffres au-dessus. La couleur des repères reste là où
+   elle informe — le verdict d'une prise et le suivi « repères tenus ». */
 function SpeechRulesBar() {
   return (
-    <div style={{ ...card, padding: 14, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "stretch" }}>
+    <div style={SPLIT}>
       {SPEECH_RULES.map((r) => (
-        <div key={r.id} title={r.why} style={{ flex: "1 1 190px", minWidth: 180, display: "flex", flexDirection: "column", gap: 3 }}>
-          <div style={{ fontSize: 11, color: T.text, opacity: 0.5, fontWeight: 500 }}>{r.label}</div>
-          <div style={{ fontSize: 13, fontWeight: 600, color: T.text, lineHeight: 1.3 }}>{r.rule}</div>
+        <div key={r.id} title={r.why} style={{ ...SPLIT_CELL, flex: "1 1 190px", padding: "16px 24px", display: "flex", flexDirection: "column", gap: 6 }}>
+          <div style={CELL_TITLE}>{r.label}</div>
+          <div style={{ ...TYPE.body, fontWeight: 500, color: T.text, lineHeight: 1.3 }}>{r.rule}</div>
         </div>
       ))}
     </div>
   );
 }
 
-// Verdict d'un repère après une prise. Le fond suit le statut : vert tenu,
-// orange limite, rouge raté — l'ensemble se lit d'un coup d'œil, avant lecture.
+/* Verdict d'un repère après une prise. Plus d'aplat vert, orange ou rouge : le
+   statut se lit sur l'icône et la valeur, qui en portent la couleur, et les
+   quatre verdicts sont des colonnes séparées d'un filet. Quatre tuiles teintées
+   dans la carte du résultat faisaient une carte dans la carte. */
 function CheckTile({ check }) {
   const color = statusColor(check.status);
   const Icon = check.status === "ok" ? Check : check.status === "bad" ? AlertTriangle : check.status === "warn" ? Minus : Clock;
   return (
-    <div style={{ flex: "1 1 200px", minWidth: 180, borderRadius: 12, padding: "12px 14px", background: statusBg(check.status), display: "flex", flexDirection: "column", gap: 4 }}>
+    <div style={COL}>
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <Icon size={14} color={color} />
-        <span style={{ fontSize: 12, fontWeight: 600, color: T.text }}>{check.label}</span>
+        <Icon size={13} color={color} />
+        <span style={CELL_TITLE}>{check.label}</span>
       </div>
-      <div style={{ fontSize: 14, fontWeight: 600, color, fontVariantNumeric: "tabular-nums" }}>{check.value}</div>
-      <div style={{ fontSize: 12, color: T.textSub, lineHeight: 1.4 }}>{check.detail}</div>
+      <div style={{ ...TYPE.headline, ...TABULAR, color }}>{check.value}</div>
+      <div style={{ ...TYPE.label, fontWeight: 400, color: T.textSub, lineHeight: 1.4 }}>{check.detail}</div>
     </div>
   );
 }
@@ -301,17 +327,17 @@ function CoachChecks({ checks }) {
   if (!checks || checks.length === 0) return null;
   const score = coachChecksScore(checks);
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
-        <div style={sectionTitle}>Les quatre repères</div>
+        <div style={CELL_TITLE}>Les quatre repères</div>
         {score != null && (
-          <span style={{ fontSize: 13, fontWeight: 600, color: scoreColor(score), fontVariantNumeric: "tabular-nums" }}>
+          <span style={{ ...TYPE.body, ...TABULAR, fontWeight: 500, color: scoreColor(score) }}>
             {score} / 100
           </span>
         )}
-        <span style={{ fontSize: 11, color: T.textMut }}>mesurés sur ton enregistrement, sans IA</span>
+        <span style={{ ...TYPE.caption, color: T.textMut }}>mesurés sur ton enregistrement, sans IA</span>
       </div>
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+      <div style={COLS}>
         {checks.map((c) => <CheckTile key={c.id} check={c} />)}
       </div>
     </div>
@@ -567,11 +593,11 @@ function AxisBar({ label, desc, value, feedback }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <div style={{ width: 96, fontSize: 13, color: T.textSub, fontWeight: 600 }} title={desc}>{label}</div>
+        <div style={{ width: 96, ...TYPE.body, fontWeight: 500, color: T.textSub }} title={desc}>{label}</div>
         <div style={{ flex: 1, height: 8, background: T.accentBg, borderRadius: 999, overflow: "hidden" }}>
           <div style={{ width: `${val}%`, height: "100%", background: scoreColor(val), borderRadius: 999, transition: "width 400ms ease" }} />
         </div>
-        <div style={{ width: 30, textAlign: "right", fontSize: 13, fontWeight: 700, color: scoreColor(val) }}>{val}</div>
+        <div style={{ width: 30, textAlign: "right", ...TYPE.body, ...TABULAR, fontWeight: 600, color: scoreColor(val) }}>{val}</div>
       </div>
       {feedback && (
         <div style={{ paddingLeft: 108, fontSize: 12, color: T.textSub, lineHeight: 1.5, borderLeft: `2px solid ${scoreColor(val)}`, marginLeft: 2 }}>
@@ -586,7 +612,11 @@ function FeedbackList({ title, icon, color, items }) {
   if (!Array.isArray(items) || items.length === 0) return null;
   return (
     <div style={{ flex: 1, minWidth: 200 }}>
-      <div style={{ ...sectionTitle, color }}>{title}</div>
+      {/* La couleur passe au point, le titre reste gris : trois titres
+          verts, orange et bleus côte à côte faisaient une guirlande. */}
+      <div style={{ ...sectionTitle, display: "flex", alignItems: "center", gap: 8 }}>
+        <span style={dot(color)} />{title}
+      </div>
       <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 6 }}>
         {items.map((it, i) => (
           <li key={i} style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, color: T.textSub, lineHeight: 1.4 }}>
@@ -638,35 +668,41 @@ function ResultCard({ result, showFidelity }) {
   const axes = [...SCORE_AXES];
   if (showFidelity && analysis.scores && analysis.scores.fidelity != null) axes.push(FIDELITY_AXIS);
   const topFillers = Object.entries(fillers || {}).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const hasFeedback = [analysis.strengths, analysis.improvements, analysis.tips]
+    .some((l) => Array.isArray(l) && l.length > 0);
+  const hasVocab = Array.isArray(analysis.vocabSuggestions) && analysis.vocabSuggestions.length > 0;
 
+  /* Une carte coupée en bandes pleine largeur : chaque bloc du résultat est une
+     cellule, le filet de la cellule remplace les `borderTop` posés à la main.
+     Une bande n'est rendue que si son contenu existe — une cellule vide
+     garderait son padding et ferait un trou entre deux filets. */
   return (
-    <div style={{ ...card, display: "flex", flexDirection: "column", gap: 20, marginTop: 16 }}>
-      <CoachChecks checks={checks} />
-
-      {result.forbiddenWord && (
-        <ForbiddenVerdict word={result.forbiddenWord} count={result.forbiddenCount || 0} />
+    <div style={{ ...SPLIT, marginTop: 16 }}>
+      {checks && checks.length > 0 && (
+        <div style={band()}><CoachChecks checks={checks} /></div>
       )}
 
-      {/* Score global de l'IA */}
-      <div style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap", paddingTop: 4, borderTop: `1px solid ${HAIRLINE}` }}>
-        <div style={{
-          width: 84, height: 84, borderRadius: "50%", flexShrink: 0, marginTop: 12,
-          background: scoreColor(overall), color: T.onSolid,
-          display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
-        }}>
-          <span style={{ fontSize: 28, fontWeight: 800, lineHeight: 1 }}>{overall}</span>
-          <span style={{ fontSize: 10, opacity: 0.85, marginTop: 2 }}>/ 100</span>
+      {result.forbiddenWord && (
+        <div style={band()}>
+          <ForbiddenVerdict word={result.forbiddenWord} count={result.forbiddenCount || 0} />
         </div>
-        <div style={{ flex: 1, minWidth: 200, marginTop: 12 }}>
-          <div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>Jugement du coach</div>
-          {analysis.summary && (
-            <div style={{ fontSize: 13, color: T.textSub, marginTop: 4, fontStyle: "italic" }}>{analysis.summary}</div>
-          )}
+      )}
+
+      {/* Score global de l'IA : le chiffre du bandeau (grand, deux tons) plutôt
+          qu'un disque plein de couleur qui écrasait tout le reste de la carte. */}
+      <div style={band({ gap: 8 })}>
+        <div style={CELL_TITLE}>Jugement du coach</div>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+          <span style={{ ...TYPE.title2, ...TABULAR, color: scoreColor(overall) }}>{overall}</span>
+          <span style={{ ...TYPE.caption, color: T.textSub }}>/ 100</span>
         </div>
+        {analysis.summary && (
+          <div style={{ ...TYPE.body, color: T.textSub, fontStyle: "italic" }}>{analysis.summary}</div>
+        )}
       </div>
 
       {/* Barres par axe + justification */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <div style={band()}>
         {axes.map((ax) => (
           <AxisBar
             key={ax.id}
@@ -679,31 +715,36 @@ function ResultCard({ result, showFidelity }) {
       </div>
 
       {/* Points forts / À améliorer / Conseils */}
-      <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-        <FeedbackList title="Points forts" icon={<Check size={15} color={T.green} />} color={T.green} items={analysis.strengths} />
-        <FeedbackList title="À améliorer" icon={<ChevronRight size={15} color={T.amber} />} color={T.amber} items={analysis.improvements} />
-        <FeedbackList title="Conseils" icon={<Lightbulb size={15} color={T.blue} />} color={T.blue} items={analysis.tips} />
-      </div>
+      {hasFeedback && (
+        <div style={{ ...band(), flexDirection: "row", gap: 16, flexWrap: "wrap" }}>
+          <FeedbackList title="Points forts" icon={<Check size={15} color={T.green} />} color={T.green} items={analysis.strengths} />
+          <FeedbackList title="À améliorer" icon={<ChevronRight size={15} color={T.amber} />} color={T.amber} items={analysis.improvements} />
+          <FeedbackList title="Conseils" icon={<Lightbulb size={15} color={T.blue} />} color={T.blue} items={analysis.tips} />
+        </div>
+      )}
 
-      <VocabSuggestions items={analysis.vocabSuggestions} />
+      {hasVocab && (
+        <div style={band()}><VocabSuggestions items={analysis.vocabSuggestions} /></div>
+      )}
 
       {/* Réécoute de l'enregistrement (disponible pour la session en cours) */}
       {audioUrl && (
-        <div>
+        <div style={band({ gap: 0 })}>
           <div style={sectionTitle}>Réécoute-toi</div>
           <audio controls src={audioUrl} style={{ width: "100%", height: 40 }} />
         </div>
       )}
 
       {/* Détail : son, mesures, transcription — replié, on n'y va que si on cherche. */}
-      <details style={{ fontSize: 13 }}>
-        <summary style={{ cursor: "pointer", color: T.textSub, fontWeight: 600 }}>Détail de la prise</summary>
+      <details style={{ ...band({ display: "block" }), ...TYPE.body }}>
+        <summary style={{ cursor: "pointer", color: T.textSub, fontWeight: 500 }}>Détail de la prise</summary>
         <div style={{ marginTop: 14, display: "flex", flexDirection: "column", gap: 18 }}>
           {audioRows.length > 0 && (
             <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <div style={{ ...sectionTitle, marginBottom: 0 }}>Analyse du son</div>
-                <span style={{ fontSize: 11, fontWeight: 600, color: heardByAI ? T.blue : T.textMut }}>
+                <span style={{ ...TYPE.caption, color: T.textSub, display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  <span style={dot(heardByAI ? T.blue : T.textMut)} />
                   {heardByAI ? "écoutée par l'IA" : "mesurée sur le signal"}
                 </span>
               </div>
@@ -713,7 +754,7 @@ function ResultCard({ result, showFidelity }) {
             </div>
           )}
 
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <div style={COLS}>
             <div style={metricBox}>
               <div style={metricLabel}>Durée</div>
               <div style={metricVal}>{fmtTime(durationSec)}</div>
@@ -722,7 +763,7 @@ function ResultCard({ result, showFidelity }) {
               <div style={metricLabel}>Tics de langage</div>
               <div style={{ ...metricVal, color: fillerCount > 5 ? T.amber : T.text }}>{fillerCount || 0}</div>
               {topFillers.length > 0 && (
-                <div style={{ fontSize: 11, color: T.textMut }}>
+                <div style={{ ...TYPE.caption, color: T.textMut }}>
                   {topFillers.map(([w, n]) => `${w} ×${n}`).join(" · ")}
                 </div>
               )}
@@ -731,7 +772,7 @@ function ResultCard({ result, showFidelity }) {
               <div style={metricBox}>
                 <div style={metricLabel}>Groupes de souffle</div>
                 <div style={metricVal}>{result.audioMetrics.phraseCount}</div>
-                <div style={{ fontSize: 11, color: T.textMut }}>phrases séparées par un silence</div>
+                <div style={{ ...TYPE.caption, color: T.textMut }}>phrases séparées par un silence</div>
               </div>
             )}
           </div>
@@ -749,12 +790,14 @@ function ResultCard({ result, showFidelity }) {
 }
 
 // Verdict du format « mot interdit » : comptage local sur la transcription.
+// Posé dans sa propre bande du résultat : l'icône colorée suffit à dire
+// réussi ou raté, l'aplat vert ou rouge refaisait un encadré dans la carte.
 function ForbiddenVerdict({ word, count }) {
   const ok = count === 0;
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 12, borderRadius: 10, padding: "12px 14px", background: ok ? T.greenBg : T.redBg }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
       {ok ? <Check size={18} color={T.green} /> : <Ban size={18} color={T.red} />}
-      <div style={{ fontSize: 13, color: T.text }}>
+      <div style={{ ...TYPE.body, color: T.text }}>
         {ok ? (
           <>Le mot « <strong>{word}</strong> » n&apos;est jamais sorti.</>
         ) : (
@@ -883,7 +926,7 @@ function ConsonantSection({ reps, incRep, resetRep }) {
         >
           Occlusives T · D · B · P
         </BlockTitle>
-        <p style={{ ...lead, marginTop: 6, paddingLeft: 16 }}>{CONSONANT_DRILL_INSTRUCTION}</p>
+        <p style={{ ...lead, marginTop: 6, paddingLeft: 14 }}>{CONSONANT_DRILL_INSTRUCTION}</p>
       </div>
       <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
         {CONSONANT_DRILLS.map((c) => (
@@ -930,7 +973,7 @@ function TwisterSection({ reps, incRep, resetRep, onSession }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <div>
         <BlockTitle color={T.purple}>Virelangues</BlockTitle>
-        <p style={{ ...lead, marginTop: 6, paddingLeft: 16 }}>
+        <p style={{ ...lead, marginTop: 6, paddingLeft: 14 }}>
           Un virelangue, deux séries de {TWISTER_REPS} : en accélérant, puis en articulant à fond.
         </p>
       </div>
@@ -1030,14 +1073,14 @@ function WarmupSection() {
   const [openId, setOpenId] = useState(null);
   return (
     <details style={{ ...card, padding: 0, overflow: "hidden" }}>
-      <summary style={{ listStyle: "none", cursor: "pointer", padding: "14px 18px", display: "flex", alignItems: "center", gap: 8, fontSize: 14, fontWeight: 600, color: T.text }}>
+      <summary style={{ listStyle: "none", cursor: "pointer", padding: "16px 24px", display: "flex", alignItems: "center", gap: 8, ...TYPE.callout, color: T.text }}>
         <Sparkles size={15} color={T.amber} />
         Échauffement de la voix
         <span style={{ marginLeft: "auto", fontSize: 12, fontWeight: 500, color: T.textMut }}>
           3 minutes avant de commencer
         </span>
       </summary>
-      <div style={{ padding: "0 18px 16px", display: "flex", flexDirection: "column", gap: 6 }}>
+      <div style={{ padding: "0 24px 20px", display: "flex", flexDirection: "column", gap: 6 }}>
         {WARMUPS.map((w) => {
           const open = openId === w.id;
           return (
@@ -1136,9 +1179,9 @@ function ReadingTab({ onSession }) {
           ))}
         </ul>
         {paceTarget && (
-          <div style={targetChip(ruleTone("pace"))}>
-            <Clock size={14} /> Débit cible de cet exercice : {paceTarget.wpmMin}–{paceTarget.wpmMax} mots/minute.
-          </div>
+          <TargetLine tone={ruleTone("pace")}>
+            Débit cible de cet exercice : {paceTarget.wpmMin}–{paceTarget.wpmMax} mots/minute.
+          </TargetLine>
         )}
       </div>
 
@@ -1169,7 +1212,7 @@ function ReadingTab({ onSession }) {
 
       {intention.source !== "library" && (
         <div style={{ ...card, display: "flex", flexDirection: "column", gap: 10 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: T.text }}>
+          <div style={CELL_TITLE}>
             {intention.source === "own" ? "Le texte de ton modèle" : "…ou colle ton propre texte"}
           </div>
           <textarea
@@ -1187,7 +1230,7 @@ function ReadingTab({ onSession }) {
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <div style={card}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, gap: 10, flexWrap: "wrap" }}>
-              <div style={{ fontSize: 14, fontWeight: 600 }}>
+              <div style={{ ...TYPE.callout, color: T.text }}>
                 {useOwn ? "Ton texte" : libraryText.title}
               </div>
               <ListenButton text={reference} rate={intention.id === "slow" ? 0.6 : 0.95} />
@@ -1217,14 +1260,14 @@ function ReadingTab({ onSession }) {
 function FrameworkPicker({ value, onChange }) {
   return (
     <details style={{ ...card, padding: 0, overflow: "hidden" }} open={!!value}>
-      <summary style={{ listStyle: "none", cursor: "pointer", padding: "14px 18px", display: "flex", alignItems: "center", gap: 8, fontSize: 14, fontWeight: 600, color: T.text }}>
+      <summary style={{ listStyle: "none", cursor: "pointer", padding: "16px 24px", display: "flex", alignItems: "center", gap: 8, ...TYPE.callout, color: T.text }}>
         <Lightbulb size={15} color={T.amber} />
         Cadre de discours
         <span style={{ marginLeft: "auto", fontSize: 12, fontWeight: 500, color: value ? T.text : T.textMut }}>
           {value ? FRAMEWORK_BY_ID[value].name : "facultatif — pour être jugé sur la structure"}
         </span>
       </summary>
-      <div style={{ padding: "0 18px 18px", display: "flex", gap: 12, flexWrap: "wrap" }}>
+      <div style={{ padding: "0 24px 20px", display: "flex", gap: 12, flexWrap: "wrap" }}>
         {/* Même cycle de couleurs que les formats : quatre cadres alignés, quatre
             teintes, on retrouve le sien d'un coup d'œil d'une séance à l'autre. */}
         {STRUCTURE_FRAMEWORKS.map((f, idx) => {
@@ -1283,12 +1326,12 @@ function TopicDrawer({ onPick }) {
 
   return (
     <details style={{ ...card, padding: 0, overflow: "hidden" }}>
-      <summary style={{ listStyle: "none", cursor: "pointer", padding: "14px 18px", display: "flex", alignItems: "center", gap: 8, fontSize: 14, fontWeight: 600, color: T.text }}>
+      <summary style={{ listStyle: "none", cursor: "pointer", padding: "16px 24px", display: "flex", alignItems: "center", gap: 8, ...TYPE.callout, color: T.text }}>
         <Sparkles size={15} color={T.blue} />
         Trouver un sujet
         <span style={{ marginLeft: "auto", fontSize: 12, fontWeight: 500, color: T.textMut }}>banque ou génération IA</span>
       </summary>
-      <div style={{ padding: "0 18px 18px", display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ padding: "0 24px 20px", display: "flex", flexDirection: "column", gap: 12 }}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {TOPIC_THEMES.map((th) => (
             <button
@@ -1416,14 +1459,14 @@ function SpeakingTab({ onSession }) {
           ))}
         </ul>
         {format.target && (
-          <div style={targetChip(ruleTone("pace"))}>
-            <Clock size={14} /> Débit cible de ce format : {format.target.wpmMin}–{format.target.wpmMax} mots/minute.
-          </div>
+          <TargetLine tone={ruleTone("pace")}>
+            Débit cible de ce format : {format.target.wpmMin}–{format.target.wpmMax} mots/minute.
+          </TargetLine>
         )}
         {format.timerTargetSec && (
-          <div style={targetChip({ fg: T.amber, bg: T.amberBg })}>
-            <Clock size={14} /> Objectif : tenir {fmtTime(format.timerTargetSec)} sans jamais t&apos;arrêter.
-          </div>
+          <TargetLine tone={{ fg: T.amber }}>
+            Objectif : tenir {fmtTime(format.timerTargetSec)} sans jamais t&apos;arrêter.
+          </TargetLine>
         )}
       </div>
 
@@ -1501,7 +1544,7 @@ function SpeakingTab({ onSession }) {
 
       {framework && (
         <div style={card}>
-          <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 8 }}>Ton guide : {framework.name}</div>
+          <div style={sectionTitle}>Ton guide : {framework.name}</div>
           <ol style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 6 }}>
             {framework.steps.map((s, i) => (
               <li key={i} style={{ fontSize: 13, color: T.textSub }}>
@@ -1625,39 +1668,36 @@ function ProgressPanel({ sessions, mode }) {
     })
     .filter(Boolean);
 
+  /* Trois bandes d'une carte coupée de filets — la moyenne et sa courbe, les
+     repères, les notes — comme les blocs du bas du Daily flow. La moyenne prend
+     la forme d'un chiffre de bandeau (grand, son unité en gris) au lieu du
+     disque plein, qui volait la vedette à la courbe. */
   return (
-    <div style={{ ...card, display: "flex", flexDirection: "column", gap: 16 }}>
-      <div style={sectionTitle}>Progression · {catLabel}</div>
-
-      <div style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
-        <div style={{
-          width: 84, height: 84, borderRadius: "50%", flexShrink: 0,
-          background: scoreColor(avg), color: T.onSolid,
-          display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
-        }}>
-          <span style={{ fontSize: 28, fontWeight: 800, lineHeight: 1 }}>{avg}</span>
-          <span style={{ fontSize: 10, opacity: 0.85, marginTop: 2 }}>moyenne</span>
+    <div style={SPLIT}>
+      <div style={band({ gap: 10 })}>
+        <div style={CELL_TITLE}>Progression · {catLabel}</div>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+          <span style={{ ...TYPE.title2, ...TABULAR, color: scoreColor(avg) }}>{avg}</span>
+          <span style={{ ...TYPE.caption, color: T.textSub }}>moyenne</span>
         </div>
-        <div style={{ flex: 1, minWidth: 180, display: "flex", flexDirection: "column", gap: 8 }}>
-          <div style={{ fontSize: 13, color: T.textSub, display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center" }}>
-            <span>{n} prise{n > 1 ? "s" : ""}</span>
-            <span>Dernière <strong style={{ color: scoreColor(last) }}>{last}</strong></span>
-            <span>Record <strong style={{ color: scoreColor(best) }}>{best}</strong></span>
-            <TrendTag delta={delta} />
-          </div>
-          <Sparkline values={overalls} />
+        <div style={{ ...TYPE.body, color: T.textSub, display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center" }}>
+          <span>{n} prise{n > 1 ? "s" : ""}</span>
+          <span>Dernière <strong style={{ color: scoreColor(last), fontWeight: 600 }}>{last}</strong></span>
+          <span>Record <strong style={{ color: scoreColor(best), fontWeight: 600 }}>{best}</strong></span>
+          <TrendTag delta={delta} />
         </div>
+        <Sparkline values={overalls} />
       </div>
 
       {checkRows.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <div style={{ fontSize: 12, color: T.text, opacity: 0.5, fontWeight: 500 }}>Repères tenus</div>
+        <div style={band({ gap: 8 })}>
+          <div style={CELL_TITLE}>Repères tenus</div>
           {checkRows.map((r) => (
             <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 12 }}>
               {/* La même pastille de couleur que dans la barre de consignes :
                   on relie le suivi au repère sans réécrire son nom en entier. */}
-              <div style={{ width: 104, fontSize: 13, color: T.textSub, fontWeight: 600, display: "flex", alignItems: "center", gap: 7 }}>
-                <span style={{ width: 7, height: 7, borderRadius: 999, background: ruleTone(r.id).fg, flexShrink: 0 }} />
+              <div style={{ width: 104, ...TYPE.body, fontWeight: 500, color: T.textSub, display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={dot(ruleTone(r.id).fg)} />
                 {r.label}
               </div>
               <div style={{ flex: 1, height: 8, background: T.accentBg, borderRadius: 999, overflow: "hidden" }}>
@@ -1671,22 +1711,21 @@ function ProgressPanel({ sessions, mode }) {
         </div>
       )}
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <div style={{ fontSize: 12, color: T.text, opacity: 0.5, fontWeight: 500 }}>Notes du coach par critère</div>
+      <div style={band({ gap: 10 })}>
+        <div style={CELL_TITLE}>Notes du coach par critère</div>
         {rows.map(({ ax, avg: a, delta: d }) => (
           <div key={ax.id} style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <div style={{ width: 104, fontSize: 13, color: T.textSub, fontWeight: 600 }} title={ax.desc}>{ax.label}</div>
+            <div style={{ width: 104, ...TYPE.body, fontWeight: 500, color: T.textSub }} title={ax.desc}>{ax.label}</div>
             <div style={{ flex: 1, height: 8, background: T.accentBg, borderRadius: 999, overflow: "hidden" }}>
               <div style={{ width: `${a}%`, height: "100%", background: scoreColor(a), borderRadius: 999 }} />
             </div>
-            <div style={{ width: 30, textAlign: "right", fontSize: 13, fontWeight: 700, color: scoreColor(a) }}>{a}</div>
+            <div style={{ width: 30, textAlign: "right", ...TYPE.body, ...TABULAR, fontWeight: 600, color: scoreColor(a) }}>{a}</div>
             <div style={{ width: 52, textAlign: "right", fontSize: 12 }}><TrendTag delta={d} /></div>
           </div>
         ))}
-      </div>
-
-      <div style={{ fontSize: 11, color: T.textMut }}>
-        Tendance = écart entre tes prises récentes et les plus anciennes.
+        <div style={{ ...TYPE.caption, color: T.textMut, marginTop: 4 }}>
+          Tendance = écart entre tes prises récentes et les plus anciennes.
+        </div>
       </div>
     </div>
   );
@@ -1765,99 +1804,106 @@ function CoachPanel({ sessions, store, setStore, mode, onOpenTab }) {
 
   const axisDefs = [...SCORE_AXES, ...AUDIO_AXES];
 
+  /* Deux bandes d'une carte coupée d'un filet : le bilan du jour, puis le
+     retour de la dernière prise. Les encadrés gris (priorité, plan du jour)
+     sont devenus des lignes séparées de filets — une carte dans la carte. */
   return (
-    <div style={{ ...card, display: "flex", flexDirection: "column", gap: 14 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        <div style={sectionTitle}>Ton coach</div>
-        {aggregate.sessionCount > 0 && (
-          <span style={{ fontSize: 12, color: T.textMut }}>
-            {aggregate.sessionCount} prise{aggregate.sessionCount > 1 ? "s" : ""} aujourd&apos;hui
-          </span>
+    <div style={SPLIT}>
+      <div style={band()}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <div style={CELL_TITLE}>Ton coach</div>
+          {aggregate.sessionCount > 0 && (
+            <span style={{ ...TYPE.caption, ...TABULAR, color: T.textMut }}>
+              {aggregate.sessionCount} prise{aggregate.sessionCount > 1 ? "s" : ""} aujourd&apos;hui
+            </span>
+          )}
+          {aggregate.sessionCount > 0 && (
+            <button type="button" style={{ ...ghost(loading), marginLeft: "auto" }} onClick={generate} disabled={loading}>
+              {loading ? <Loader2 size={14} className="anim-spin" /> : <RefreshCw size={14} />}
+              {review ? "Régénérer" : "Générer le bilan"}
+            </button>
+          )}
+        </div>
+
+        {err && <div style={{ color: T.red, fontSize: 13 }}>{err}</div>}
+        {loading && !review && <div style={{ fontSize: 13, color: T.textSub }}>Analyse de ta séance en cours…</div>}
+
+        {review && (
+          <>
+            {stale && (
+              <div style={{ ...TYPE.label, fontWeight: 400, color: T.textSub, display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={dot(T.amber)} />
+                De nouvelles prises depuis ce bilan — clique sur « Régénérer ».
+              </div>
+            )}
+            {review.summary && <div style={{ fontSize: 14, color: T.text, lineHeight: 1.55 }}>{review.summary}</div>}
+
+            {review.priority && (
+              <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+                <Sparkles size={16} color={T.text} style={{ flexShrink: 0, marginTop: 1 }} />
+                <div style={{ fontSize: 13, color: T.text }}>
+                  <span style={{ fontWeight: 700 }}>Priorité n°1 : </span>{review.priority}
+                </div>
+              </div>
+            )}
+
+            {Array.isArray(review.dayPlan) && review.dayPlan.length > 0 && (
+              <div>
+                <div style={{ ...CELL_TITLE, marginBottom: 4 }}>À travailler maintenant</div>
+                <div style={{ display: "flex", flexDirection: "column" }}>
+                  {review.dayPlan.map((t, i) => (
+                    <div key={i} style={{ padding: "10px 0", borderTop: i > 0 ? `1px solid ${HAIRLINE}` : "none", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                      <div style={{ flex: 1, minWidth: 180 }}>
+                        <div style={{ fontSize: 13, fontWeight: 600, color: T.text }}>{t.title}</div>
+                        {t.why && <div style={{ fontSize: 12, color: T.textSub, marginTop: 2 }}>{t.why}</div>}
+                      </div>
+                      {t.mode && modeLabel(t.mode) && (
+                        <button type="button" style={ghost(false)} onClick={() => onOpenTab(t.mode)}>
+                          {modeLabel(t.mode)} <ChevronRight size={14} />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {Array.isArray(review.weekPlan) && review.weekPlan.length > 0 && (
+              <div>
+                <div style={sectionTitle}>Cette semaine</div>
+                <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 6 }}>
+                  {review.weekPlan.map((t, i) => (
+                    <li key={i} style={{ fontSize: 13, color: T.textSub }}>
+                      <span style={{ fontWeight: 700, color: T.text }}>{t.title}</span>{t.why ? ` — ${t.why}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {review.axisReview && (
+              <details style={{ fontSize: 13 }}>
+                <summary style={{ cursor: "pointer", color: T.textSub, fontWeight: 600 }}>Détail par critère</summary>
+                <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 8 }}>
+                  {axisDefs.map((ax) => (review.axisReview[ax.id] ? (
+                    <div key={ax.id} style={{ fontSize: 12, color: T.textSub }}>
+                      <span style={{ fontWeight: 700, color: T.text }}>{ax.label} : </span>{review.axisReview[ax.id]}
+                    </div>
+                  ) : null))}
+                </div>
+              </details>
+            )}
+
+            {review.generatedAt && (
+              <div style={{ fontSize: 11, color: T.textMut }}>Bilan généré le {fmtDate(review.generatedAt)}</div>
+            )}
+          </>
         )}
-        {aggregate.sessionCount > 0 && (
-          <button type="button" style={{ ...ghost(loading), marginLeft: "auto" }} onClick={generate} disabled={loading}>
-            {loading ? <Loader2 size={14} className="anim-spin" /> : <RefreshCw size={14} />}
-            {review ? "Régénérer" : "Générer le bilan"}
-          </button>
-        )}
+
       </div>
 
-      {err && <div style={{ color: T.red, fontSize: 13 }}>{err}</div>}
-      {loading && !review && <div style={{ fontSize: 13, color: T.textSub }}>Analyse de ta séance en cours…</div>}
-
-      {review && (
-        <>
-          {stale && (
-            <div style={{ fontSize: 12, color: T.amber }}>
-              De nouvelles prises depuis ce bilan — clique sur « Régénérer ».
-            </div>
-          )}
-          {review.summary && <div style={{ fontSize: 14, color: T.text, lineHeight: 1.55 }}>{review.summary}</div>}
-
-          {review.priority && (
-            <div style={{ background: SURFACE, borderRadius: 8, padding: 12, display: "flex", gap: 8, alignItems: "flex-start" }}>
-              <Sparkles size={16} color={T.text} style={{ flexShrink: 0, marginTop: 1 }} />
-              <div style={{ fontSize: 13, color: T.text }}>
-                <span style={{ fontWeight: 700 }}>Priorité n°1 : </span>{review.priority}
-              </div>
-            </div>
-          )}
-
-          {Array.isArray(review.dayPlan) && review.dayPlan.length > 0 && (
-            <div>
-              <div style={{ fontSize: 12, color: T.text, opacity: 0.5, fontWeight: 500, marginBottom: 8 }}>À travailler maintenant</div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {review.dayPlan.map((t, i) => (
-                  <div key={i} style={{ background: SURFACE, borderRadius: 10, padding: 12, display: "flex", gap: 10, alignItems: "flex-start", flexWrap: "wrap" }}>
-                    <div style={{ flex: 1, minWidth: 180 }}>
-                      <div style={{ fontSize: 13, fontWeight: 600, color: T.text }}>{t.title}</div>
-                      {t.why && <div style={{ fontSize: 12, color: T.textSub, marginTop: 2 }}>{t.why}</div>}
-                    </div>
-                    {t.mode && modeLabel(t.mode) && (
-                      <button type="button" style={ghost(false)} onClick={() => onOpenTab(t.mode)}>
-                        {modeLabel(t.mode)} <ChevronRight size={14} />
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {Array.isArray(review.weekPlan) && review.weekPlan.length > 0 && (
-            <div>
-              <div style={{ fontSize: 12, color: T.text, opacity: 0.5, fontWeight: 500, marginBottom: 8 }}>Cette semaine</div>
-              <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 6 }}>
-                {review.weekPlan.map((t, i) => (
-                  <li key={i} style={{ fontSize: 13, color: T.textSub }}>
-                    <span style={{ fontWeight: 700, color: T.text }}>{t.title}</span>{t.why ? ` — ${t.why}` : ""}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {review.axisReview && (
-            <details style={{ fontSize: 13 }}>
-              <summary style={{ cursor: "pointer", color: T.textSub, fontWeight: 600 }}>Détail par critère</summary>
-              <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 8 }}>
-                {axisDefs.map((ax) => (review.axisReview[ax.id] ? (
-                  <div key={ax.id} style={{ fontSize: 12, color: T.textSub }}>
-                    <span style={{ fontWeight: 700, color: T.text }}>{ax.label} : </span>{review.axisReview[ax.id]}
-                  </div>
-                ) : null))}
-              </div>
-            </details>
-          )}
-
-          {review.generatedAt && (
-            <div style={{ fontSize: 11, color: T.textMut }}>Bilan généré le {fmtDate(review.generatedAt)}</div>
-          )}
-        </>
-      )}
-
       {lastHasContent && (
-        <details style={{ fontSize: 13, borderTop: `1px solid ${HAIRLINE}`, paddingTop: 12 }}>
+        <details style={{ ...band({ display: "block" }), ...TYPE.body }}>
           <summary style={{ cursor: "pointer", color: T.textSub, fontWeight: 600 }}>
             Retour de ta dernière prise « {modeLabel(mode)} »
             {last.date && <span style={{ color: T.textMut, fontWeight: 500 }}> · {fmtDate(last.date)}</span>}
@@ -1897,18 +1943,20 @@ function RecordingsPanel({ sessions, mode }) {
 
   return (
     <details style={card}>
-      <summary style={{ cursor: "pointer", fontSize: 14, fontWeight: 600, color: T.text }}>
+      <summary style={{ cursor: "pointer", ...CELL_TITLE }}>
         Tes enregistrements ({items.length})
       </summary>
       <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 12 }}>
         {items.map((s) => (
           <div key={s.id} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <div style={{ width: 34, height: 34, borderRadius: "50%", flexShrink: 0, background: scoreColor(s.overall), color: T.onSolid, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
+              {/* La note en chiffre coloré, sans pastille pleine : dix disques
+                  de couleur empilés faisaient la liste la plus criarde de la page. */}
+              <div style={{ width: 28, flexShrink: 0, ...TYPE.headline, ...TABULAR, color: scoreColor(s.overall) }}>
                 {s.overall}
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13, fontWeight: 600, color: T.text }}>{fmtDate(s.date)}</div>
+                <div style={{ ...TYPE.body, fontWeight: 500, color: T.text }}>{fmtDate(s.date)}</div>
                 {s.summary && (
                   <div style={{ fontSize: 12, color: T.textMut, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.summary}</div>
                 )}
@@ -1946,6 +1994,12 @@ function trimReps(reps) {
     Object.entries(reps).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 14)
   );
 }
+
+/* Cellule du bandeau des chiffres : le titre en haut, le chiffre calé en bas,
+   pour que les valeurs restent alignées même quand un titre passe à la ligne. */
+const kpiCell = (flex) => ({ ...SPLIT_CELL, flex, display: "flex", flexDirection: "column", justifyContent: "flex-end", gap: 3 });
+const kpiTitle = { ...CELL_TITLE, marginBottom: "auto", paddingBottom: 10 };
+const kpiValue = (color = T.text) => ({ ...TYPE.title2, ...TABULAR, color, whiteSpace: "nowrap" });
 
 function PriseDeParole() {
   const [tab, setTab] = useState(EXERCISE_MODES.articulation);
@@ -2060,17 +2114,11 @@ function PriseDeParole() {
   if (useFirstLoad(hydrated, ELOQ_STORAGE_KEY)) {
     return (
       <SkeletonScreen gap={28}>
-        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
-            {/* Le score tient sur une ligne de 22 px, pas sur la boîte de 28. */}
-            <Skeleton width={148} height={22} radius={8} />
-            <Skeleton width={210} height={16} />
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-            {[104, 96, 118].map((w, i) => <Skeleton key={i} width={w} height={34} radius={999} />)}
-          </div>
+        {/* Même ossature que la page : le sélecteur à droite, puis le bandeau. */}
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 4 }}>
+          {[104, 96, 118].map((w, i) => <Skeleton key={i} width={w} height={34} radius={999} />)}
         </div>
-        <SkeletonStats count={4} />
+        <Skeleton height={92} radius={12} />
         <SkeletonCard><SkeletonList rows={4} avatar={false} /></SkeletonCard>
       </SkeletonScreen>
     );
@@ -2078,45 +2126,69 @@ function PriseDeParole() {
 
   return (
     <div className="anim-1" style={{ display: "flex", flexDirection: "column", gap: 28, fontFamily: "var(--font-sans)" }}>
-      {/* ═══ 2. CHIFFRE HÉROS + MINI-KPI + SÉLECTEUR D'EXERCICE ═══ */}
-      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            {/* Deux tons comme `HeroAmount` : le score en encre pleine, son
-                dénominateur en gris — le « / 100 » n'est pas la valeur. */}
-            <div style={{ fontSize: 28, fontWeight: 500, lineHeight: "22px", letterSpacing: -0.2, whiteSpace: "nowrap" }}>
-              <span style={{ color: hero.score == null ? T.numMuted : scoreColor(hero.score) }}>
-                {hero.score == null ? "—" : hero.score}
-              </span>
-              <span style={{ color: T.numMuted }}> / 100</span>
-            </div>
-            {hero.delta != null && hero.delta !== 0 && (
-              <span
-                title="Écart entre tes prises récentes et les plus anciennes"
-                style={{ fontSize: 13, fontWeight: 500, lineHeight: 1, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", color: hero.delta > 0 ? T.pnlPos : T.pnlNeg }}
-              >
-                {hero.delta > 0 ? `▲ +${hero.delta}` : `▼ ${hero.delta}`}
-              </span>
-            )}
-            <span style={{ fontSize: 13, color: T.textSub, whiteSpace: "nowrap" }}>{scoped.label}</span>
-          </div>
-
-          <div style={{ display: "flex", alignItems: "center", gap: 28, flexWrap: "wrap" }}>
-            <MiniKpi label="Prises" value={String(hero.count)} />
-            <MiniKpi label="Régularité" value={hero.streak > 0 ? `${hero.streak} j` : "—"} tone={hero.streak >= 3 ? "pos" : undefined} />
-            <MiniKpi label="Débit moyen" value={hero.wpm != null ? `${hero.wpm} mots/min` : "—"} tone={wpmTone} />
-            <MiniKpi
-              label="Tics de langage"
-              value={hero.fillers != null ? String(hero.fillers) : "—"}
-              tone={hero.fillers == null ? undefined : hero.fillers <= 2 ? "pos" : hero.fillers >= 6 ? "neg" : undefined}
-            />
+      {/* ═══ 2. SÉLECTEUR D'EXERCICE + BANDEAU DES CHIFFRES ═══
+          Le sélecteur seul sur sa ligne, aligné à droite, au-dessus du bandeau
+          dont il fixe le périmètre — la place du bouton d'action sur les
+          autres pages. Les trois libellés reposent sur le fond de la page ;
+          seul l'actif porte un bloc blanc. */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ display: "flex", justifyContent: "flex-end" }}>
+          <div className="scroll-thin" style={{ maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+            <PeriodPills value={tab} onChange={setTab} options={TABS} track size={14} />
           </div>
         </div>
 
-        {/* Sélecteur d'exercice : la brique des autres pages. Les trois libellés
-            reposent sur le fond de la page ; seul l'actif porte un bloc blanc. */}
-        <div className="scroll-thin" style={{ maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
-          <PeriodPills value={tab} onChange={setTab} options={TABS} track size={14} />
+        {/* La grammaire du bandeau d'un compte : une mesure par cellule, titrée
+            en petites capitales grises, son chiffre en grand et son unité en
+            gris. Le score garde ses deux tons — la valeur en couleur, le
+            « / 100 » en gris : le dénominateur n'est pas la valeur. Le titre de
+            sa cellule est l'exercice affiché, puisque c'est lui qui le borne. */}
+        <div style={SPLIT}>
+          <div style={kpiCell("2 1 240px")}>
+            <span style={kpiTitle}>{scoped.label}</span>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 6, flexWrap: "wrap" }}>
+              <span style={{ ...TYPE.title2, ...TABULAR, color: hero.score == null ? T.numMuted : scoreColor(hero.score), whiteSpace: "nowrap" }}>
+                {hero.score == null ? "—" : hero.score}
+              </span>
+              <span style={{ ...TYPE.caption, color: T.textSub }}>/ 100</span>
+              {hero.delta != null && hero.delta !== 0 && (
+                <span
+                  title="Écart entre tes prises récentes et les plus anciennes"
+                  style={{ ...TYPE.caption, ...TABULAR, marginLeft: 4, whiteSpace: "nowrap", color: hero.delta > 0 ? T.pnlPos : T.pnlNeg }}
+                >
+                  {hero.delta > 0 ? `▲ +${hero.delta}` : `▼ ${hero.delta}`}
+                </span>
+              )}
+            </div>
+          </div>
+          <div style={kpiCell("1 1 140px")}>
+            <span style={kpiTitle}>Prises</span>
+            <span style={kpiValue()}>{String(hero.count)}</span>
+          </div>
+          <div style={kpiCell("1 1 140px")}>
+            <span style={kpiTitle}>Régularité</span>
+            {hero.streak > 0 ? (
+              <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+                <span style={kpiValue(hero.streak >= 3 ? T.pnlPos : T.text)}>{hero.streak}</span>
+                <span style={{ ...TYPE.caption, color: T.textSub }}>j</span>
+              </div>
+            ) : <span style={kpiValue(T.numMuted)}>—</span>}
+          </div>
+          <div style={kpiCell("1 1 170px")}>
+            <span style={kpiTitle}>Débit moyen</span>
+            {hero.wpm != null ? (
+              <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+                <span style={kpiValue(wpmTone === "pos" ? T.pnlPos : wpmTone === "neg" ? T.pnlNeg : T.text)}>{hero.wpm}</span>
+                <span style={{ ...TYPE.caption, color: T.textSub, whiteSpace: "nowrap" }}>mots/min</span>
+              </div>
+            ) : <span style={kpiValue(T.numMuted)}>—</span>}
+          </div>
+          <div style={kpiCell("1 1 140px")}>
+            <span style={kpiTitle}>Tics de langage</span>
+            <span style={kpiValue(hero.fillers == null ? T.numMuted : hero.fillers <= 2 ? T.pnlPos : hero.fillers >= 6 ? T.pnlNeg : T.text)}>
+              {hero.fillers != null ? String(hero.fillers) : "—"}
+            </span>
+          </div>
         </div>
       </div>
 

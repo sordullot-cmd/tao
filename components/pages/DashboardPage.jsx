@@ -1,27 +1,23 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { T } from "@/lib/ui/tokens";
-import { TYPE } from "@/lib/ui/type";
+import { T, HAIRLINE } from "@/lib/ui/tokens";
+import { TYPE, TABULAR } from "@/lib/ui/type";
 import { TAG_COLORS } from "@/lib/ui/tradingColors";
 import { t, useLang } from "@/lib/i18n";
 import { fmt, fmtInt, fmtCompact } from "@/lib/ui/format";
 import { byMostRecent } from "@/lib/tradeOrder";
 import { periodRange } from "@/lib/ui/period";
-import { getCurrencySymbol } from "@/lib/userPrefs";
 import { Skeleton, SkeletonCard, SkeletonList, SkeletonStats, SkeletonToolbar, SkeletonScreen, showSkeleton } from "@/components/ui/Skeleton";
 import { useApp } from "@/lib/contexts/AppContext";
 import {
   GRID_COLUMN_STOPS, GRID_TICKS, AreaDotsDefs, areaDotsFill,
-  HoverFadeDefs, hoverFadeMask, hoverFadeStyle, HOVER_FADE, TILE_HOVER,
+  HoverFadeDefs, hoverFadeMask, AreaDotsTail, hoverFadeStyle, HOVER_FADE, TILE_HOVER, SymbolCell, bleedLeadOf,
+  CELL_TITLE,
 } from "@/components/ui/da";
-import TradesList, { COMPACT_TRADE_COLUMNS } from "@/components/ui/tradesList";
+import TradeRow from "@/components/ui/tradeRow";
 import { DayFlowSummary } from "@/components/pages/TradingDayPage";
-import { useCloudState } from "@/lib/hooks/useCloudState";
-import { GRADES } from "@/lib/tradingDay";
-import {
-  bucketStats, valencesOf, directionOf, confluenceKey, payingConfluences, CONFLUENCE_SEP,
-} from "@/lib/tradeInsights";
+import { directionOf } from "@/lib/tradeInsights";
 import { LayoutGrid, Plus, ChevronLeft, ChevronRight } from "lucide-react";
 
 /* ============================================================================
@@ -35,7 +31,10 @@ import { LayoutGrid, Plus, ChevronLeft, ChevronRight } from "lucide-react";
 const CARD = {
   background: T.white,
   borderRadius: 12,
-  padding: 16,
+  /* 20 / 24 : le retrait des cellules de la fiche d'un compte et du Daily
+     flow, pour que les cartes du tableau de bord s'alignent sur le bloc de
+     la journée posé juste au-dessus d'elles. */
+  padding: "20px 24px",
   boxShadow: T.elevCard,
   overflow: "hidden",
 };
@@ -43,12 +42,14 @@ const CARD = {
 /* En-tête DANS la carte. Les titres de 24 px posés au-dessus de chaque bloc
    faisaient deux étages par bloc — un titre qui flotte, une carte muette — et
    la page se lisait comme une suite de rubriques plutôt que comme un tableau.
-   Le titre descend au cran `headline` et partage sa ligne avec ce qui le
-   qualifie : la navigation du mois, la note, un lien vers la page entière. */
+   Le titre est un titre de CELLULE — petites capitales grises, celui de la
+   fiche d'un compte et du Daily flow — et partage sa ligne avec ce qui le
+   qualifie : la navigation du mois, un lien vers la page entière. En gras
+   noir, il pesait plus lourd que le contenu qu'il annonce. */
 function CardHeader({ title, aside, onMore, style }) {
   return (
     <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,minHeight:28,minWidth:0,...style}}>
-      <h2 style={{...TYPE.headline,fontWeight:600,color:T.text,margin:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{title}</h2>
+      <h2 style={{...CELL_TITLE,margin:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{title}</h2>
       {aside}
       {onMore && <MoreLink onClick={onMore} />}
     </div>
@@ -71,36 +72,10 @@ function MoreLink({ onClick }) {
   );
 }
 
-/** En-tête de tableau : 12px Medium en capitales, atténué. */
-const TH = { fontSize:12, fontWeight:500, lineHeight:"17.05px", color:T.text };
-
 /** Flèches du mois : une cible de 28 px pour une icône de 15. */
 const MONTH_NAV = {
   width:28, height:28, borderRadius:8, padding:0, border:"none", background:"none",
   cursor:"pointer", color:T.textSub, display:"inline-flex", alignItems:"center", justifyContent:"center",
-};
-
-/* Grille de « Performance par jour ». Une vraie grille plutôt que sept colonnes
-   flexibles espacées de 60 px : les chiffres tombent au pixel sous leur en-tête,
-   et le nom du jour absorbe la place que les colonnes de valeurs n'utilisent pas
-   au lieu de la laisser en gouttière. Quatre colonnes depuis que le tableau
-   tient dans un tiers de page : gain moyen, perte moyenne et part du total y
-   écrasaient les montants — l'espérance les résume. */
-const DAY_GRID = {
-  display: "grid",
-  gridTemplateColumns: "minmax(0,1.3fr) repeat(3, minmax(0,1fr))",
-  alignItems: "center",
-  gap: 8,
-};
-
-/* Grille d'une ligne de catégorie du Tao Score : libellé, occurrences, winrate,
-   P&L. Resserrée pour un tiers de page : à 132 px, la colonne P&L ne laissait
-   plus rien au libellé. */
-const CAT_GRID = {
-  display: "grid",
-  gridTemplateColumns: "minmax(0,1fr) 44px 44px 96px",
-  alignItems: "center",
-  gap: 8,
 };
 
 /* La vignette du symbole, son libellé et la table des instruments vivaient ici
@@ -121,139 +96,40 @@ function HeroAmount({ value }) {
   );
 }
 
-/** Montant signé, colorisé. Le pourcentage « part du total » qui s'empilait
-    dessous ne disait rien de lisible : sur un P&L total proche de zéro, une
-    ligne pouvait peser 400 %, et le signe du dénominateur inversait la lecture. */
-function StackedAmount({ value, align = "flex-end" }) {
-  const color = value > 0 ? T.pnlPos : value < 0 ? T.pnlNeg : T.textSub;
+/* ─── Trades récents ─────────────────────────────────────────────────────────
+   La ligne elle-même vit dans components/ui/tradeRow.jsx, partagée avec la
+   page d'un compte. Sans date ici : la liste ne remonte que quelques heures,
+   l'heure suffit, et le jour se lit dans le calendrier juste à côté. */
+
+const RECENT_COUNT = 7;
+
+function RecentTrades({ trades, todayTrades, title, onMore, onOpen }) {
+  const list = [...trades].sort(byMostRecent).slice(0, RECENT_COUNT);
+  const todayPnl = todayTrades.reduce((s, tr) => s + (Number(tr.pnl) || 0), 0);
   return (
-    <div style={{display:"flex",flexDirection:"column",alignItems:align,justifyContent:"center",color,fontWeight:500,whiteSpace:"nowrap"}}>
-      <span style={{fontSize:14,lineHeight:"18.6px"}}>{value > 0 ? "+" : ""}{fmt(value, false)}</span>
-    </div>
-  );
-}
-
-/* Teinte d'une note : la même que le sélecteur de la fiche trade
-   (TradesPage) — A et B verts, C orange, D et F rouges. */
-const gradeColor = (g) => g === "A" || g === "B" ? TAG_COLORS.green : g === "C" ? TAG_COLORS.orange : TAG_COLORS.red;
-
-/* Lignes « libellé · trades · winrate · P&L », partagées par « Impacts » et les
-   blocs de lecture croisée : des tableaux qui se lisent côte à côte doivent
-   avoir la même grille, au pixel. `bar` dit ce que mesure la barre sous le
-   libellé — la part du volume par défaut, le winrate quand c'est lui qu'on
-   compare (sur une échelle fixe de 100 %, pas relative au meilleur : un 40 %
-   n'a pas à remplir la barre parce que les autres font pire). */
-function CategoryRows({ rows, bar = "count", empty }) {
-  if (rows.length === 0) {
-    return (
-      <div style={{fontSize:13,color:T.textMut,padding:"18px 2px"}}>
-        {empty ?? t("dash.noCategoryData")}
+    <div style={{...CARD,flex:1,minHeight:0,display:"flex",flexDirection:"column",gap:4}}>
+      <CardHeader title={title} onMore={onMore} />
+      <div style={{flex:1,minHeight:0,display:"flex",flexDirection:"column"}}>
+        {list.length === 0
+          ? <div style={{...TYPE.body,color:T.textMut,padding:"12px 0"}}>{t("dash.noRecentTrades")}</div>
+          : list.map((tr, i) => <TradeRow key={tr.id || i} trade={tr} onOpen={onOpen} />)}
       </div>
-    );
-  }
-  const maxCount = Math.max(...rows.map(r => r.count), 1);
-  return (
-    <div style={{display:"flex",flexDirection:"column"}}>
-      <div style={{...CAT_GRID,padding:"0 2px 8px",opacity:0.4}}>
-        <span style={TH} />
-        <span style={{...TH,textAlign:"right"}}>{t("common.trades")}</span>
-        <span style={{...TH,textAlign:"right"}}>{t("common.winRate")}</span>
-        <span style={{...TH,textAlign:"right"}}>P&L</span>
-      </div>
-      {rows.map(r => (
-        <div key={r.id} style={{...CAT_GRID,padding:"11px 2px",borderTop:`1px solid ${T.border}`}}>
-          <span style={{display:"flex",flexDirection:"column",gap:6,minWidth:0}}>
-            <span style={{display:"flex",alignItems:"center",gap:8,minWidth:0}}>
-              <span style={{width:9,height:9,borderRadius:96,background:r.color || T.textMut,flexShrink:0}}/>
-              <span title={r.label} style={{fontSize:14,fontWeight:500,lineHeight:"17.05px",color:T.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{r.label}</span>
-            </span>
-            <span style={{height:4,borderRadius:999,background:T.accentBg,overflow:"hidden",maxWidth:260}}>
-              <span style={{
-                display:"block", height:"100%", borderRadius:999,
-                width:`${bar === "winrate" ? r.winrate : (r.count / maxCount) * 100}%`,
-                background:r.color || T.textMut, opacity:0.55,
-              }} />
-            </span>
-          </span>
-          <span style={{textAlign:"right",fontSize:14,fontWeight:500,color:T.text,fontVariantNumeric:"tabular-nums"}}>{r.count}</span>
-          <span style={{textAlign:"right",fontSize:14,fontWeight:500,fontVariantNumeric:"tabular-nums",color:r.winrate>=50?T.pnlPos:T.pnlNeg}}>{r.winrate.toFixed(0)}%</span>
-          <StackedAmount value={r.pnl} />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** Pastilles d'un sélecteur de carte (Impacts, type de trade). */
-function CardPills({ items, value, onChange }) {
-  return (
-    <div style={{display:"flex",alignItems:"center",gap:4,flexWrap:"wrap"}}>
-      {items.map(b => {
-        const active = value === b.id;
-        return (
-          <button
-            key={b.id}
-            type="button"
-            onClick={() => onChange(b.id)}
-            aria-pressed={active}
-            style={{
-              padding: "8px 16px", minHeight: 34, borderRadius:999, border:"none",
-              background: active ? T.accentBg : "transparent",
-              color: T.text, opacity: active ? 1 : 0.5,
-              fontSize: 13, fontWeight:500,
-              cursor:"pointer", fontFamily:"inherit",
-              transition:"background 140ms ease, opacity 140ms ease",
-            }}
-          >
-            {b.label()}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-/* Familles du bloc « Win rate par type de trade ». */
-const TRADE_TYPES = [
-  { id: "entry",     label: () => t("dash.entryType") },
-  { id: "direction", label: () => t("dash.direction") },
-  { id: "strategy",  label: () => t("dash.strategy") },
-];
-
-/** Un camp de la comparaison émotionnelle : P&L en tête, le reste dessous. */
-function ValenceTile({ label, color, stats }) {
-  const s = stats || { count: 0, winrate: 0, pnl: 0, expectancy: 0 };
-  const empty = s.count === 0;
-  return (
-    <div style={{flex:1,minWidth:0,display:"flex",flexDirection:"column",gap:10,padding:14,borderRadius:10,background:T.rowHighlight}}>
-      <span style={{display:"flex",alignItems:"center",gap:8,minWidth:0}}>
-        <span style={{width:9,height:9,borderRadius:96,background:color,flexShrink:0}}/>
-        <span style={{...TYPE.callout,color:T.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{label}</span>
-      </span>
-      <span style={{...TYPE.title3,fontVariantNumeric:"tabular-nums",whiteSpace:"nowrap",color: empty ? T.textMut : s.pnl > 0 ? T.pnlPos : s.pnl < 0 ? T.pnlNeg : T.textSub}}>
-        {empty ? "—" : `${s.pnl > 0 ? "+" : ""}${fmt(s.pnl, false)}`}
-      </span>
-      <div style={{display:"flex",flexDirection:"column",gap:4}}>
-        {[
-          [t("common.trades"), s.count],
-          [t("common.winRate"), empty ? "—" : `${s.winrate.toFixed(0)}%`],
-          [t("dash.expectancy"), empty ? "—" : fmt(s.expectancy, true)],
-        ].map(([k, v]) => (
-          <span key={k} style={{display:"flex",justifyContent:"space-between",gap:8,...TYPE.body}}>
-            <span style={{color:T.textSub}}>{k}</span>
-            <span style={{color:T.text,fontWeight:500,fontVariantNumeric:"tabular-nums"}}>{v}</span>
-          </span>
-        ))}
+      {/* Bilan du jour en pied de carte : la liste dit les derniers trades,
+          pas forcément ceux d'aujourd'hui — sans lui, une liste pleine un
+          jour sans trade laissait croire qu'on avait déjà tradé. */}
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,margin:"8px -24px -20px",padding:"12px 24px",borderTop:`1px solid ${HAIRLINE}`}}>
+        <span style={{...TYPE.label,color:T.textSub}}>
+          {t("dash.closedToday").replace("{n}", String(todayTrades.length))}
+        </span>
+        <span style={{...TYPE.label,fontWeight:500,fontVariantNumeric:"tabular-nums",color: todayTrades.length === 0 ? T.textMut : todayPnl > 0 ? T.pnlPos : todayPnl < 0 ? T.pnlNeg : T.textSub}}>
+          {todayTrades.length === 0 ? "—" : `${todayPnl > 0 ? "+" : ""}${fmt(todayPnl, false)}`}
+        </span>
       </div>
     </div>
   );
 }
 
-/* `trades` nourrit les statistiques (Tao Score, performance, trades récents…)
-   et compte les comptes en échec : c'est ce qui a été tradé. `pnlTrades`, sans
-   eux, ne nourrit que le P&L total, sa courbe et le calendrier — l'argent
-   encore en jeu. Absent, il vaut `trades`. */
-export default function DashboardPage({ trades = [], pnlTrades = null, allTrades = [], accounts = [], selectedAccountIds = [], strategies = [], setPage, onlyFailedTrades = false }) {
+export default function DashboardPage({ trades = [], pnlTrades = null, allTrades = [], strategies = [], setPage, onlyFailedTrades = false }) {
   useLang();
   // Le site n'a plus de filtre de dates : le clic sur un jour ouvre simplement
   // la page Trades, qui liste tout l'historique.
@@ -288,7 +164,6 @@ export default function DashboardPage({ trades = [], pnlTrades = null, allTrades
       window.removeEventListener("storage", onStorage);
     };
   }, []);
-  const [emotionTags, setEmotionTags] = React.useState({});
   const [errorTags, setErrorTags] = React.useState({});
   // Tags par trade partagés avec TradesPage (miroir localStorage de useCloudState)
   const [liquidityTags, setLiquidityTags] = React.useState({});
@@ -304,39 +179,26 @@ export default function DashboardPage({ trades = [], pnlTrades = null, allTrades
     { id: "1S" }, { id: "1M" }, { id: "3M" }, { id: "6M" }, { id: "1A" }, { id: "Tout" },
   ];
   const [period, setPeriod] = React.useState("Tout");
-  // Famille affichée dans « Win rate par type de trade ».
-  const [tradeType, setTradeType] = React.useState("entry");
-  /* Note A→F posée à la main sur la fiche trade. Lue par useCloudState et non
-     par un localStorage figé au montage comme les tags ci-dessus : c'est la
-     même clé que la page Journée, et une note posée ailleurs doit se voir ici
-     sans recharger. */
-  const [tradeRatings] = useCloudState("tao_trade_rating", "trades_rating", {});
   // Largeur réelle de la zone de graphique. La trame de points qui remplit
   // l'aire sous la courbe est un <pattern> SVG : il faut dessiner à l'échelle
   // 1:1, sinon preserveAspectRatio="none" écraserait les points en ellipses.
   const chartRef = React.useRef(null);
   const [chartWidth, setChartWidth] = React.useState(1160);
+  /* Largeur passée sous la barre latérale (cf. bleedLeadOf) : la marge de
+     fond perdu est portée par le parent de la zone mesurée. */
+  const [chartLead, setChartLead] = React.useState(0);
   React.useEffect(() => {
     const el = chartRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(entries => {
       const w = Math.round(entries[0].contentRect.width);
       if (w > 0) setChartWidth(w);
+      setChartLead(bleedLeadOf(el.parentElement));
     });
     ro.observe(el);
+    setChartLead(bleedLeadOf(el.parentElement));
     return () => ro.disconnect();
   }, []);
-
-  const allEmotionTags = [
-    { id: "fomo", label: t("tag.fomo"), color: TAG_COLORS.red },
-    { id: "revenge", label: t("tag.revenge"), color: TAG_COLORS.red },
-    { id: "overconfident", label: t("tag.overconfident"), color: TAG_COLORS.orange },
-    { id: "hesitation", label: t("tag.hesitation"), color: TAG_COLORS.orange },
-    { id: "calm", label: t("tag.calm"), color: TAG_COLORS.green },
-    { id: "followed", label: t("tag.followed"), color: TAG_COLORS.green },
-    { id: "boredom", label: t("tag.boredom"), color: TAG_COLORS.blue },
-    { id: "earlyexit", label: t("tag.earlyexit"), color: TAG_COLORS.purple }
-  ];
 
   const allErrorTags = [
     { id: "poorentry", label: t("errtag.poorentry"), color: TAG_COLORS.red },
@@ -370,19 +232,6 @@ export default function DashboardPage({ trades = [], pnlTrades = null, allTrades
     { id: "H1", label: "H1", color: TAG_COLORS.blue },
     { id: "H4", label: "H4", color: TAG_COLORS.purple }
   ];
-
-  // Load emotion tags from localStorage
-  React.useEffect(() => {
-    try {
-      const saved = localStorage.getItem("tao_emotion_tags");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        setEmotionTags(parsed);
-      }
-    } catch (err) {
-      console.error("Error loading emotion tags:", err);
-    }
-  }, []);
 
   // Load error tags from localStorage
   React.useEffect(() => {
@@ -610,129 +459,6 @@ export default function DashboardPage({ trades = [], pnlTrades = null, allTrades
   });
 
 
-  // PENTAGON RADAR COMPONENT
-  const PentagonRadar = ({ metrics, size = 280 }) => {
-    const center = size / 2;
-    /* La couronne réservée aux libellés d'axes suit la taille au lieu d'être
-       figée à 40 px : sur un grand radar elle laissait une marge inutile, et le
-       tracé restait petit au milieu du vide. */
-    const ring = Math.max(34, size * 0.155);
-    const radius = (size / 2) - ring;
-    // Idem pour les textes : figés à 10/12 px, ils rapetissaient à vue d'œil
-    // dès que le radar grandissait.
-    const labelSize = Math.max(10, Math.round(size * 0.036));
-    const valueSize = Math.max(12, Math.round(size * 0.044));
-    const values = [
-      parseFloat(metrics.winPercent),
-      parseFloat(metrics.profitFactor),
-      parseFloat(metrics.winLoss),
-      parseFloat(metrics.consistency),
-      parseFloat(metrics.ruleAdherence)
-    ];
-    
-    const labels = ["Win %", "Profit Factor", "Win/Loss Ratio", "Consistency", "Rule Adherence"];
-    const points = [];
-    
-    for (let i = 0; i < 5; i++) {
-      const angle = (i * 2 * Math.PI / 5) - Math.PI / 2;
-      const normalizedValue = values[i] / 100;
-      const x = center + radius * normalizedValue * Math.cos(angle);
-      const y = center + radius * normalizedValue * Math.sin(angle);
-      points.push({ x, y, value: values[i], label: labels[i], angle });
-    }
-
-    const bgPoints = [];
-    for (let i = 0; i < 5; i++) {
-      const angle = (i * 2 * Math.PI / 5) - Math.PI / 2;
-      const x = center + radius * Math.cos(angle);
-      const y = center + radius * Math.sin(angle);
-      bgPoints.push(`${x},${y}`);
-    }
-
-    return (
-      <svg width={size} height={size} style={{display:"block",margin:"0 auto",overflow:"visible"}}>
-        {[20, 40, 60, 80, 100].map((val, i) => {
-          const gridPoints = [];
-          for (let j = 0; j < 5; j++) {
-            const angle = (j * 2 * Math.PI / 5) - Math.PI / 2;
-            const normalizedValue = val / 100;
-            const x = center + radius * normalizedValue * Math.cos(angle);
-            const y = center + radius * normalizedValue * Math.sin(angle);
-            gridPoints.push(`${x},${y}`);
-          }
-          return (
-            <polygon
-              key={i}
-              points={gridPoints.join(" ")}
-              fill="none"
-              stroke={T.border}
-              strokeWidth="1"
-              opacity="0.7"
-            />
-          );
-        })}
-
-        {points.map((p, i) => (
-          <line key={`axis-${i}`} x1={center} y1={center} x2={p.x} y2={p.y} stroke={T.border} strokeWidth="1" opacity="0.5" />
-        ))}
-
-        <polygon
-          points={points.map(p => `${p.x},${p.y}`).join(" ")}
-          fill={T.krakenBg}
-          stroke={T.kraken}
-          strokeWidth="2"
-        />
-
-        {points.map((p, i) => (
-          <circle
-            key={`dot-${i}`}
-            cx={p.x}
-            cy={p.y}
-            r="5"
-            fill={T.kraken}
-            stroke={T.white}
-            strokeWidth="2"
-          />
-        ))}
-
-        {points.map((p, i) => {
-          const labelRadius = radius + 35;
-          const labelAngle = p.angle;
-          const labelX = center + labelRadius * Math.cos(labelAngle);
-          const labelY = center + labelRadius * Math.sin(labelAngle);
-          
-          return (
-            <g key={`label-${i}`}>
-              <text
-                x={labelX}
-                y={labelY - valueSize * 0.55}
-                textAnchor="middle"
-                dominantBaseline="middle"
-                fontSize={labelSize}
-                fontWeight="600"
-                fill={T.textMut}
-                style={{pointerEvents:"none"}}
-              >
-                {p.label}
-              </text>
-              <text
-                x={labelX}
-                y={labelY + valueSize * 0.7}
-                textAnchor="middle"
-                dominantBaseline="middle"
-                fontSize={valueSize}
-                fontWeight="700"
-                fill={T.text}
-                style={{pointerEvents:"none"}}
-              >
-                {p.value.toFixed(1)}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
-    );
-  };
 
   // IDs de stratégie d'un trade — trois formats de clé possibles selon l'âge
   // du rattachement. Partagé par le Tao Score et « Win rate par type de trade ».
@@ -746,60 +472,6 @@ export default function DashboardPage({ trades = [], pnlTrades = null, allTrades
     return [];
   };
 
-  // PENTAGON METRICS CALCULATION
-  const pentagonMetrics = (() => {
-    const winPercent = parseFloat(winRate);
-    const pf = parseFloat(profitFactor);
-    const profitFactorScore = Math.min(100, (pf / 2) * 100);
-    const winLossRatio = winCount > 0 && lossCount > 0 ? winCount / lossCount : (winCount > 0 ? 100 : 0);
-    const winLossScore = Math.min(100, (winLossRatio / 3) * 100);
-    
-    const avgPnL = filteredTrades.length > 0 ? filteredTrades.reduce((s, t) => s + t.pnl, 0) / filteredTrades.length : 0;
-    const variance = filteredTrades.length > 0
-      ? filteredTrades.reduce((s, t) => s + Math.pow(t.pnl - avgPnL, 2), 0) / filteredTrades.length
-      : 0;
-    const stdDev = Math.sqrt(variance);
-    const consistencyScore = filteredTrades.length > 0
-      ? Math.max(0, 100 - (stdDev / Math.max(...filteredTrades.map(t => t.pnl), 1000) * 100))
-      : 0;
-    // Rule Adherence — moyenne, sur les trades rattachés à une stratégie,
-    // du % de règles cochées (= respectées). Trades sans stratégie ou sans
-    // règle ignorés (n'influent pas sur la moyenne). Pas de trade évaluable
-    // → 100 (neutre, rien à pénaliser).
-    const adherencePcts = [];
-    filteredTrades.forEach((t) => {
-      const strategyIds = strategyIdsOf(t);
-      if (!strategyIds.length) return;
-
-      let checked = 0, total = 0;
-      strategyIds.forEach((sid) => {
-        const strat = (strategies || []).find((s) => String(s.id) === String(sid));
-        if (!strat?.groups) return;
-        strat.groups.forEach((g) => {
-          (g.rules || []).forEach((rule) => {
-            const ruleKey = `${t.date}_${t.symbol}_${t.entry}_${t.exit}_${t.direction}_${strat.id}_${rule.id}`;
-            total++;
-            if (checkedRules[ruleKey] === true) checked++;
-          });
-        });
-      });
-      if (total > 0) adherencePcts.push((checked / total) * 100);
-    });
-    const ruleAdherenceScore = adherencePcts.length === 0
-      ? 100
-      : adherencePcts.reduce((s, v) => s + v, 0) / adherencePcts.length;
-
-    const overallScore = ((winPercent + profitFactorScore + winLossScore + consistencyScore + ruleAdherenceScore) / 5).toFixed(2);
-
-    return {
-      winPercent: winPercent.toFixed(1),
-      profitFactor: profitFactorScore.toFixed(1),
-      winLoss: winLossScore.toFixed(1),
-      consistency: consistencyScore.toFixed(1),
-      ruleAdherence: ruleAdherenceScore.toFixed(1),
-      overallScore
-    };
-  })();
 
   // Courbe P&L de la période sélectionnée, cumulée à partir de zéro.
   const sortedTrades = [...curveTrades].sort((a,b)=>new Date(a.date)-new Date(b.date));
@@ -869,57 +541,7 @@ export default function DashboardPage({ trades = [], pnlTrades = null, allTrades
     const v = timeframeTags[tr.id];
     return v ? [v] : [];
   });
-  const emotionStats = categoryStats(allEmotionTags, tr => emotionTags[tr.id] || []);
 
-  /* ── Lectures croisées ────────────────────────────────────────────────────
-     Même base que les autres stats (`filteredTrades`) : un clic sur un jour de
-     « Performance par jour » les restreint aussi. */
-
-  // P&L par note, de A à F — l'ordre de l'échelle, pas celui du P&L : on lit
-  // si la note suit le résultat, il faut donc voir la pente.
-  const UNRATED = "__none";
-  const gradeStats = bucketStats(
-    filteredTrades,
-    tr => [tradeRatings?.[tr.id] || UNRATED],
-    [...[...GRADES].reverse(), UNRATED],
-  ).map(b => b.id === UNRATED
-    ? { ...b, label: t("dash.unrated"), color: T.textMut }
-    : { ...b, label: b.id, color: gradeColor(b.id) });
-  // Une seule ligne « sans note » ne dit rien : le bloc invite alors à noter.
-  const hasGrades = gradeStats.some(b => b.id !== UNRATED);
-
-  const valenceStats = Object.fromEntries(
-    bucketStats(filteredTrades, tr => valencesOf(emotionTags[tr.id])).map(b => [b.id, b]),
-  );
-
-  const confluenceLabel = (() => {
-    const all = [...allEntryTags, ...allLiquidityTags, ...allTimeframeTags];
-    return (key) => key.split(CONFLUENCE_SEP).map(id => all.find(x => x.id === id)?.label ?? id).join(" + ");
-  })();
-  const confluenceOrders = { entry: allEntryTags.map(x => x.id), liquidity: allLiquidityTags.map(x => x.id) };
-  const confluenceRows = payingConfluences(bucketStats(filteredTrades, tr => {
-    const k = confluenceKey(entryTags[tr.id], liquidityTags[tr.id], timeframeTags[tr.id], confluenceOrders);
-    return k ? [k] : [];
-  })).map(b => ({ ...b, label: confluenceLabel(b.id), color: TAG_COLORS.green }));
-
-  // Trié par winrate : c'est la question posée par le bloc. À égalité, le plus
-  // fréquent d'abord.
-  const byWinrate = (a, b) => b.winrate - a.winrate || b.count - a.count;
-  const tradeTypeRows = (() => {
-    if (tradeType === "direction") {
-      return bucketStats(filteredTrades, tr => { const d = directionOf(tr); return d ? [d] : []; }, ["long", "short"])
-        .map(b => ({ ...b, label: t(`common.${b.id}`), color: b.id === "long" ? TAG_COLORS.green : TAG_COLORS.red }));
-    }
-    if (tradeType === "strategy") {
-      // Une stratégie supprimée laisse des rattachements orphelins : on les tait.
-      return bucketStats(filteredTrades, tr => strategyIdsOf(tr).map(String))
-        .map(b => ({ ...b, strat: (strategies || []).find(x => String(x.id) === b.id) }))
-        .filter(b => b.strat)
-        .map(({ strat, ...b }) => ({ ...b, label: strat.name || "—", color: strat.color || TAG_COLORS.blue }))
-        .sort(byWinrate);
-    }
-    return entryStats.slice().sort(byWinrate);
-  })();
 
   /* ── Marge du haut, alignée sur le reste du site ───────────────────────────
      Ailleurs, le premier élément d'une page tombe sous la seule barre du haut
@@ -972,17 +594,25 @@ export default function DashboardPage({ trades = [], pnlTrades = null, allTrades
               héros, en même taille, ils lui disputaient le regard. Pas de delta
               de période : sur « Tout » il redisait le P&L au centime près. */}
           <div style={{display:"flex",flexDirection:"column",gap:8,minWidth:0}}>
-            <div style={{fontSize:14,lineHeight:"18.6px",color:T.textSub}}>{t("dash.kpi.netPnL")}</div>
+            <div style={CELL_TITLE}>{t("dash.kpi.netPnL")}</div>
             <HeroAmount value={totalPnL} />
-            <div style={{display:"flex",alignItems:"baseline",gap:24,fontSize:14,lineHeight:"18.6px",whiteSpace:"nowrap"}}>
+            {/* Les repères en cellules de bandeau, sans carte — elles flottent
+                sur la courbe : titre en petites capitales, chiffre dessous,
+                un filet entre deux. La même lecture que la fiche d'un compte,
+                sans l'aplat d'une carte qui masquerait le tracé. */}
+            <div style={{display:"flex",alignItems:"stretch",marginTop:8,whiteSpace:"nowrap"}}>
               {[
                 { label: t("dash.kpi.winRate"), value: `${winRate}%` },
                 { label: t("dash.kpi.tradingDays"), value: tradingDays },
                 { label: t("dash.kpi.profitFactor"), value: profitFactor },
-              ].map(k => (
-                <span key={k.label} style={{display:"inline-flex",alignItems:"baseline",gap:6}}>
-                  <span style={{color:T.textSub}}>{k.label}</span>
-                  <span style={{color:T.text,fontWeight:500,fontVariantNumeric:"tabular-nums"}}>{k.value}</span>
+              ].map((k, i) => (
+                <span key={k.label} style={{
+                  display:"inline-flex",flexDirection:"column",gap:3,
+                  paddingLeft: i > 0 ? 20 : 0, paddingRight: 20,
+                  borderLeft: i > 0 ? `1px solid ${HAIRLINE}` : "none",
+                }}>
+                  <span style={CELL_TITLE}>{k.label}</span>
+                  <span style={{...TYPE.callout,...TABULAR,color:T.text,fontWeight:500}}>{k.value}</span>
                 </span>
               ))}
             </div>
@@ -1028,12 +658,20 @@ export default function DashboardPage({ trades = [], pnlTrades = null, allTrades
             const maxCum = Math.max(...pnlCurve.map(x => x.cum));
             const minCum = Math.min(...pnlCurve.map(x => x.cum));
             const span = (maxCum - minCum) || 1;
-            const xFor = (i) => (i / (pnlCurve.length - 1 || 1)) * W;
+            /* Le premier vrai point démarre après la barre latérale : posé au
+               bord, il tombait dessous, hors de portée du survol. La courbe y
+               arrive à plat, en simple départ visuel. */
+            const lead = Math.min(chartLead, Math.max(0, W - 240));
+            /* À droite, le dernier point s'arrête avant la colonne des
+               graduations : la courbe ne passe plus sur les chiffres. */
+            const padR = 60;
+            const xFor = (i) => lead + (i / (pnlCurve.length - 1 || 1)) * (W - lead - padR);
             const yFor = (v) => plotBottom - ((v - minCum) / span) * plotH;
             const points = pnlCurve.map((p, i) => [xFor(i), yFor(p.cum)]);
-            const pathD = points.map((p, i) => `${i === 0 ? "M" : "L"} ${p[0]} ${p[1]}`).join(" ");
+            const pathD = (lead > 0 ? `M 0 ${points[0][1]} ` : "")
+              + points.map((p, i) => `${i === 0 && lead === 0 ? "M" : "L"} ${p[0]} ${p[1]}`).join(" ");
             // Aire fermée sous la courbe : c'est elle qui porte la trame.
-            const areaD = `${pathD} L ${points[points.length - 1][0]} ${H} L ${points[0][0]} ${H} Z`;
+            const areaD = `${pathD} L ${points[points.length - 1][0]} ${H} L ${lead > 0 ? 0 : points[0][0]} ${H} Z`;
 
             /* Seuil d'opacité « après le curseur » : son abscisse, en fraction de
                la largeur. `null` hors survol = aucun masque. */
@@ -1131,6 +769,10 @@ export default function DashboardPage({ trades = [], pnlTrades = null, allTrades
                         trame), et un élément ne peut en porter qu'un. */}
                     <g mask={hoverFadeMask("dash-area", fadeRatio)}>
                       <path d={areaD} {...areaDotsFill("dash-area")} stroke="none" />
+                      {(() => {
+                        const [lx, ly] = points[points.length - 1];
+                        return <AreaDotsTail id="dash-area" x={lx} y={ly} width={W} height={H} />;
+                      })()}
                       <path
                         d={pathD}
                         stroke={T.kraken}
@@ -1158,7 +800,7 @@ export default function DashboardPage({ trades = [], pnlTrades = null, allTrades
                         d'ouvrir un scroll horizontal en mobile, où ce clip est
                         désactivé. */}
                     {points.map((point, i) => {
-                      const cellW = W / Math.max(pnlCurve.length - 1, 1);
+                      const cellW = (W - lead - padR) / Math.max(pnlCurve.length - 1, 1);
                       const x0 = Math.max(0, point[0] - cellW / 2);
                       const x1 = Math.min(W, point[0] + cellW / 2);
                       return (
@@ -1225,20 +867,28 @@ export default function DashboardPage({ trades = [], pnlTrades = null, allTrades
         )}
       </div>
 
-      {/* ═══ TROIS COLONNES ══════════════════════════════════════════════════
-          Sous la courbe, tout va par trois : calendrier, journée, trades en
-          tête ; leurs lectures dessous. Des colonnes et non des rangées : les
-          blocs de tête gardent leur hauteur naturelle (un calendrier et une
-          liste n'ont aucune raison de mesurer pareil), c'est le DERNIER bloc
-          de chaque colonne qui s'étire pour que les trois finissent ensemble. */}
-      <div className="tao-dash-cols" style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:20,alignItems:"stretch"}}>
+      {/* ═══ JOURNÉE ═════════════════════════════════════════════════════════
+          Juste sous la courbe : la séance du jour se lit avant le mois.
+          Impacts, performance par jour, lectures croisées (note, émotions,
+          confluences, type de trade) et tao score ont quitté le tableau de
+          bord : la page Trades et la Journée les portent déjà. */}
+      <DayFlowSummary
+        trades={trades}
+        onOpen={() => setPage?.("trading-day")}
+        header={<CardHeader title={t("nav.dailyFlow")} onMore={() => setPage?.("trading-day")} />}
+      />
 
-        <div style={{display:"flex",flexDirection:"column",gap:20,minWidth:0}}>
+      {/* ═══ CALENDRIER · TRADES ══════════════════════════════════════════
+          Sous la courbe : le mois et les derniers trades côte à côte. */}
+      <div style={{display:"flex",flexDirection:"column",gap:20}}>
+        {/* Calendrier sur deux tiers : à cette largeur, des cases carrées
+            feraient un mois de 700 px de haut — elles passent en 16:10. */}
+        <div className="tao-dash-main" style={{display:"grid",gridTemplateColumns:"minmax(0,2fr) minmax(0,1fr)",gap:20,alignItems:"stretch"}}>
           {/* Calendrier P&L */}
           <div style={{display:"flex",flexDirection:"column",gap:16,minWidth:0}}>
             {/* Aucune hauteur imposée : les jours sont des carrés (aspect-ratio
                 1), la hauteur du mois découle donc de la largeur de la colonne. */}
-            <div style={{...CARD,display:"flex",flexDirection:"column",gap:12}}>
+            <div style={{...CARD,flex:1,display:"flex",flexDirection:"column",gap:12}}>
               {/* La navigation du mois loge à droite du titre : elle
                   occupait déjà une rangée à elle, centrée, qui ne disait rien
                   de plus qu'un en-tête. */}
@@ -1284,7 +934,9 @@ export default function DashboardPage({ trades = [], pnlTrades = null, allTrades
                      carrées, qui donnent la hauteur. Des rangées en 1fr sur une
                      hauteur imposée les auraient rendues rectangulaires. */
                   gridAutoRows:"auto",
-                  gap:3,
+                  /* 6 : avec des coins de 8, un écart de 3 collait les cases
+                     au point que les arrondis se touchaient presque. */
+                  gap:6,
                 }}>
                   {["L","M","M","J","V","S","D"].map((d, idx) => (
                     <div key={`h-${idx}`} style={{display:"flex",alignItems:"center",justifyContent:"center"}}>
@@ -1311,8 +963,12 @@ export default function DashboardPage({ trades = [], pnlTrades = null, allTrades
                         className="tao-dash-day"
                         title={clickable ? `${day} — ${fmt(pnl, true)} · ${pct.toFixed(1)}%` : undefined}
                         style={{
-                          background:bg, borderRadius:3,
-                          aspectRatio:"1 / 1",
+                          /* 8 et non 3 : depuis que le calendrier tient deux
+                             tiers de page, les cases font ~110 px et un coin de
+                             3 px les rendait presque carrées, en rupture avec
+                             les cartes arrondies qui les entourent. */
+                          background:bg, borderRadius:8,
+                          aspectRatio:"16 / 10",
                           display:"flex", flexDirection:"column",
                           alignItems:"center", justifyContent:"center",
                           color:fg, cursor: clickable ? "pointer" : "default",
@@ -1343,173 +999,30 @@ export default function DashboardPage({ trades = [], pnlTrades = null, allTrades
               </div>
             </div>
           </div>
-
-          {/* Les impacts affichent les émotions ; les autres tags restent dans leurs analyses dédiées. */}
-          <div style={{display:"flex",flexDirection:"column",gap:16,flex:1}}>
-            <div style={{...CARD,display:"flex",flexDirection:"column",gap:12,flex:1}}>
-              <CardHeader title={t("dash.impacts")} />
-              <CategoryRows rows={emotionStats} />
-            </div>
-          </div>
-        </div>
-
-        <div style={{display:"flex",flexDirection:"column",gap:20,minWidth:0}}>
-          <div style={{display:"flex",flexDirection:"column",gap:16,minWidth:0}}>
-            <DayFlowSummary
-              trades={trades}
-              onOpen={() => setPage?.("trading-day")}
-              header={<CardHeader title={t("nav.dailyFlow")} onMore={() => setPage?.("trading-day")} />}
-            />
-          </div>
-
-          {/* Tao Score : le radar, et la note à droite du titre — c'est elle
-              qu'on vient lire, le radar dit d'où elle vient. */}
-          <div style={{...CARD,flex:1,display:"flex",flexDirection:"column",gap:12}}>
-            <CardHeader
-              title={t("dash.taoScore")}
-              aside={
-                <span style={{display:"inline-flex",alignItems:"baseline",gap:4,flexShrink:0}}>
-                  <span style={{...TYPE.title2,color:T.text,fontVariantNumeric:"tabular-nums"}}>{pentagonMetrics.overallScore}</span>
-                  <span style={{...TYPE.label,color:T.textMut}}>/ 100</span>
-                </span>
-              }
-            />
-            <div style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",padding:"12px 8px 8px"}}>
-              <PentagonRadar metrics={pentagonMetrics} size={240} />
-            </div>
-          </div>
-        </div>
-
-        <div style={{display:"flex",flexDirection:"column",gap:20,minWidth:0}}>
+          <div style={{display:"flex",flexDirection:"column",minWidth:0}}>
           {/* Trades récents */}
-          <div style={{display:"flex",flexDirection:"column",gap:16,minWidth:0}}>
-            {/* Même brique que le détail d'un compte, en jeu de colonnes court :
-                la carte ne fait qu'un tiers de largeur, dix colonnes n'y tiendraient
-                pas. Le reste (stratégie, session, frais…) est dans le dépliage. */}
-            {(() => {
-              const source = selectedDay !== null ? (pnlByDay[selectedDay] || []) : filteredTrades;
-              /* Tri à la seconde (lib/tradeOrder.ts) : sur la seule date, une
-                 journée importée d'un coup ressortait dans l'ordre d'insertion —
-                 à l'envers — et les « douze premiers » étaient les douze plus
-                 anciens. */
-              const list = [...source].sort(byMostRecent).slice(0, 12);
-              return (
-                <TradesList
-                  trades={list}
-                  strategies={strategies}
-                  tradeStrategies={tradeStrategiesData}
-                  columns={COMPACT_TRADE_COLUMNS}
-                  header={
-                    <CardHeader
-                      title={selectedDay !== null
-                        ? t("trades.tradesOfDay").replace("{day}", [t("wd.monday"),t("wd.tuesday"),t("wd.wednesday"),t("wd.thursday"),t("wd.friday"),t("wd.saturday"),t("wd.sunday")][selectedDay])
-                        : t("dash.recentTrades")}
-                      onMore={() => setPage?.("trades")}
-                    />
-                  }
-                  empty="Aucun trade sur la période"
-                  style={{ flex: 1, minHeight: 0 }}
-                />
-              );
-            })()}
+          {(() => {
+            const source = selectedDay !== null ? (pnlByDay[selectedDay] || []) : filteredTrades;
+            const today = (() => {
+              const d = new Date();
+              return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+            })();
+            return (
+              <RecentTrades
+                trades={source}
+                todayTrades={pnlBase.filter(tr => String(tr?.date || "").slice(0, 10) === today)}
+                title={selectedDay !== null
+                  ? t("trades.tradesOfDay").replace("{day}", [t("wd.monday"),t("wd.tuesday"),t("wd.wednesday"),t("wd.thursday"),t("wd.friday"),t("wd.saturday"),t("wd.sunday")][selectedDay])
+                  : t("dash.recentTrades")}
+                onMore={() => setPage?.("trades")}
+                onOpen={() => setPage?.("trades")}
+              />
+            );
+          })()}
           </div>
-
-        {/* ═══ PERFORMANCE PAR JOUR ═════════════════════════════════════════════
-            Un tableau, rien de plus : les barres signées ajoutées sous chaque ligne
-            se lisaient comme des traits parasites — sur un jour sans trade il ne
-            restait que le trait d'axe, sans rien à mesurer. */}
-        <div style={{display:"flex",flexDirection:"column",gap:16,flex:1}}>
-          <div style={{...CARD,flex:1,display:"flex",flexDirection:"column",gap:2}}>
-            <CardHeader title={t("dash.perfByDay")} style={{marginBottom:10}} />
-            <div style={{...DAY_GRID,padding:"0 12px 8px",opacity:0.4}}>
-              <span style={TH}>{t("dash.day")}</span>
-              <span style={{...TH,textAlign:"right"}}>{t("common.trades")}</span>
-              <span style={{...TH,textAlign:"right"}}>{t("common.winRate")}</span>
-              <span style={{...TH,textAlign:"right"}}>{t("dash.expectancy")}</span>
-            </div>
-
-            {(() => {
-              const dayNames = [t("wd.monday"),t("wd.tuesday"),t("wd.wednesday"),t("wd.thursday"),t("wd.friday"),t("wd.saturday"),t("wd.sunday")]
-                .map(s => s.charAt(0).toUpperCase() + s.slice(1));
-              /* Semaine ouvrée par défaut ; samedi et dimanche n'apparaissent que
-                 s'ils portent des trades. */
-              const days = [0,1,2,3,4].concat([5,6].filter(d => (pnlByDay[d] || []).length > 0));
-              if (selectedDay !== null) days.sort((a, b) => (a === selectedDay ? -1 : b === selectedDay ? 1 : 0));
-              return days.map(idx => {
-                const dayTrades = pnlByDay[idx] || [];
-                const dayPnL = dayTrades.reduce((s, tr) => s + tr.pnl, 0);
-                const dayWins = dayTrades.filter(tr => tr.pnl > 0).length;
-                const dayWinRate = dayTrades.length ? ((dayWins / dayTrades.length) * 100).toFixed(0) : "0";
-                const expectancy = dayPnL / Math.max(dayTrades.length, 1);
-                const isSelected = selectedDay === idx;
-                if (selectedDay !== null && !isSelected) return null;
-                const CELL = { fontSize:14, fontWeight:500, lineHeight:"17.05px", color:T.text, textAlign:"right", fontVariantNumeric:"tabular-nums" };
-                return (
-                    <div
-                      key={idx}
-                      role="button"
-                      tabIndex={0}
-                      aria-pressed={isSelected}
-                      onClick={() => setSelectedDay(isSelected ? null : idx)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelectedDay(isSelected ? null : idx); }
-                      }}
-                      style={{
-                        ...DAY_GRID, padding:"10px 12px", borderRadius:10,
-                        background: isSelected ? T.rowHighlight : "transparent",
-                        cursor:"pointer", transition:"background 140ms ease",
-                      }}
-                      onMouseEnter={e => { if (!isSelected) e.currentTarget.style.background = T.rowHighlight; }}
-                      onMouseLeave={e => { if (!isSelected) e.currentTarget.style.background = "transparent"; }}
-                    >
-                      <span style={{...CELL,textAlign:"left",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{dayNames[idx]}</span>
-                      <span style={CELL}>{dayTrades.length}</span>
-                      <span style={{...CELL,color: Number(dayWinRate) >= 50 ? T.pnlPos : T.pnlNeg}}>{dayWinRate}%</span>
-                      <span style={{...CELL,color: expectancy > 0 ? T.pnlPos : expectancy < 0 ? T.pnlNeg : T.textSub}}>
-                        {fmt(expectancy, true)}
-                      </span>
-                    </div>
-                );
-              });
-            })()}
-          </div>
-        </div>
         </div>
       </div>
 
-      {/* ═══ LECTURES CROISÉES ═══════════════════════════════════════════════
-          Ce que les tags et la note disent du résultat. Deux colonnes et non
-          trois : ces tableaux portent des libellés longs (« FVG + PDH/PDL +
-          M5 »), un tiers de page les tronquerait tous. */}
-      <div className="tao-dash-insights" style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:20,alignItems:"stretch"}}>
-        <div style={{...CARD,display:"flex",flexDirection:"column",gap:12}}>
-          <CardHeader title={t("dash.pnlByGrade")} />
-          <CategoryRows rows={hasGrades ? gradeStats : []} empty={t("dash.noGrades")} />
-        </div>
-
-        <div style={{...CARD,display:"flex",flexDirection:"column",gap:12}}>
-          <CardHeader title={t("dash.emotionValence")} />
-          {valenceStats.positive || valenceStats.negative ? (
-            <div style={{display:"flex",gap:12,flexWrap:"wrap"}}>
-              <ValenceTile label={t("dash.emotionPositive")} color={TAG_COLORS.green} stats={valenceStats.positive} />
-              <ValenceTile label={t("dash.emotionNegative")} color={TAG_COLORS.red} stats={valenceStats.negative} />
-            </div>
-          ) : (
-            <CategoryRows rows={[]} />
-          )}
-        </div>
-
-        <div style={{...CARD,display:"flex",flexDirection:"column",gap:12}}>
-          <CardHeader title={t("dash.payingConfluences")} />
-          <CategoryRows rows={confluenceRows} empty={t("dash.noPayingConfluence")} />
-        </div>
-
-        <div style={{...CARD,display:"flex",flexDirection:"column",gap:12}}>
-          <CardHeader title={t("dash.winRateByType")} />
-          <CardPills items={TRADE_TYPES} value={tradeType} onChange={setTradeType} />
-          <CategoryRows rows={tradeTypeRows} bar="winrate" />
-        </div>
-      </div>
     </div>
   );
 }

@@ -25,10 +25,12 @@
  */
 
 import React, { useEffect, useMemo, useState } from "react";
-import { Plus, ChevronRight, AppWindow, AlertTriangle, X, Check, CornerDownLeft } from "lucide-react";
+import { Plus, ChevronRight, AppWindow, AlertTriangle, X, Check, CornerDownLeft, Ban, ShieldCheck } from "lucide-react";
 import { T, FIELD_BG, HAIRLINE } from "@/lib/ui/tokens";
+import { TYPE, TABULAR } from "@/lib/ui/type";
 import { PALETTE } from "@/lib/ui/palette";
 import { CheckBox, Field, Input, Modal, PillButton } from "@/components/ui/da";
+import { PreviewLine, PreviewRule } from "@/components/ui/form";
 import { CATEGORIES, CATALOG_BY_ID, catalogOf, hostOf, newId, normApp } from "@/lib/focus/model";
 import { highlight, rankBy } from "@/lib/focus/search";
 import { installedApps, nativeAvailable } from "@/lib/focus/native";
@@ -344,9 +346,50 @@ export default function BlocklistEditor({ list, onSave, onDelete, onClose }) {
     onClose();
   };
 
+  /* L'aperçu de la fiche : la liste telle qu'on la retrouvera dans l'onglet,
+     qui suit la saisie. Les noms retenus y sont rappelés en clair parce que la
+     colonne de droite les range par famille, repliée — on y voit des coches,
+     pas ce qu'on vient de composer. */
+  const PvIcon = mode === "allow" ? ShieldCheck : Ban;
+  const pvNames = selected.slice(0, 4).map(e => e.label).join(", ");
+  const pvMore = selected.length - 4;
+  const preview = (
+    <>
+      <div style={{
+        width: 48, height: 48, borderRadius: "50%", flexShrink: 0,
+        background: `color-mix(in srgb, ${hue} 14%, transparent)`, color: hue,
+        display: "inline-flex", alignItems: "center", justifyContent: "center",
+      }}>
+        <PvIcon size={20} strokeWidth={1.75} />
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <div style={{ ...TYPE.title3, color: name.trim() ? T.text : T.textMut, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {name.trim() || "Nouvelle liste"}
+        </div>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 6, ...TYPE.label, color: T.textSub }}>
+          <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", background: hue, flexShrink: 0 }} />
+          {mode === "allow" ? "N'autorise que ce qui est listé" : "Bloque ce qui est listé"}
+        </div>
+      </div>
+      <PreviewRule />
+      <PreviewLine label="Quand">{always ? "En permanence" : "Pendant les sessions et programmes"}</PreviewLine>
+      <PreviewLine label="Cibles">
+        <span style={{ ...TABULAR, color: total ? T.text : PALETTE.orange }}>
+          {total === 0 ? "Aucune" : `${total} cible${total > 1 ? "s" : ""}`}
+        </span>
+      </PreviewLine>
+      {pvNames && (
+        <PreviewLine label="Dont">
+          <span>{pvNames}{pvMore > 0 ? ` +${pvMore}` : ""}</span>
+        </PreviewLine>
+      )}
+    </>
+  );
+
   return (
     <Modal
       open
+      preview={preview}
       title={list ? "Modifier la liste" : "Nouvelle liste"}
       onClose={onClose}
       onDelete={list && onDelete ? () => { onDelete(list.id); onClose(); } : undefined}

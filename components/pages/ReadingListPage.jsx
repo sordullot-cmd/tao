@@ -12,8 +12,9 @@ import { t, useLang } from "@/lib/i18n";
 import { T as BaseT } from "@/lib/ui/tokens";
 import { deepen, dotRing } from "@/lib/ui/color";
 import { PALETTE, GREY } from "@/lib/ui/palette";
-import { Field as DAField, FIELD as DA_FIELD, FIELD_FOCUS_RING as DA_FOCUS_RING, Modal as DAModal, PillButton as DAPillButton } from "@/components/ui/form";
-import { FIELD_BG as DA_FIELD_BG } from "@/lib/ui/tokens";
+import { Field as DAField, FIELD as DA_FIELD, FIELD_FOCUS_RING as DA_FOCUS_RING, Modal as DAModal, PillButton as DAPillButton, PreviewLine, PreviewRule } from "@/components/ui/form";
+import { FIELD_BG as DA_FIELD_BG, HAIRLINE } from "@/lib/ui/tokens";
+import { TYPE, TABULAR } from "@/lib/ui/type";
 import { WRITING_BG as DA_WRITING_BG } from "@/lib/ui/tokens";
 
 const T = { ...BaseT };
@@ -156,6 +157,7 @@ export default function ReadingListPage() {
           onClose={cancel}
           width={480}
           maxHeight="85vh"
+          preview={<BookPreview form={form} />}
           footer={(
             <>
               <DAPillButton variant="ghost" onClick={cancel}>Annuler</DAPillButton>
@@ -320,6 +322,57 @@ export default function ReadingListPage() {
   );
 }
 // Deleguent aux briques communes (components/ui/form.jsx).
+/* L'aperçu du livre tel que la liste le rangera. La progression surtout : le
+   formulaire demande deux nombres, la liste n'affiche qu'un pourcentage, et
+   c'est ici qu'on voit qu'une page actuelle au-delà du total, ou un total
+   oublié, donnera une barre absurde. La couverture prend la couleur du
+   statut, comme la barre de progression de la ligne. */
+function BookPreview({ form }) {
+  const st = STATUSES.find(s => s.id === form.status) || STATUSES[0];
+  const pr = PRIORITIES.find(p => p.id === form.priority) || PRIORITIES[2];
+  const cat = CATEGORIES.find(c => c.id === form.category) || CATEGORIES[0];
+  const title = form.title.trim();
+  const author = form.author.trim();
+  const total = parseInt(form.totalPages) || 0;
+  const current = parseInt(form.currentPage) || 0;
+  const pct = total > 0 ? Math.max(0, Math.min(100, (current / total) * 100)) : (form.status === "done" ? 100 : 0);
+  const dot = (color) => <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", flexShrink: 0, background: color }} />;
+  return (
+    <>
+      <div style={{
+        width: 36, height: 48, borderRadius: 6, flexShrink: 0,
+        background: `color-mix(in srgb, ${st.color} 14%, transparent)`, color: st.color,
+        display: "inline-flex", alignItems: "center", justifyContent: "center",
+      }}>
+        <BookOpen size={20} strokeWidth={1.75} />
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <div style={{ ...TYPE.title3, color: title ? T.text : T.textMut, overflowWrap: "anywhere" }}>
+          {title || "Titre du livre"}
+        </div>
+        <div style={{ ...TYPE.label, color: author ? T.textSub : T.textMut, fontStyle: author ? "italic" : "normal" }}>
+          {author || "Auteur inconnu"}
+        </div>
+      </div>
+      <PreviewRule />
+      <PreviewLine label="Statut">{dot(st.color)}{st.label}</PreviewLine>
+      <PreviewLine label="Catégorie · importance">{dot(pr.color)}{cat.label} · {pr.label}</PreviewLine>
+      <PreviewLine label="Progression">
+        {total > 0 ? (
+          <span style={{ display: "flex", flexDirection: "column", gap: 6, width: "100%" }}>
+            <span style={{ ...TABULAR }}>{current} / {total} p. · {Math.round(pct)} %</span>
+            <span aria-hidden style={{ height: 4, borderRadius: "var(--radius-field)", background: HAIRLINE, overflow: "hidden" }}>
+              <span style={{ display: "block", height: "100%", width: `${pct}%`, background: st.color }} />
+            </span>
+          </span>
+        ) : (
+          <span style={{ color: T.textMut, fontWeight: 400 }}>Nombre de pages inconnu</span>
+        )}
+      </PreviewLine>
+    </>
+  );
+}
+
 function Field({ label, children }) { return <DAField label={label}>{children}</DAField>; }
 function inputStyleLg() { return { ...DA_FIELD, padding: "10px 14px", fontSize: 14 }; }
 function miniBtn() { return { width: 24, height: 24, borderRadius: "50%", border: "none", background: DA_FIELD_BG, color: T.textSub, cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center" }; }

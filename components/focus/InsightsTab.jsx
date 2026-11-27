@@ -13,10 +13,11 @@
  */
 
 import React, { useMemo, useState } from "react";
-import { Flame, ShieldCheck, Clock, ShieldBan } from "lucide-react";
 import { T, FIELD_BG, HAIRLINE } from "@/lib/ui/tokens";
+import { TYPE, TABULAR } from "@/lib/ui/type";
 import { PALETTE } from "@/lib/ui/palette";
-import { CARD, Field, Input, PeriodPills, SectionTitle } from "@/components/ui/da";
+import { CARD, CELL_TITLE, Field, Input, PeriodPills, SPLIT, SPLIT_CELL } from "@/components/ui/da";
+import { PAD, SectionHead, StateBadge } from "@/components/focus/focusUi";
 import { MODES, targetLabel } from "@/lib/focus/model";
 import {
   DAY_MS, MIN_MS, byBlocklist, daySeries, dayTotals, fmtDur, focusScore, hourHistogram,
@@ -29,18 +30,18 @@ const RANGES = [
   { id: "90", label: "90 jours", days: 90 },
 ];
 
-/** Grand chiffre d'en-tête, avec son libellé et son repère. */
-function Kpi({ icon, label, value, hint, color }) {
+/** Une cellule du bandeau d'en-tête : le titre en capitales grises, le
+ *  chiffre en grand, son repère en légende. Les icônes qui précédaient le
+ *  titre sont parties avec les cartes : quatre pictogrammes pour quatre mots
+ *  courts doublaient le libellé sans rien lui ajouter. */
+function Kpi({ label, value, hint, color }) {
   return (
-    <div style={{ ...CARD, padding: 16 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 11, color: T.textSub }}>
-        {icon}
-        {label}
-      </div>
-      <div style={{ fontSize: 24, fontWeight: 600, color: color || T.text, marginTop: 6, fontVariantNumeric: "tabular-nums" }}>
+    <div style={{ ...SPLIT_CELL, flex: "1 1 170px", display: "flex", flexDirection: "column", gap: 3 }}>
+      <span style={{ ...CELL_TITLE, paddingBottom: 10 }}>{label}</span>
+      <span style={{ ...TYPE.title2, ...TABULAR, color: color || T.text, whiteSpace: "nowrap" }}>
         {value}
-      </div>
-      <div style={{ fontSize: 11, color: T.textMut, marginTop: 2 }}>{hint}</div>
+      </span>
+      <span style={{ ...TYPE.caption, color: T.textSub }}>{hint}</span>
     </div>
   );
 }
@@ -81,13 +82,13 @@ function DayBars({ series, goalMs }) {
 function RankRow({ label, value, ratio, color }) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-      <span style={{ width: 140, fontSize: 13, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+      <span style={{ width: 140, ...TYPE.body, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
         {label}
       </span>
       <span style={{ flex: 1, height: 8, borderRadius: 999, background: FIELD_BG, overflow: "hidden" }}>
         <span style={{ display: "block", width: `${Math.max(2, ratio * 100)}%`, height: "100%", background: color, borderRadius: 999 }} />
       </span>
-      <span style={{ width: 56, textAlign: "right", fontSize: 12, color: T.textSub, fontVariantNumeric: "tabular-nums" }}>
+      <span style={{ width: 56, textAlign: "right", ...TYPE.label, ...TABULAR, color: T.textSub }}>
         {value}
       </span>
     </div>
@@ -107,10 +108,10 @@ function RankRow({ label, value, ratio, color }) {
  */
 function GoalCard({ store, setStore }) {
   return (
-    <div style={{ ...CARD, padding: "14px 18px", display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+    <div style={{ ...CARD, padding: PAD, display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
       <div style={{ flex: 1, minWidth: 200 }}>
-        <div style={{ fontSize: 13, fontWeight: 600, color: T.text }}>Objectif quotidien</div>
-        <div style={{ fontSize: 12, color: T.textSub, marginTop: 3, lineHeight: 1.5 }}>
+        <div style={CELL_TITLE}>Objectif quotidien</div>
+        <div style={{ ...TYPE.label, color: T.textSub, marginTop: 6, lineHeight: 1.5 }}>
           Le temps concentré visé par jour. C&apos;est lui qui décide de la série et du score.
         </div>
       </div>
@@ -154,9 +155,9 @@ export default function InsightsTab({ store, setStore, now }) {
   if (store.log.length === 0) {
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-        <div style={{ ...CARD, padding: 26, textAlign: "center" }}>
-          <div style={{ fontSize: 16, fontWeight: 600, color: T.text }}>Rien à mesurer encore</div>
-          <div style={{ fontSize: 13, color: T.textSub, marginTop: 8, lineHeight: 1.6, maxWidth: 440, margin: "8px auto 0" }}>
+        <div style={{ ...CARD, padding: "28px 24px", textAlign: "center" }}>
+          <div style={{ ...TYPE.headline, fontWeight: 600, color: T.text }}>Rien à mesurer encore</div>
+          <div style={{ ...TYPE.body, color: T.textSub, lineHeight: 1.6, maxWidth: 440, margin: "8px auto 0" }}>
             Le bilan se remplit à la première session terminée : temps tenu, série, ce qui
             a été tenté pendant. Rien n&apos;est compté avant.
           </div>
@@ -169,45 +170,51 @@ export default function InsightsTab({ store, setStore, now }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-        <SectionTitle size="sm">Bilan</SectionTitle>
+        <SectionHead>Bilan</SectionHead>
         <PeriodPills value={range} onChange={setRange} options={RANGES} track size={12} />
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}>
+      {/* Le haut du bilan en bandeau : une carte coupée de filets, une cellule
+          par mesure — la grammaire de la fiche d'un compte. */}
+      <div style={SPLIT}>
         <Kpi
-          icon={<ShieldCheck size={13} />} label="Score de focus" value={score}
+          label="Score de focus" value={score}
           hint="temps, sessions finies, calme"
           color={score >= 70 ? PALETTE.green : score >= 40 ? PALETTE.orange : PALETTE.red}
         />
-        <Kpi icon={<Flame size={13} />} label="Série" value={`${sk.current} j`} hint={`record ${sk.best} j`} />
-        <Kpi icon={<Clock size={13} />} label="Aujourd'hui" value={fmtDur(today.focusedMs)} hint={`objectif ${fmtDur(goalMs)}`} />
+        <Kpi label="Série" value={`${sk.current} j`} hint={`record ${sk.best} j`} />
+        <Kpi label="Aujourd'hui" value={fmtDur(today.focusedMs)} hint={`objectif ${fmtDur(goalMs)}`} />
         <Kpi
-          icon={<ShieldBan size={13} />} label="Blocages" value={blockedTotal}
+          label="Blocages" value={blockedTotal}
           hint={blocked[0] ? `surtout ${targetLabel(blocked[0].target, store)}` : "sur la période"}
         />
       </div>
 
       <GoalCard store={store} setStore={setStore} />
 
-      <div style={{ ...CARD, padding: 18, display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ ...CARD, padding: PAD, display: "flex", flexDirection: "column", gap: 12 }}>
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-          <SectionTitle size="sm">Temps concentré</SectionTitle>
-          <span style={{ fontSize: 12, color: T.textSub }}>
+          <span style={CELL_TITLE}>Temps concentré</span>
+          <span style={{ ...TYPE.label, color: T.textSub }}>
             {fmtDur(periodMs)} sur {days} jours — {periodSessions} session{periodSessions > 1 ? "s" : ""}
           </span>
         </div>
         <DayBars series={series} goalMs={goalMs} />
-        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: T.textMut }}>
+        <div style={{ display: "flex", justifyContent: "space-between", ...TYPE.caption, color: T.textMut }}>
           <span>{series[0]?.key.slice(5)}</span>
           <span>trait = objectif quotidien</span>
           <span>{series[series.length - 1]?.key.slice(5)}</span>
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 12 }}>
+      {/* Les deux classements dans une même carte, séparés d'un filet : ils
+          se lisent ensemble (ce qui a tenté, ce qui a tenu). Sans aucun des
+          deux, pas de carte vide. */}
+      {(blocked.length > 0 || lists.length > 0) && (
+      <div style={SPLIT}>
         {blocked.length > 0 && (
-          <div style={{ ...CARD, padding: 18, display: "flex", flexDirection: "column", gap: 12 }}>
-            <SectionTitle size="sm">Ce qui a été tenté</SectionTitle>
+          <div style={{ ...SPLIT_CELL, flex: "1 1 280px", display: "flex", flexDirection: "column", gap: 12 }}>
+            <span style={CELL_TITLE}>Ce qui a été tenté</span>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {blocked.slice(0, 6).map(t => (
                 <RankRow
@@ -223,8 +230,8 @@ export default function InsightsTab({ store, setStore, now }) {
         )}
 
         {lists.length > 0 && (
-          <div style={{ ...CARD, padding: 18, display: "flex", flexDirection: "column", gap: 12 }}>
-            <SectionTitle size="sm">Temps par liste</SectionTitle>
+          <div style={{ ...SPLIT_CELL, flex: "1 1 280px", display: "flex", flexDirection: "column", gap: 12 }}>
+            <span style={CELL_TITLE}>Temps par liste</span>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {lists.slice(0, 6).map(l => (
                 <RankRow
@@ -236,13 +243,14 @@ export default function InsightsTab({ store, setStore, now }) {
           </div>
         )}
       </div>
+      )}
 
       <GoalCard store={store} setStore={setStore} />
 
-      <div style={{ ...CARD, padding: 18, display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ ...CARD, padding: PAD, display: "flex", flexDirection: "column", gap: 12 }}>
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-          <SectionTitle size="sm">Vos heures</SectionTitle>
-          <span style={{ fontSize: 12, color: T.textSub }}>
+          <span style={CELL_TITLE}>Vos heures</span>
+          <span style={{ ...TYPE.label, color: T.textSub }}>
             {maxHour > MIN_MS ? `plus concentré vers ${String(bestHour).padStart(2, "0")} h` : "trop peu de données"}
           </span>
         </div>
@@ -257,28 +265,30 @@ export default function InsightsTab({ store, setStore, now }) {
             </div>
           ))}
         </div>
-        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: T.textMut }}>
+        <div style={{ display: "flex", justifyContent: "space-between", ...TYPE.caption, color: T.textMut }}>
           <span>00 h</span><span>12 h</span><span>23 h</span>
         </div>
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <SectionTitle size="sm">Dernières sessions</SectionTitle>
-        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <SectionHead>Dernières sessions</SectionHead>
+        {/* Une carte, une bande par session : un journal se lit en lignes
+            coupées de filets, pas en quinze cartes empilées. */}
+        <div style={SPLIT}>
           {[...store.log].reverse().slice(0, 15).map(e => {
             const mode = MODES[e.mode] || MODES.normal;
             const start = new Date(e.startedAt);
             return (
-              <div key={e.id} style={{ ...CARD, padding: "10px 14px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-                <span style={{ fontSize: 12, color: T.textMut, width: 96, fontVariantNumeric: "tabular-nums" }}>
+              <div key={e.id} style={{ ...SPLIT_CELL, flex: "1 1 100%", padding: "12px 24px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                <span style={{ ...TYPE.label, ...TABULAR, color: T.textMut, width: 96 }}>
                   {start.toLocaleDateString("fr-FR", { day: "2-digit", month: "short" })} {String(start.getHours()).padStart(2, "0")}:{String(start.getMinutes()).padStart(2, "0")}
                 </span>
-                <span style={{ flex: 1, minWidth: 120, fontSize: 13, fontWeight: 500, color: T.text }}>{e.name}</span>
-                <span style={{ fontSize: 11, color: PALETTE[mode.color] }}>{mode.label}</span>
+                <span style={{ flex: 1, minWidth: 120, ...TYPE.body, fontWeight: 500, color: T.text }}>{e.name}</span>
+                <StateBadge color={PALETTE[mode.color]}>{mode.label}</StateBadge>
                 {e.attempts?.length > 0 && (
-                  <span style={{ fontSize: 11, color: T.textMut }}>{e.attempts.length} interruption{e.attempts.length > 1 ? "s" : ""}</span>
+                  <span style={{ ...TYPE.caption, color: T.textMut }}>{e.attempts.length} interruption{e.attempts.length > 1 ? "s" : ""}</span>
                 )}
-                <span style={{ fontSize: 13, fontWeight: 600, color: e.completed ? PALETTE.green : T.textSub, fontVariantNumeric: "tabular-nums" }}>
+                <span style={{ ...TYPE.body, ...TABULAR, fontWeight: 600, color: e.completed ? PALETTE.green : T.textSub }}>
                   {fmtDur(e.focusedMs)}
                 </span>
               </div>

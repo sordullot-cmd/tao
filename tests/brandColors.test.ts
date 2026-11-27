@@ -5,7 +5,7 @@ import { PLATFORMS } from "@/lib/brokers/platforms";
 describe("brandColors", () => {
   it("reconnaît une marque par son id, son nom et une saisie libre", () => {
     expect(brandColor("topstep")).toBe("#44E0F5");
-    expect(brandColor("Alpha Futures")).toBe("#1B5DFC");
+    expect(brandColor("Alpha Futures")).toBe("#10B981");
     expect(brandColor("mon compte FTMO n°2")).toBe("#0781FE");
     expect(brandColor("courtier inconnu")).toBeNull();
   });
