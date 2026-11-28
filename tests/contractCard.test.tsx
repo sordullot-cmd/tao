@@ -153,6 +153,11 @@ describe("visage « payouts »", () => {
     // Le seuil de buffer reste consultable dans sa section dédiée.
     expect(screen.getByText("Buffer à conserver")).toBeTruthy();
     expect(screen.getByText("$2,000.00 / $2,100.00")).toBeTruthy();
+    const drawdown = screen.getByText("Perte max. globale");
+    const buffer = screen.getByText("Buffer à conserver");
+    const drawdownColumn = drawdown.parentElement?.parentElement?.parentElement?.parentElement;
+    const bufferColumn = buffer.parentElement?.parentElement?.parentElement?.parentElement;
+    expect(drawdownColumn?.nextElementSibling).toBe(bufferColumn);
   });
 
   it("applique 40 % au funded et bloque un retrait si le meilleur jour dépasse la limite", () => {

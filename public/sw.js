@@ -30,7 +30,6 @@ const SHELL_URLS = [
   // natif reste au clic droit, mais c'est un repli, pas la surface qu'on vise.
   "/tray",
   "/manifest.webmanifest",
-  "/logo.svg",   // logo affiché dans l'interface (écran de chargement hors-ligne)
   "/favicon.svg",
   "/favicon.ico",
 ];

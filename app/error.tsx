@@ -46,7 +46,7 @@ export default function Error({
         }}
       >
         <img
-          src="/logo.svg"
+          src="/favicon.svg"
           alt=""
           width={96}
           height={96}

@@ -210,7 +210,7 @@ export default function Sidebar(props: SidebarProps) {
         padding: collapsed ? "18px 0 14px" : "18px 12px 14px",
       }}>
         <img
-          src="/logo.svg"
+          src="/favicon.svg"
           alt="tao"
           width={32}
           height={32}

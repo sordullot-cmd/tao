@@ -40,7 +40,7 @@ export function LegalLayout({
           }}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.svg" alt="" width={24} height={24} style={{ borderRadius: "50%", display: "block" }} />
+          <img src="/favicon.svg" alt="" width={24} height={24} style={{ borderRadius: "50%", display: "block" }} />
           <span style={{ fontSize: 16, fontWeight: 500 }}>tao trade</span>
         </Link>
 

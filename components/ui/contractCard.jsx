@@ -457,10 +457,8 @@ function FundedFace({ state, progress, axis, hasCapital, since }) {
           </div>
         </div>
       )}
+
       {progress.maxDD > 0 && <DrawdownSection progress={progress} axis={axis} hasCapital={hasCapital} since={since} />}
-      <ConsistencySection progress={progress} />
-      {state.daysRequired > 0 && counter("days", "Jours tradés", state.daysTraded, state.daysRequired)}
-      {state.winDaysRequired > 0 && counter("wins", "Jours gagnants", state.winDays, state.winDaysRequired)}
       {state.buffer > 0 && (
         <Section
           label="Buffer à conserver"
@@ -468,6 +466,9 @@ function FundedFace({ state, progress, axis, hasCapital, since }) {
           ratio={state.balance / state.buffer}
         />
       )}
+      <ConsistencySection progress={progress} />
+      {state.daysRequired > 0 && counter("days", "Jours tradés", state.daysTraded, state.daysRequired)}
+      {state.winDaysRequired > 0 && counter("wins", "Jours gagnants", state.winDays, state.winDaysRequired)}
       {state.min > 0 && (
         /* Le minimum se compare à ce qui DÉPASSE le buffer, pas au solde :
            sinon la barre s'annonce pleine alors que la firme refuserait la
