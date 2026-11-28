@@ -94,4 +94,13 @@ describe("Fiche d'un compte — navigation", () => {
     renderPage("a1");
     expect(screen.queryByRole("button", { name: "Topstep" })).toBeNull();
   });
+
+  it("trace la cible sur la courbe d'un compte financé", () => {
+    renderPage("a1", [
+      { id: "one", account_id: "a1", date: "2026-11-09", pnl: 100 },
+      { id: "two", account_id: "a1", date: "2026-11-10", pnl: 100 },
+    ]);
+
+    expect(screen.getByText(/\$53,000/)).toBeTruthy();
+  });
 });

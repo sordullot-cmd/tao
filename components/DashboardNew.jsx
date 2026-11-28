@@ -115,6 +115,7 @@ import {
   ArrowRightLeft as LucideArrowRightLeft,
   Landmark as LucideLandmark,
   ChartPie as LucideChartPie,
+  Crosshair as LucideCrosshair,
   Settings as LucideSettings,
   LogOut as LucideLogOut,
 } from "lucide-react";
@@ -812,10 +813,10 @@ export default function App() {
       items: [
         { id: "daily-planner", icon: LucideCalendarDays, label: t("nav.dailyPlanner") },
         { id: "agenda",        icon: LucideCalendarClock, label: t("nav.agenda") },
-        /* « Focus » et « Activité » ne sont plus dans la navigation : les
-           pages restent routées et joignables par la palette de commandes —
-           masquées ici, pas retirées. Le blocage de Focus continue de tourner,
-           il vit dans la coquille (FocusSentinel), pas dans la page. */
+        { id: "focus",         icon: LucideCrosshair,     label: t("nav.focus") },
+        /* « Activité » reste routée et joignable par la palette de commandes.
+           Le blocage de Focus continue de tourner dans la coquille
+           (FocusSentinel), même quand sa page n'est pas montée. */
         /* « Objectifs » a fusionné dans « Quête de soi » : une seule entrée,
            la page porte les catégories PUIS la liste des objectifs. */
         { id: "life-rpg",      icon: Mountain,           label: t("nav.lifeRpg") },

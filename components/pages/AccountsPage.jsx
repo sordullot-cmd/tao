@@ -5,7 +5,7 @@ import { T, HAIRLINE } from "@/lib/ui/tokens";
 import { TYPE, TABULAR } from "@/lib/ui/type";
 import { TAG_COLORS } from "@/lib/ui/tradingColors";
 import { CARD, downsampleLTTB, sparklineBudget } from "@/components/ui/da";
-import { accountBrandColor, brandColor } from "@/lib/ui/brandColors";
+import { brandColor } from "@/lib/ui/brandColors";
 import {
   LogoTile, PassFundedButton,
   RowIconButton,
@@ -966,13 +966,10 @@ function LiveAccountCard({ account, firm, firmName, view, series, canPass, passi
   /* Badge de tête : le type du compte avec sa taille, ou « Prop firm » pour une
      carte de firme — dont le type n'a pas de sens, ses comptes pouvant être de
      types différents. */
-  /* La courbe porte la couleur de la PROP FIRM du compte ; sa plateforme
-     d'exécution ne sert qu'à défaut de maison connue (lib/ui/brandColors). Le
-     chiffre du P&L garde, lui, le code gain/perte, sinon un compte perdant en
-     vert serait trompeur. */
-  // Un compte tombé se trace en rouge : la couleur de sa firme le dirait vivant.
-  const curveColor = failed ? T.red : accountBrandColor(account, firm);
-  const pnlColor = view.pnl > 0 ? T.pnlPos : view.pnl < 0 ? T.pnlNeg : T.textSub;
+  /* La carte reste neutre : courbe et montant utilisent l'encre du thème,
+     sans reprendre les couleurs de la firme ni celles du gain/perte. */
+  const curveColor = T.text;
+  const pnlColor = T.text;
   /* Montant principal : valeur des comptes, ou P&L seul quand la firme est
      réglée ainsi (« Paramètres de la firme »). Le même réglage pilote le
      chiffre héros de la page de la firme, pour que les deux vues racontent la
@@ -1011,8 +1008,8 @@ function LiveAccountCard({ account, firm, firmName, view, series, canPass, passi
               marginLeft: "auto", flexShrink: 0,
               display: "inline-flex", alignItems: "center",
               padding: "2px 8px", borderRadius: 999,
-              border: `1px solid ${failed ? T.red : T.border}`, background: T.bg,
-              fontSize: 11, lineHeight: "15px", fontWeight: 500, color: failed ? T.red : T.textSub, whiteSpace: "nowrap",
+              border: `1px solid ${T.border}`, background: T.bg,
+              fontSize: 11, lineHeight: "15px", fontWeight: 500, color: T.textSub, whiteSpace: "nowrap",
             }}>
               {groupBadge || (isFirm ? t("firms.badge") : failed && !isFailedAccount(account) ? `${accountTypeLabel(account)} · Échec` : accountTypeLabel(account))}
             </span>

@@ -438,19 +438,17 @@ function EvalFace({ progress, axis, hasCapital, since }) {
 }
 
 function FundedFace({ state, progress, axis, hasCapital, since, onAdd }) {
-  /* Même grammaire que l'évaluation : le montant sur lequel on agit en tête,
-     puis une section par règle. Ce qui bloque prend la place du pourcentage —
-     c'est la phrase utile quand le chiffre, lui, ne bouge pas encore. */
+  /* La cible reste le chiffre de référence ; les contraintes de retrait restent
+     expliquées juste en dessous. */
   const failed = progress.breached;
-  const hero = failed ? "Compte en échec"
-    : state.eligible ? `${fmt(state.available)} à retirer` : fmt(state.balance);
-  /* Quand un buffer existe, le dire ICI et pas seulement dans sa section : le
-     chiffre héros est plus petit que le solde affiché la veille, et sans la
-     raison à côté de lui, ça se lit comme un calcul qui a perdu de l'argent. */
+  const hero = failed ? "Compte en échec" : fmt(progress.target);
+  /* Le buffer est rappelé avec le montant retirable : sans son explication, ce
+     montant se lit comme un calcul qui a perdu de l'argent. */
   const sub = failed
     ? `${failureLine(progress)} · ${fmt(state.withdrawn)} déjà retirés`
     : state.eligible
     ? [
+        `${fmt(state.available)} à retirer`,
         state.buffer > 0 ? `${fmt(state.buffer)} de buffer restent sur le compte` : null,
         `${fmt(state.withdrawn)} déjà retirés`,
         `${fmt(state.earned)} gagnés depuis le passage financé`,
@@ -472,7 +470,7 @@ function FundedFace({ state, progress, axis, hasCapital, since, onAdd }) {
         <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
           {!failed && <Ring ratio={payoutReadiness(state)} />}
           <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
-            <span style={{ ...TYPE.label, color: T.textSub }}>{state.eligible && !failed ? "Disponible au retrait" : "Solde"}</span>
+            <span style={{ ...TYPE.label, color: T.textSub }}>{failed ? "Statut" : "Cible de profit"}</span>
             <span style={{ ...TYPE.title2, ...TABULAR, color: failed ? T.red : T.text }}>{hero}</span>
             <span style={{ ...TYPE.body, color: T.textSub }}>{sub}</span>
           </div>

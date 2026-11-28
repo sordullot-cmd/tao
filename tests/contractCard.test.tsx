@@ -91,7 +91,8 @@ describe("visage « payouts »", () => {
 
   it("annonce ce qui bloque plutôt qu'un montant qu'on ne peut pas demander", () => {
     renderCard({ funded: true, contract: financé, trades: deuxSeances });
-    // Le chiffre héros reste le solde, mais il n'est PAS annoncé « à retirer ».
+    expect(screen.getByText("Cible de profit")).toBeTruthy();
+    expect(screen.getByText("$3,000.00")).toBeTruthy();
     expect(screen.queryByText(/à retirer/)).toBeNull();
     expect(screen.getByText(/Encore 6 jours tradés/)).toBeTruthy();
   });
@@ -111,7 +112,8 @@ describe("visage « payouts »", () => {
       },
     });
     // Gagné 1 500, sorti 1 000 : il reste 500 à demander, pas 1 500.
-    expect(screen.getByText("$500.00 à retirer")).toBeTruthy();
+    expect(screen.getByText(/\$500\.00 à retirer/)).toBeTruthy();
+    expect(screen.getByText("$3,000.00")).toBeTruthy();
     expect(screen.getByText(/\$1,000\.00 déjà retirés/)).toBeTruthy();
   });
 
@@ -124,7 +126,8 @@ describe("visage « payouts »", () => {
       contract: { ...financé, consistencyPct: 0, payoutDays: 0 },
       trades: [{ date: "2026-09-02", pnl: 3_200 }],
     });
-    expect(screen.getByText("$1,100.00 à retirer")).toBeTruthy();
+    expect(screen.getByText(/\$1,100\.00 à retirer/)).toBeTruthy();
+    expect(screen.getByText("$3,000.00")).toBeTruthy();
     expect(screen.getByText(/\$2,100\.00 de buffer restent sur le compte/)).toBeTruthy();
   });
 

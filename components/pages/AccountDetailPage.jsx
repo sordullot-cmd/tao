@@ -12,11 +12,9 @@ import { parseAccountSize, updateTradingAccount, deleteTradingAccount, passAccou
 import { platformName, resolvePlatformIcon } from "@/lib/brokers/platforms";
 import {
   CARD, BackLink,
-  PeriodPills, windowSeries, AGGREGATE_CURVE_COLOR,
+  PeriodPills, windowSeries,
   PnlChart, msOf, TableFilter,
 } from "@/components/ui/da";
-import { accountBrandColor } from "@/lib/ui/brandColors";
-import { inkOn } from "@/lib/bank/merchants";
 import { pnlCurve } from "@/lib/ui/pnlCurve";
 import { periodRange } from "@/lib/ui/period";
 import { resolveAccountRules } from "@/lib/propFirmRules";
@@ -455,16 +453,10 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
   /* Cible et plancher tracés sur la courbe, dans son unité (le P&L cumulé) ;
      le libellé, lui, parle en valeur du compte quand la taille est connue —
      c'est le nombre que la firme affiche. */
-  /* Les trois chiffres du bandeau prennent la couleur de la MAISON du compte
-     (firme, sinon broker), la même que sa courbe : on reconnaît le compte
-     avant de lire son nom. L'encre se choisit sur la luminance du fond — une
-     couleur de marque est imposée, ni `onSolid` ni le texte du thème ne
-     tiennent le contraste sur toutes. Vue agrégée : plusieurs maisons, donc
-     l'accent du site. */
-  const heroHex = aggregatedAll ? null : accountBrandColor(account, firmById.get(account?.firm_id));
-  const heroBrand = typeof heroHex === "string" && /^#[\da-f]{6}$/i.test(heroHex);
-  const heroBg = heroBrand ? heroHex : T.brand;
-  const heroInk = heroBrand ? inkOn(heroHex) : T.onSolid;
+  /* Le résumé reste entièrement blanc : les chiffres sont lus avec l'encre
+     neutre du thème plutôt qu'avec la couleur de la firme ou du broker. */
+  const heroBg = T.white;
+  const heroInk = T.text;
 
 
   /* Le titre ouvre le menu des comptes : on passe au compte voisin sans
@@ -491,7 +483,7 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
 
   const chartGuides = showContract
     ? [
-        evalState.target > 0 && type === "eval"
+        evalState.target > 0
           ? { key: "target", name: "Cible", value: evalState.target, color: T.pnlPos }
           : null,
         evalState.maxDD > 0
@@ -767,7 +759,7 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
             valueOffset={capital || 0}
             /* Vue « eval passés » agrégée : plusieurs comptes, donc pas de type
                unique — on prend l'accent des agrégats. */
-            color={aggregatedAll ? AGGREGATE_CURVE_COLOR : accountBrandColor(account, firmById.get(account?.firm_id))}
+            color={T.textSub}
           />
         </div>
       </div>
