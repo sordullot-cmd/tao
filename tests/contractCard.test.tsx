@@ -89,12 +89,15 @@ describe("visage « payouts »", () => {
     { date: "2026-09-03", pnl: 500 },
   ];
 
-  it("annonce ce qui bloque plutôt qu'un montant qu'on ne peut pas demander", () => {
+  it("relie le cercle à la cible et n'affiche que le reste à valider", () => {
     renderCard({ funded: true, contract: financé, trades: deuxSeances });
     expect(screen.getByText("Cible de profit")).toBeTruthy();
-    expect(screen.getByText("$3,000.00")).toBeTruthy();
+    expect(screen.getByText("50%")).toBeTruthy();
+    expect(screen.getByText("$1,500.00")).toBeTruthy();
+    expect(screen.getByText("restants pour valider")).toBeTruthy();
     expect(screen.queryByText(/à retirer/)).toBeNull();
-    expect(screen.getByText(/Encore 6 jours tradés/)).toBeTruthy();
+    expect(screen.queryByText(/de buffer restent sur le compte/)).toBeNull();
+    expect(screen.getByText("2 / 8")).toBeTruthy();
   });
 
   it("ne compte pas deux fois un retrait déjà encaissé", () => {
@@ -111,24 +114,24 @@ describe("visage « payouts »", () => {
         payouts: [{ id: "p1", date: "2026-09-04", amount: 1_000 }],
       },
     });
-    // Gagné 1 500, sorti 1 000 : il reste 500 à demander, pas 1 500.
-    expect(screen.getByText(/\$500\.00 à retirer/)).toBeTruthy();
-    expect(screen.getByText("$3,000.00")).toBeTruthy();
-    expect(screen.getByText(/\$1,000\.00 déjà retirés/)).toBeTruthy();
+    // Gagné 1 500, sorti 1 000 : 500 restent au compteur de profit financé.
+    expect(screen.getByText("$2,500.00")).toBeTruthy();
+    expect(screen.getByText("restants pour valider")).toBeTruthy();
   });
 
   it("ne propose au retrait que ce qui dépasse le matelas de la firme", () => {
-    /* Apex 50k : 2 100 de safety net. Sur 3 200 gagnés, 1 100 sortent — et la
-       carte doit dire où sont passés les 2 100 autres, sinon le chiffre se lit
-       comme un calcul qui a perdu de l'argent. */
+    /* Apex 50k : 2 100 de safety net. Sur 3 200 gagnés, seuls 1 100 peuvent
+       sortir ; le solde proposé reste vérifié dans la modale de retrait. */
     renderCard({
       funded: true,
       contract: { ...financé, consistencyPct: 0, payoutDays: 0 },
       trades: [{ date: "2026-09-02", pnl: 3_200 }],
     });
-    expect(screen.getByText(/\$1,100\.00 à retirer/)).toBeTruthy();
-    expect(screen.getByText("$3,000.00")).toBeTruthy();
-    expect(screen.getByText(/\$2,100\.00 de buffer restent sur le compte/)).toBeTruthy();
+    expect(screen.getByText("Cible atteinte")).toBeTruthy();
+    expect(screen.queryByText(/de buffer restent sur le compte/)).toBeNull();
+    expect(screen.getByText("$3,200.00 / $2,100.00")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Enregistrer un retrait/ }));
+    expect(screen.getByRole("spinbutton")).toHaveValue(1_100);
   });
 
   it("bloque le retrait tant que le matelas n'est pas dépassé", () => {
@@ -138,8 +141,8 @@ describe("visage « payouts »", () => {
       trades: [{ date: "2026-09-02", pnl: 2_000 }],
     });
     expect(screen.queryByText(/à retirer/)).toBeNull();
-    expect(screen.getByText(/Buffer à conserver pas encore dépassé/)).toBeTruthy();
-    // La jauge dit de combien on est loin, sans avoir à ouvrir les réglages.
+    // Le seuil de buffer reste consultable dans sa section dédiée.
+    expect(screen.getByText("Buffer à conserver")).toBeTruthy();
     expect(screen.getByText("$2,000.00 / $2,100.00")).toBeTruthy();
   });
 
@@ -153,7 +156,7 @@ describe("visage « payouts »", () => {
       ],
     });
     expect(screen.queryByText(/prochains jours/)).toBeNull();
-    expect(screen.getByText(/Limite de consistency dépassée/)).toBeTruthy();
+    expect(screen.getByText(/sur 40% max/)).toBeTruthy();
   });
 });
 

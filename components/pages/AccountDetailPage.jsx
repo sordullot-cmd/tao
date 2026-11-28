@@ -706,6 +706,7 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
           flex: "2 1 480px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
           rowGap: 14, margin: 0, minWidth: 0, padding: "20px 24px", boxSizing: "border-box",
           background: heroBg, color: heroInk,
+          borderLeft: `1px solid color-mix(in srgb, ${heroInk} 22%, transparent)`,
         }}>
           {kpiCards.map((k, i) => (
             <div key={k.label} style={{

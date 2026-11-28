@@ -103,4 +103,11 @@ describe("Fiche d'un compte — navigation", () => {
 
     expect(screen.getByText(/\$53,000/)).toBeTruthy();
   });
+
+  it("sépare le bloc des statistiques de l'identité du compte", () => {
+    renderPage("a1");
+
+    const stats = screen.getByLabelText("Résumé du compte").querySelector("dl");
+    expect(stats?.style.borderLeft).toMatch(/^1px solid/);
+  });
 });

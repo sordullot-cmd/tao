@@ -145,22 +145,6 @@ function Ring({ ratio, size = 88, stroke = 6, caption = null }) {
   );
 }
 
-/**
- * Où en est le prochain retrait, de 0 à 1 : la condition la MOINS avancée
- * l'emporte — c'est elle qui bloque, une moyenne annoncerait un retrait
- * presque prêt alors qu'une seule condition suffit à le refuser.
- */
-function payoutReadiness(state) {
-  if (state.eligible) return 1;
-  const ratios = [
-    state.daysRequired > 0 ? state.daysTraded / state.daysRequired : null,
-    state.winDaysRequired > 0 ? state.winDays / state.winDaysRequired : null,
-    state.buffer > 0 ? state.balance / state.buffer : null,
-    state.min > 0 ? state.withdrawable / state.min : null,
-  ].filter(r => r != null).map(r => Math.max(0, Math.min(1, r)));
-  return ratios.length ? Math.min(...ratios) : 0;
-}
-
 /* ─── Réglage des objectifs ───────────────────────────────────────────────── */
 
 /** Champ de montant : vide = « suivre le barème de la firme ». */
@@ -438,22 +422,8 @@ function EvalFace({ progress, axis, hasCapital, since }) {
 }
 
 function FundedFace({ state, progress, axis, hasCapital, since, onAdd }) {
-  /* La cible reste le chiffre de référence ; les contraintes de retrait restent
-     expliquées juste en dessous. */
   const failed = progress.breached;
-  const hero = failed ? "Compte en échec" : fmt(progress.target);
-  /* Le buffer est rappelé avec le montant retirable : sans son explication, ce
-     montant se lit comme un calcul qui a perdu de l'argent. */
-  const sub = failed
-    ? `${failureLine(progress)} · ${fmt(state.withdrawn)} déjà retirés`
-    : state.eligible
-    ? [
-        `${fmt(state.available)} à retirer`,
-        state.buffer > 0 ? `${fmt(state.buffer)} de buffer restent sur le compte` : null,
-        `${fmt(state.withdrawn)} déjà retirés`,
-        `${fmt(state.earned)} gagnés depuis le passage financé`,
-      ].filter(Boolean).join(" · ")
-    : `${state.blocker} · ${fmt(state.withdrawn)} déjà retirés`;
+  const reste = Math.max(0, progress.target - progress.pnl);
 
   const counter = (key, label, done, required) => (
     <Section
@@ -466,22 +436,33 @@ function FundedFace({ state, progress, axis, hasCapital, since, onAdd }) {
 
   return (
     <Stack>
-      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-          {!failed && <Ring ratio={payoutReadiness(state)} />}
-          <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
-            <span style={{ ...TYPE.label, color: T.textSub }}>{failed ? "Statut" : "Cible de profit"}</span>
-            <span style={{ ...TYPE.title2, ...TABULAR, color: failed ? T.red : T.text }}>{hero}</span>
-            <span style={{ ...TYPE.body, color: T.textSub }}>{sub}</span>
+      {failed ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <span style={{ ...TYPE.title2, color: T.red }}>Compte en échec</span>
+          <span style={{ ...TYPE.body, color: T.textSub }}>{failureLine(progress)}</span>
+        </div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
+            <Ring ratio={progress.pct} caption="atteint" />
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0, flex: 1 }}>
+              <span style={{ ...TYPE.label, color: T.textSub }}>Cible de profit</span>
+              <span style={{ display: "inline-flex", alignItems: "baseline", gap: 6, flexWrap: "wrap" }}>
+                <span style={{ ...TYPE.title3, ...TABULAR, color: T.text }}>
+                  {reste > 0 ? fmt(reste) : "Cible atteinte"}
+                </span>
+                {reste > 0 && <span style={{ ...TYPE.body, color: T.textMut }}>restants pour valider</span>}
+              </span>
+            </div>
           </div>
         </div>
-        {/* Un compte fermé ne verse plus rien : l'historique reste, la saisie part. */}
-        {!failed && (
-          <div>
-            <PillButton onClick={onAdd}><Plus size={14} strokeWidth={2} /> Enregistrer un retrait</PillButton>
-          </div>
-        )}
-      </div>
+      )}
+      {/* Un compte fermé ne verse plus rien : l'historique reste, la saisie part. */}
+      {!failed && (
+        <div>
+          <PillButton onClick={onAdd}><Plus size={14} strokeWidth={2} /> Enregistrer un retrait</PillButton>
+        </div>
+      )}
 
       {progress.maxDD > 0 && <DrawdownSection progress={progress} axis={axis} hasCapital={hasCapital} since={since} />}
       <ConsistencySection progress={progress} />
