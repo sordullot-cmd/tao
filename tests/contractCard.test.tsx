@@ -89,6 +89,15 @@ describe("visage « payouts »", () => {
     { date: "2026-09-03", pnl: 500 },
   ];
 
+  it("place le retrait à côté des réglages sous forme d'icône", () => {
+    renderCard({ funded: true, contract: financé });
+
+    const withdraw = screen.getByRole("button", { name: "Enregistrer un retrait" });
+    const settings = screen.getByRole("button", { name: "Régler les objectifs" });
+    expect(withdraw.parentElement).toBe(settings.parentElement);
+    expect(withdraw.textContent).toBe("");
+  });
+
   it("relie le cercle à la cible et n'affiche que le reste à valider", () => {
     renderCard({ funded: true, contract: financé, trades: deuxSeances });
     expect(screen.getByText("Cible de profit")).toBeTruthy();

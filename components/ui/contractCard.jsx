@@ -22,7 +22,7 @@
    ========================================================================== */
 
 import React from "react";
-import { Plus, Settings2 } from "lucide-react";
+import { ArrowDownToLine, Settings2 } from "lucide-react";
 import { T, HAIRLINE, FIELD_BG } from "@/lib/ui/tokens";
 import { TYPE, TABULAR } from "@/lib/ui/type";
 import { fmt, fmtDay } from "@/lib/ui/format";
@@ -421,7 +421,7 @@ function EvalFace({ progress, axis, hasCapital, since }) {
   );
 }
 
-function FundedFace({ state, progress, axis, hasCapital, since, onAdd }) {
+function FundedFace({ state, progress, axis, hasCapital, since }) {
   const failed = progress.breached;
   const reste = Math.max(0, progress.target - progress.pnl);
 
@@ -457,13 +457,6 @@ function FundedFace({ state, progress, axis, hasCapital, since, onAdd }) {
           </div>
         </div>
       )}
-      {/* Un compte fermé ne verse plus rien : l'historique reste, la saisie part. */}
-      {!failed && (
-        <div>
-          <PillButton onClick={onAdd}><Plus size={14} strokeWidth={2} /> Enregistrer un retrait</PillButton>
-        </div>
-      )}
-
       {progress.maxDD > 0 && <DrawdownSection progress={progress} axis={axis} hasCapital={hasCapital} since={since} />}
       <ConsistencySection progress={progress} />
       {state.daysRequired > 0 && counter("days", "Jours tradés", state.daysTraded, state.daysRequired)}
@@ -529,8 +522,8 @@ export default function ContractCard({
 
   return (
     <div style={{ ...CARD, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 14, ...style }}>
-      {/* En-tête : le titre, puis le statut d'ensemble et le réglage. Le nom du
-          compte n'y est pas répété — la page le porte déjà juste au-dessus. */}
+      {/* En-tête : le titre et les actions. Le nom du compte n'y est pas répété
+          — la page le porte déjà juste au-dessus. */}
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", minHeight: 32 }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6, ...TYPE.callout, color: T.text, flex: 1, minWidth: 0 }}>
           Objectifs de trading
@@ -541,6 +534,15 @@ export default function ContractCard({
           <span style={{ ...TYPE.label, ...TABULAR, color: T.textMut, whiteSpace: "nowrap" }}>
             {fmt(progress.target - progress.pnl)} avant la cible
           </span>
+        )}
+        {funded && !progress.breached && (
+          <IconButton
+            onClick={() => setPayoutOpen(true)}
+            aria-label="Enregistrer un retrait"
+            title="Enregistrer un retrait"
+          >
+            <ArrowDownToLine size={15} strokeWidth={1.75} />
+          </IconButton>
         )}
         <IconButton onClick={() => setRulesOpen(true)} aria-label="Régler les objectifs">
           <Settings2 size={15} strokeWidth={1.75} />
@@ -555,7 +557,6 @@ export default function ContractCard({
             axis={axis}
             hasCapital={hasCapital}
             since={since}
-            onAdd={() => setPayoutOpen(true)}
           />
         )
         : (
