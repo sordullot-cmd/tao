@@ -8,7 +8,6 @@ import { CARD, downsampleLTTB, sparklineBudget } from "@/components/ui/da";
 import { brandColor } from "@/lib/ui/brandColors";
 import {
   LogoTile, PassFundedButton,
-  RowIconButton,
 } from "@/components/ui/accountRows";
 import { fmt } from "@/lib/ui/format";
 import { getCurrencySymbol } from "@/lib/userPrefs";
@@ -21,16 +20,19 @@ const fmtNoCents = (n) => {
   const prefix = v < 0 ? "-" : "";
   return `${prefix}${sym}${Math.abs(v).toLocaleString("en-US")}`;
 };
-import { Plus, Trophy, Wallet, Users, Target as TargetIcon, Pencil, Trash2, Check, Calendar, Building2 } from "lucide-react";
+import { Plus, Trophy, Wallet, Users, Target as TargetIcon, Pencil, Trash2, Check, Calendar } from "lucide-react";
 import { isPlaceholderAccount } from "@/lib/utils/placeholderAccount";
 import { isArchivedAccount, ARCHIVED_VIEW_ID } from "@/lib/utils/archivedAccounts";
 import { useCloudState } from "@/lib/hooks/useCloudState";
 import { RoadmapSection } from "@/components/pages/ScalingPage";
-import { PropFirmModal, AccountModal, ConfirmModal, firmErrorLabel } from "@/components/modals/AccountModals";
-import { resolveRules, readFundedMeta, deleteTradingAccount, deleteFirm, passAccountToFunded } from "@/lib/propFirms";
-import { CONTRACTS_KEY, CONTRACTS_CLOUD_KEY, normalizeStore, payoutsByAccount, progressByAccount, isFailedAccount } from "@/lib/accountContracts";
+import { AccountModal, ConfirmModal, firmErrorLabel } from "@/components/modals/AccountModals";
+import AddAccountWizard from "@/components/modals/AddAccountWizard";
+import { FIRM_CATALOGS, programTabs, sizeRange } from "@/lib/propCatalog";
+import { resolveRules, readFundedMeta, deleteTradingAccount, passAccountToFunded } from "@/lib/propFirms";
+import { CONTRACTS_KEY, CONTRACTS_CLOUD_KEY, normalizeStore, payoutsByAccount, progressByAccount, isFailedAccount, withContract } from "@/lib/accountContracts";
+import { getLocalDateString } from "@/lib/dateUtils";
 import { refreshTradesCache } from "@/lib/tradesCache";
-import { resolvePlatformIcon, platformName } from "@/lib/brokers/platforms";
+import { resolvePlatformIcon, platformName, platformById } from "@/lib/brokers/platforms";
 import { firmLogo } from "@/lib/accountBrand";
 import { FIELD_BG as DA_FIELD_BG } from "@/lib/ui/tokens";
 import { Modal as DAModal, PillButton as DAPillButton, PreviewLine, PreviewRule } from "@/components/ui/form";
@@ -76,7 +78,6 @@ export default function AccountsPage({ accountsLoading = false, accounts = [], t
   const firmById = React.useMemo(() => new Map((firms || []).map((f) => [f.id, f])), [firms]);
   // Modales de création : la firme (objet parent) et le compte isolé sont deux
   // parcours distincts, séparés de l'import de trades.
-  const [creatingFirm, setCreatingFirm] = React.useState(false);
   // `null` = modale fermée ; sinon { firmId } — "" pour un compte isolé, l'id de
   // la firme quand la création part du bouton d'une ligne de firme.
   const [creatingAccount, setCreatingAccount] = React.useState(null);
@@ -86,7 +87,6 @@ export default function AccountsPage({ accountsLoading = false, accounts = [], t
      compte se modifiait jusqu'ici depuis la page de sa firme uniquement — et
      un compte hors firme, nulle part. */
   const [editingAccount, setEditingAccount] = React.useState(null);
-  const [editingFirm, setEditingFirm] = React.useState(null);
   /* Rattachement d'un compte qui EXISTE déjà à une firme existante : `null` =
      fermée, sinon la firme d'accueil. Le geste part de la firme (sa ligne
      dépliée), là où la question se pose — la modale du compte reste le chemin
@@ -98,7 +98,7 @@ export default function AccountsPage({ accountsLoading = false, accounts = [], t
 
   /* Contrats des comptes (objectifs, retraits enregistrés) — même magasin que
      la carte de la page d'un compte, donc mêmes chiffres des deux côtés. */
-  const [contractStore] = useCloudState(CONTRACTS_KEY, CONTRACTS_CLOUD_KEY, {});
+  const [contractStore, setContractStore] = useCloudState(CONTRACTS_KEY, CONTRACTS_CLOUD_KEY, {});
   /* Comptes dont le plancher a été touché : même calcul que la carte du
      compte, pour qu'aucune des deux pages ne dise « en vie » quand l'autre dit
      « en échec ». */
@@ -153,6 +153,12 @@ export default function AccountsPage({ accountsLoading = false, accounts = [], t
         .map(t => t.id)
         .filter(Boolean);
       const { funded, archive } = await passAccountToFunded(acc, evalTradeIds, userId);
+      /* Le financé hérite du programme de l'éval — c'est lui qui porte sa
+         grille financée — et part du jour du passage, comme depuis la page du
+         compte. */
+      const program = normalizeStore(contractStore)[acc.id]?.program || null;
+      const day = getLocalDateString(new Date());
+      setContractStore(prev => withContract(normalizeStore(prev), funded.id, { fundedAt: day, program }));
       setArchivedMeta?.(prev => ({ ...(prev || {}), [acc.id]: archive }));
       setAccounts?.(prev => [funded, ...(prev || []).filter(a => a.id !== acc.id)]);
     } catch (e) {
@@ -185,37 +191,6 @@ export default function AccountsPage({ accountsLoading = false, accounts = [], t
          compteraient) jusqu'à un rechargement complet. */
       await refreshTradesCache(userId);
       setConfirmDelete(null);
-    } catch (e) {
-      setDeleteError(firmErrorLabel(e));
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-  /* Suppression d'une firme, depuis la même liste. Deux portées possibles :
-     détacher ses comptes (ils redeviennent des comptes personnels) ou les
-     supprimer avec elle — d'où la case à cocher dans la confirmation. Même
-     choix que sur la page de la firme, pour que les deux entrées se comportent
-     pareil. */
-  const [confirmFirmDelete, setConfirmFirmDelete] = React.useState(null); // firme visée
-  const [deleteFirmAccounts, setDeleteFirmAccounts] = React.useState(false);
-  const removeFirm = async () => {
-    if (!confirmFirmDelete) return;
-    if (!userId) { setDeleteError(t("accountsPage.err.noSession")); return; }
-    setDeleting(true);
-    setDeleteError("");
-    try {
-      const firmId = confirmFirmDelete.id;
-      await deleteFirm(firmId, userId, { deleteAccounts: deleteFirmAccounts });
-      setFirms?.((prev) => (prev || []).filter((f) => f.id !== firmId));
-      setAccounts?.((prev) => (prev || []).flatMap((a) => {
-        if (a.firm_id !== firmId) return [a];
-        // Comptes conservés : ils perdent leur rattachement, pas leurs données.
-        return deleteFirmAccounts ? [] : [{ ...a, firm_id: null }];
-      }));
-      if (deleteFirmAccounts) await refreshTradesCache(userId);
-      setConfirmFirmDelete(null);
-      setDeleteFirmAccounts(false);
     } catch (e) {
       setDeleteError(firmErrorLabel(e));
     } finally {
@@ -545,10 +520,7 @@ export default function AccountsPage({ accountsLoading = false, accounts = [], t
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
           <h1 style={{ ...TYPE.title2, margin: 0, color: T.text }}>{t("nav.accounts")}</h1>
           <div style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <DAPillButton onClick={() => setCreatingFirm(true)}>
-              <Building2 size={14} strokeWidth={1.75} /> {t("firms.newFirm")}
-            </DAPillButton>
-            <DAPillButton variant="primary" onClick={() => setCreatingAccount({ firmId: "" })}>
+            <DAPillButton variant="primary" onClick={() => setCreatingAccount({ brand: "" })}>
               <Plus size={14} strokeWidth={2} /> {t("accountsPage.newAccount")}
             </DAPillButton>
           </div>
@@ -654,49 +626,44 @@ export default function AccountsPage({ accountsLoading = false, accounts = [], t
               })}
             </div>
           ) : (
-            <div style={{ ...TYPE.body, color: T.textMut, padding: "24px 0", textAlign: "center" }}>
-              {visibleAccounts.length === 0 ? "Aucun compte pour l'instant. Crée ton premier compte pour commencer." : "Aucun compte dans ce filtre."}
-            </div>
+            visibleAccounts.length === 0 ? (
+              /* Sans aucun compte, la page montre d'emblée TOUTES les prop
+                 firms du catalogue : le premier geste est de choisir la sienne,
+                 pas de chercher le bouton qui y mène. Un clic ouvre l'assistant
+                 directement sur ses programmes. */
+              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                <span style={{ ...TYPE.body, color: T.textMut }}>{t("wizard.emptyLead")}</span>
+                {/* Même grille et même carré que les cartes de comptes : la page
+                    vide annonce la forme qu'elle aura une fois remplie. */}
+                {/* La grille des cartes de comptes, à gauche et sur toute la
+                    largeur : autant de carrés par ligne que la place en tient. */}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 16 }}>
+                  {FIRM_CATALOGS.map((c) => (
+                    <FirmPickCard key={c.brand} catalog={c} onOpen={() => setCreatingAccount({ brand: c.brand })} />
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCreatingAccount({ brand: "", personal: true })}
+                  style={{ ...TYPE.label, alignSelf: "flex-start", border: "none", background: "transparent", color: T.textSub, cursor: "pointer", fontFamily: "inherit", padding: "6px 0", textDecoration: "underline" }}
+                >
+                  {t("wizard.emptyPersonal")}
+                </button>
+              </div>
+            ) : (
+              <div style={{ ...TYPE.body, color: T.textMut, padding: "24px 0", textAlign: "center" }}>
+                Aucun compte dans ce filtre.
+              </div>
+            )
           )}
         </section>
 
-        {/* ═══ 4. PROP FIRMS ET EVAL PASSÉS ═══
-            Les firmes ne regroupent plus les comptes : elles fixent leurs
-            règles et leur logo. Une ligne chacune, modifiable sur place. Les
-            eval passés, hors totaux, ont leur vue agrégée à côté. */}
-        {(firmSummaries.length > 0 || archivedAccounts.length > 0) && (
+        {/* ═══ 4. EVAL PASSÉS ═══
+            Hors totaux, ils ont leur vue agrégée. Plus de liste des firmes
+            ici : elles se créent avec leur premier compte et se règlent depuis
+            leur propre page. */}
+        {archivedAccounts.length > 0 && (
           <div style={{ display: "flex", gap: 20, flexWrap: "wrap", alignItems: "stretch" }}>
-            {firmSummaries.length > 0 && (
-              <section style={{ ...CARD, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 6, flex: "2 1 420px", minWidth: 0 }}>
-                <div style={{ display: "flex", alignItems: "center", minHeight: 32 }}>
-                  <span style={{ ...TYPE.callout, color: T.text, flex: 1 }}>Prop firms</span>
-                </div>
-                {firmSummaries.map(({ firm, count }, i) => (
-                  <div key={firm.id} style={{
-                    display: "flex", alignItems: "center", gap: 10, minHeight: 44,
-                    borderTop: i > 0 ? `1px solid ${HAIRLINE}` : "none",
-                  }}>
-                    <LogoTile src={firmLogo(firm)} size={24} name={firm.name} />
-                    <span style={{ ...TYPE.label, color: T.text, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{firm.name}</span>
-                    <span style={{ ...TYPE.caption, color: T.textMut, whiteSpace: "nowrap" }}>
-                      {count === 1 ? t("firms.oneAccount") : t("firms.nAccounts").replace("{n}", String(count))}
-                    </span>
-                    <RowIconButton label={t("firms.editFirm")} onClick={() => setEditingFirm(firm)}>
-                      <Pencil size={14} strokeWidth={1.75} />
-                    </RowIconButton>
-                    <RowIconButton
-                      label={t("firms.deleteFirm")}
-                      danger
-                      busy={deleting && confirmFirmDelete?.id === firm.id}
-                      onClick={() => { setDeleteFirmAccounts(false); setConfirmFirmDelete(firm); }}
-                    >
-                      <Trash2 size={14} strokeWidth={1.75} />
-                    </RowIconButton>
-                  </div>
-                ))}
-              </section>
-            )}
-
             {archivedAccounts.length > 0 && (() => {
               let aTrades = 0, aWins = 0, aPnl = 0;
               archivedAccounts.forEach((a) => {
@@ -731,30 +698,26 @@ export default function AccountsPage({ accountsLoading = false, accounts = [], t
 
       </div>
 
-      {/* Création — firme (parent) et compte isolé, deux parcours distincts */}
-      {creatingFirm && (
-        <PropFirmModal
-          userId={userId}
-          onClose={() => setCreatingFirm(false)}
-          onSaved={(firm) => {
-            setFirms?.((prev) => [...(prev || []), firm]);
-            // On enchaîne directement sur sa page : le menu du sous-titre et le
-            // bouton « Modifier » y règlent le nombre et le type de comptes.
-            setCreatingFirm(false);
-          }}
-        />
-      )}
-      {creatingAccount && (
+      {/* Pas de création de firme isolée : l'assistant d'ajout de compte la
+          crée à la volée au premier compte acheté chez elle. */}
+      {creatingAccount && (creatingAccount.personal ? (
         <AccountModal
-          firms={firms}
-          defaultFirmId={creatingAccount.firmId || ""}
+          personal
+          firms={[]}
           userId={userId}
           onClose={() => setCreatingAccount(null)}
-          onSaved={(acc) => {
-            setAccounts?.((prev) => [acc, ...(prev || [])]);
-          }}
+          onSaved={(acc) => setAccounts?.((prev) => [acc, ...(prev || [])])}
         />
-      )}
+      ) : (
+        <AddAccountWizard
+          firms={firms}
+          userId={userId}
+          initialBrand={creatingAccount.brand || ""}
+          onClose={() => setCreatingAccount(null)}
+          onFirmCreated={(firm) => setFirms?.((prev) => [...(prev || []), firm])}
+          onAccountsCreated={(list) => setAccounts?.((prev) => [...(list || []), ...(prev || [])])}
+        />
+      ))}
 
       {/* Modification — mêmes modales, en mode édition. Le compte modifié est
           remplacé sur place dans la liste, sans rechargement. */}
@@ -770,23 +733,6 @@ export default function AccountsPage({ accountsLoading = false, accounts = [], t
           /* La suppression posée dans la modale rejoue la confirmation de la
              page : un seul chemin de suppression, un seul message. */
           onDelete={(acc) => { setEditingAccount(null); setConfirmDelete(acc); }}
-        />
-      )}
-
-      {editingFirm && (
-        <PropFirmModal
-          firm={editingFirm}
-          accounts={visibleAccounts.filter((a) => a.firm_id === editingFirm.id)}
-          userId={userId}
-          onClose={() => setEditingFirm(null)}
-          onSaved={(next) =>
-            setFirms?.((prev) => (prev || []).map((f) => (f.id === next.id ? { ...f, ...next } : f)))
-          }
-          /* Les comptes retirés dans la modale doivent disparaître de la liste
-             tout de suite : ils viennent d'être supprimés en base. */
-          onAccountsChanged={({ removedIds = [] } = {}) =>
-            setAccounts?.((prev) => (prev || []).filter((a) => !removedIds.includes(a.id)))
-          }
         />
       )}
 
@@ -819,56 +765,6 @@ export default function AccountsPage({ accountsLoading = false, accounts = [], t
           })()}
         />
       )}
-
-      {/* Suppression d'une firme — par défaut ses comptes sont détachés (ils
-          deviennent des comptes personnels) ; la case les supprime avec elle. */}
-      {confirmFirmDelete && (() => {
-        const firmAccs = visibleAccounts.filter((a) => a.firm_id === confirmFirmDelete.id);
-        const firmTradeCount = (trades || []).filter(
-          (tr) => firmAccs.some((a) => a.id === tr.account_id)
-        ).length;
-        return (
-          <ConfirmModal
-            title={t("firms.deleteFirmTitle").replace("{name}", confirmFirmDelete.name || "")}
-            message={
-              firmAccs.length === 0
-                ? t("firms.deleteFirmMsgEmpty")
-                : t("firms.deleteFirmMsg").replace("{n}", String(firmAccs.length))
-            }
-            confirmLabel={t("firms.deleteFirm")}
-            busy={deleting}
-            onConfirm={removeFirm}
-            onClose={() => { setConfirmFirmDelete(null); setDeleteFirmAccounts(false); setDeleteError(""); }}
-            extra={
-              <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 12 }}>
-                {firmAccs.length > 0 && (
-                  <label style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 12, color: T.textSub, lineHeight: 1.5, cursor: "pointer" }}>
-                    <input
-                      type="checkbox"
-                      checked={deleteFirmAccounts}
-                      onChange={(e) => setDeleteFirmAccounts(e.target.checked)}
-                      style={{ marginTop: 2, flexShrink: 0, accentColor: T.red }}
-                    />
-                    <span>
-                      {t("firms.deleteFirmAlsoAccounts").replace("{n}", String(firmAccs.length))}
-                      {deleteFirmAccounts && firmTradeCount > 0 && (
-                        <span style={{ display: "block", color: T.red, marginTop: 4 }}>
-                          {t("accountsPage.deleteTradesHint").replace("{n}", String(firmTradeCount))}
-                        </span>
-                      )}
-                    </span>
-                  </label>
-                )}
-                {deleteError && (
-                  <div style={{ fontSize: 12, color: T.red, background: T.redBg, border: `1px solid ${T.redBd}`, borderRadius: 8, padding: "8px 10px", lineHeight: 1.5 }}>
-                    {deleteError}
-                  </div>
-                )}
-              </div>
-            }
-          />
-        );
-      })()}
 
       {/* Repli mobile / tablette des cartes Live. Les repères de l'en-tête
           passent à la ligne d'eux-mêmes (flex-wrap) ; on resserre seulement
@@ -1061,6 +957,51 @@ function LiveAccountCard({ account, firm, firmName, view, series, canPass, passi
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Une prop firm du catalogue, proposée quand la page n'a encore aucun compte :
+ * logo, nom, nombre de programmes et écart de tailles — le détail vit dans
+ * l'assistant. Carrée
+ * et dans la grille des cartes de comptes, pour que le premier écran ait déjà
+ * la forme qu'il aura une fois rempli.
+ */
+function FirmPickCard({ catalog, onOpen }) {
+  const p = platformById(catalog.brand);
+  const name = p?.name || catalog.brand;
+  const programs = programTabs(catalog).length;
+  const sizes = sizeRange({ sizes: catalog.programs.flatMap((pr) => pr.sizes) });
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      style={{
+        ...CARD, aspectRatio: "1 / 1", minHeight: 180, padding: 16,
+        display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10,
+        border: "none", cursor: "pointer", fontFamily: "inherit", textAlign: "center", minWidth: 0,
+      }}
+    >
+      <LogoTile src={p?.iconPath || null} size={44} name={name} />
+      <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, minWidth: 0, maxWidth: "100%" }}>
+        <span style={{ ...TYPE.callout, fontWeight: 600, color: T.text, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {name}
+        </span>
+        <span style={{ ...TYPE.caption, color: T.textMut }}>
+          {t("wizard.nPrograms").replace("{n}", String(programs))}
+        </span>
+      </span>
+      {/* L'écart de tailles, seul chiffre de la carte : assez pour situer la
+          firme, le reste se lit dans l'assistant. */}
+      {sizes && (
+        <span style={{
+          ...TYPE.caption, ...TABULAR, color: T.textSub, whiteSpace: "nowrap",
+          padding: "2px 8px", borderRadius: 999, border: `1px solid ${T.border}`, background: T.bg,
+        }}>
+          {sizes}
+        </span>
+      )}
+    </button>
   );
 }
 

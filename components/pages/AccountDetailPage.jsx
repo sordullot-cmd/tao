@@ -5,7 +5,7 @@ import { T, HAIRLINE } from "@/lib/ui/tokens";
 import { TYPE, TABULAR } from "@/lib/ui/type";
 import { fmt } from "@/lib/ui/format";
 import { getCurrencySymbol } from "@/lib/userPrefs";
-import { Pencil, Link2, Check, Plus, Trash2 } from "lucide-react";
+import { Pencil, Link2, Check, Plus, Trash2, Info } from "lucide-react";
 import { t, useLang } from "@/lib/i18n";
 import { ARCHIVED_VIEW_ID } from "@/lib/utils/archivedAccounts";
 import { parseAccountSize, updateTradingAccount, deleteTradingAccount, passAccountToFunded } from "@/lib/propFirms";
@@ -17,13 +17,14 @@ import {
 } from "@/components/ui/da";
 import { pnlCurve } from "@/lib/ui/pnlCurve";
 import { periodRange } from "@/lib/ui/period";
-import { resolveAccountRules } from "@/lib/propFirmRules";
 import {
   CONTRACTS_KEY, CONTRACTS_CLOUD_KEY, normalizeStore, contractOf, resolveObjectives,
   evalProgress, payoutState, withContract, withPayout, withoutPayout, contractTypeOf, isFailedAccount,
+  rulesForAccount,
 } from "@/lib/accountContracts";
 import { useCloudState } from "@/lib/hooks/useCloudState";
 import ContractCard from "@/components/ui/contractCard";
+import { AccountRulesSheet } from "@/components/ui/propRules";
 import { getLocalDateString } from "@/lib/dateUtils";
 import { RecentTradesCard } from "@/components/ui/tradeRow";
 import MonthCalendar from "@/components/ui/monthCalendar";
@@ -32,7 +33,7 @@ import { isPlaceholderAccount } from "@/lib/utils/placeholderAccount";
 import { isArchivedAccount } from "@/lib/utils/archivedAccounts";
 import { LogoTile } from "@/components/ui/accountRows";
 import Popover from "@/components/ui/Popover";
-import { accountBrand, firmBrandId, firmLogo } from "@/lib/accountBrand";
+import { accountBrand, firmLogo } from "@/lib/accountBrand";
 import { AccountModal, ConfirmModal, firmErrorLabel } from "@/components/modals/AccountModals";
 import { useAuth } from "@/lib/auth/supabaseAuthProvider";
 import { refreshTradesCache } from "@/lib/tradesCache";
@@ -333,12 +334,11 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
   const [contractStore, setContractStore] = useCloudState(CONTRACTS_KEY, CONTRACTS_CLOUD_KEY, {});
   const contracts = React.useMemo(() => normalizeStore(contractStore), [contractStore]);
   const contract = React.useMemo(() => contractOf(contracts, accountId), [contracts, accountId]);
+  /* La grille du programme quand le compte en a un, le barème par taille
+     sinon — la même porte que la liste des comptes. */
   const accountRules = React.useMemo(
-    () => resolveAccountRules(
-      firmBrandId(firmById.get(account?.firm_id)),
-      parseAccountSize(account?.eval_account_size),
-    ),
-    [account, firmById],
+    () => rulesForAccount(account, contract, firmById.get(account?.firm_id)),
+    [account, contract, firmById],
   );
   const isFunded = contractTypeOf(account, contract) === "funded";
   const objectives = React.useMemo(
@@ -372,6 +372,9 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
   }, [setContractStore, accountId]);
 
   const [passError, setPassError] = React.useState("");
+  /* Fiche « Règles » : tout ce que la firme impose à ce compte, et à tous ses
+     comptes — consistance, jours qualifiants, DLL, DD, contrats max… */
+  const [showRules, setShowRules] = React.useState(false);
   /* Passer financé ne MODIFIE pas ce compte : on en crée un neuf (même chemin
      que la page Comptes, `passAccountToFunded`). Changer le type sur place
      faisait hériter au funded des trades et du P&L de l'évaluation — un solde
@@ -385,14 +388,17 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
       const evalTradeIds = accountTrades.map(tr => tr.id).filter(Boolean);
       const { funded, archive } = await passAccountToFunded(account, evalTradeIds, user.id);
       const day = getLocalDateString(new Date());
-      setContractStore(prev => withContract(normalizeStore(prev), funded.id, { fundedAt: day }));
+      /* Le programme suit le compte dans sa nouvelle vie : sans lui, le
+         financé retomberait sur le barème par taille au lieu de la grille
+         financée de son programme. */
+      setContractStore(prev => withContract(normalizeStore(prev), funded.id, { fundedAt: day, program: contract.program }));
       setArchivedMeta?.(prev => ({ ...(prev || {}), [account.id]: archive }));
       setAccounts?.(prev => [funded, ...(prev || []).filter(a => a.id !== account.id)]);
       setSelectedAccountDetailId?.(funded.id);
     } catch (e) {
       setPassError(e instanceof Error ? e.message : "Le compte n'a pas pu être marqué financé.");
     }
-  }, [account, user, accountTrades, setContractStore, setArchivedMeta, setAccounts, setSelectedAccountDetailId]);
+  }, [account, user, accountTrades, contract.program, setContractStore, setArchivedMeta, setAccounts, setSelectedAccountDetailId]);
 
   /* Avant le garde du dessous : sans compte chargé, `account` est introuvable
      et la page annonce « compte introuvable » — un message d'erreur pour ce
@@ -591,6 +597,25 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
         </div>
 
         <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+          {/* Règles du compte — en tête de barre : c'est la question qu'on se
+              pose avant de trader (« combien puis-je perdre aujourd'hui ? »),
+              pas un réglage. Réservée aux comptes de prop firm, les seuls à
+              avoir des règles. */}
+          {showContract && (
+            <button
+              type="button"
+              onClick={() => setShowRules(true)}
+              aria-label={t("propRules.title")}
+              title={t("propRules.title")}
+              /* Seule action LIBELLÉE de la barre : l'icône « i » seule se lit
+                 comme une aide sur la page, pas comme les règles du compte. */
+              style={{ ...pillActionStyle(), width: "auto", padding: "0 14px", gap: 6, ...TYPE.label }}
+              {...hoverGhost}
+            >
+              <Info size={14} strokeWidth={1.75} /> {t("propRules.button")}
+            </button>
+          )}
+
           {/* Rattachement à une prop firm. Le réglage existait déjà dans la
               modale « Modifier », noyé sous quatre autres champs : ici c'est une
               action à part entière, à un clic du compte qu'elle concerne. */}
@@ -830,6 +855,18 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
           busy={deleting}
           onConfirm={onDeleteAccount}
           onClose={() => setConfirmDelete(false)}
+        />
+      )}
+
+      {showRules && account && (
+        <AccountRulesSheet
+          account={account}
+          firm={firmById.get(account.firm_id) || null}
+          contract={contract}
+          objectives={objectives}
+          phase={isFunded ? "funded" : "eval"}
+          onSetProgram={(key) => patchContract({ program: key })}
+          onClose={() => setShowRules(false)}
         />
       )}
 

@@ -23,6 +23,7 @@
 import {
   DEFAULT_TARGET_PCT, DEFAULT_MIN_DAYS,
 } from "@/lib/propFirms";
+import { findProgram, programPhase, programSize, type Phase } from "@/lib/propCatalog";
 
 export interface AccountRules {
   /** Cible de profit de l'évaluation. */
@@ -58,6 +59,11 @@ export interface AccountRules {
   payoutWinDays: number;
   /** Gain minimum pour qu'une journée compte comme gagnante. */
   winDayMin: number;
+  /**
+   * Règle de consistance du programme, en %. Absent = la firme n'a rien dit
+   * et l'app garde son défaut ; 0 = le programme n'en a pas.
+   */
+  consistencyPct?: number;
   /** D'où vient le barème : la firme, ou le repli en pourcentage. */
   source: "firm" | "default";
 }
@@ -215,5 +221,55 @@ function scaleFromNearest(book: FirmBook, capital: number): FirmSpec | null {
     maxDD: ref.maxDD != null ? Math.round(ref.maxDD * k) : undefined,
     dailyLoss: ref.dailyLoss != null ? Math.round(ref.dailyLoss * k) : undefined,
     payoutBuffer: ref.payoutBuffer != null ? Math.round(ref.payoutBuffer * k) : undefined,
+  };
+}
+
+/**
+ * Le barème d'un compte dont le PROGRAMME est connu (lib/propCatalog) : la
+ * grille exacte de sa taille et de sa phase, sans le plancher uniforme de
+ * `PROP_MAX_DD`.
+ *
+ * Ce plancher écrasait la grille parce qu'elle était approximative — une
+ * taille, pas un programme. Ici le chiffre est celui que la firme publie pour
+ * CE compte : l'écraser referait l'erreur inverse.
+ *
+ * La perte journalière n'est reprise que si elle est ÉLIMINATOIRE (`hard`) :
+ * `evalProgress` fait tomber le compte au premier dépassement, et une limite
+ * qui ne fait que couper la séance n'a pas à le faire échouer. Elle reste
+ * affichée sur la fiche des règles.
+ *
+ * Rend null quand le programme, la taille ou la phase est inconnu : l'appelant
+ * retombe alors sur `resolveAccountRules`.
+ */
+export function resolveProgramRules(
+  key: string | null | undefined,
+  size: string | null | undefined,
+  phase: Phase,
+): AccountRules | null {
+  const ref = findProgram(key);
+  if (!ref) return null;
+  const sz = programSize(ref.program, size);
+  if (!sz) return null;
+  const p = programPhase(ref.program, sz, phase);
+  if (!p) return null;
+  const funded = phase === "funded";
+  const payoutDays = funded ? (p.payoutDays ?? p.minDays ?? 0) : 0;
+  /* Un jour « qualifiant » est un jour gagnant d'au moins X : c'est le
+     compteur `payoutWinDays` de l'app, pas le compteur de jours tradés. */
+  const qualifying = funded && (p.qualifyingDayMin ?? 0) > 0;
+  return {
+    ...NEUTRAL,
+    target: funded ? 0 : (p.target ?? Math.round(sz.capital * (DEFAULT_TARGET_PCT / 100))),
+    maxDD: p.maxDD ?? PROP_MAX_DD,
+    trailing: p.ddKind !== "static",
+    minDays: funded ? 0 : (p.minDays ?? 0),
+    dailyLoss: p.dailyLossKind === "hard" && p.dailyLoss ? p.dailyLoss : 0,
+    payoutMin: p.payoutMin ?? 0,
+    payoutBuffer: p.payoutBuffer ?? 0,
+    payoutDays: qualifying ? 0 : payoutDays,
+    payoutWinDays: qualifying ? payoutDays : 0,
+    winDayMin: qualifying ? (p.qualifyingDayMin as number) : 0,
+    ...(p.consistencyPct !== undefined ? { consistencyPct: p.consistencyPct ?? 0 } : {}),
+    source: "firm",
   };
 }

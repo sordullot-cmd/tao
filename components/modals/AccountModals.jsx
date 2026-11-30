@@ -987,12 +987,16 @@ export function AccountModal({
   onClose,
   onSaved,
   onDelete,
+  /* Compte PERSONNEL (live / démo), ouvert depuis l'assistant d'ajout : ni
+     firme ni éval/financé à proposer — ceux-là passent par le parcours prop
+     firm, qui seul connaît les programmes. */
+  personal = false,
 }) {
   useLang();
   const isEdit = !!account;
   const [name, setName] = React.useState(account?.name || "");
   const [firmId, setFirmId] = React.useState(account?.firm_id || defaultFirmId || "");
-  const [type, setType] = React.useState(account?.account_type || "eval");
+  const [type, setType] = React.useState(account?.account_type || (personal ? "live" : "eval"));
   // Taille normalisée (eval/funded) et solde initial libre (live/démo) sont
   // stockés dans la même colonne, mais saisis par deux champs distincts.
   const isNumericSize = /^\d+(\.\d+)?$/.test(String(account?.eval_account_size || ""));
@@ -1115,7 +1119,7 @@ export function AccountModal({
         <TextInput value={name} onChange={setName} placeholder={t("accountModal.namePh")} autoFocus />
       </Field>
 
-      <Field label={t("accountModal.firm")} hint={t("accountModal.firmHint")}>
+      {!personal && <Field label={t("accountModal.firm")} hint={t("accountModal.firmHint")}>
         <SearchableSelect
           value={firmId}
           onChange={setFirmId}
@@ -1132,7 +1136,7 @@ export function AccountModal({
           searchPlaceholder={t("firms.searchFirm")}
           placeholder={t("accountModal.noFirm")}
         />
-      </Field>
+      </Field>}
 
       <Field label={t("accountModal.type")}>
         <PillGroup
@@ -1140,8 +1144,10 @@ export function AccountModal({
           value={type}
           onChange={setType}
           options={[
-            { id: "eval", label: t("addTrade.eval") },
-            { id: "funded", label: t("addTrade.funded") },
+            ...(personal ? [] : [
+              { id: "eval", label: t("addTrade.eval") },
+              { id: "funded", label: t("addTrade.funded") },
+            ]),
             { id: "live", label: t("addTrade.live") },
             { id: "demo", label: t("addTrade.demo") },
             /* « Échec » n'est proposé qu'au compte qui l'est déjà : on n'y

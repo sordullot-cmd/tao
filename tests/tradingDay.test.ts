@@ -19,6 +19,8 @@ import {
   togglePremarket,
   applyTaskList,
   unapplyTaskList,
+  toggleTaskListClosed,
+  isTaskListClosed,
   setGrade,
   setMood,
   tradesOfDay,
@@ -78,6 +80,16 @@ describe("pré-market, tâches et clôture", () => {
     expect(taskListIds(two, ["a", "b"], "b")).toEqual(["b", "a"]);
     expect(taskListIds(two, ["a"], "b")).toEqual(["a"]);
     expect(taskListIds(unapplyTaskList(two, ["b", "a"], "b"), ["a", "b"], "b")).toEqual(["a"]);
+  });
+
+  it("retient les listes repliées, et un ancien magasin les a toutes ouvertes", () => {
+    const st = normalizeTradingDayStore({ appliedTaskListIds: ["a"] });
+    expect(st.closedTaskListIds).toEqual([]);
+    const closed = toggleTaskListClosed(st, "a");
+    expect(isTaskListClosed(closed, "a")).toBe(true);
+    // L'aller-retour par le JSON du cloud ne perd pas l'état.
+    expect(normalizeTradingDayStore(JSON.parse(JSON.stringify(closed))).closedTaskListIds).toEqual(["a"]);
+    expect(isTaskListClosed(toggleTaskListClosed(closed, "a"), "a")).toBe(false);
   });
 
   it("clôture la journée avec sa phrase, et la rouvre", () => {

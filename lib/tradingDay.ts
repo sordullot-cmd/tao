@@ -67,6 +67,9 @@ export interface TradingDayStore {
   /** Listes de tâches (listes de routine) ajoutées à la séance. `null` tant
    *  qu'on n'y a pas touché : la liste ACTIVE de la page Discipline, alors. */
   appliedTaskListIds: string[] | null;
+  /** Listes de la séance REPLIÉES. Une liste fermée sort du compte des tâches
+   *  à faire : la replier, c'est la mettre de côté pour la journée. */
+  closedTaskListIds: string[];
   days: Record<string, DayEntry>;
 }
 
@@ -122,6 +125,7 @@ export function normalizeTradingDayStore(value: unknown): TradingDayStore {
     goalSets,
     appliedSetIds,
     appliedTaskListIds: Array.isArray(v.appliedTaskListIds) ? Array.from(new Set(v.appliedTaskListIds.map(String))) : null,
+    closedTaskListIds: Array.isArray(v.closedTaskListIds) ? Array.from(new Set(v.closedTaskListIds.map(String))) : [],
     days,
   };
 }
@@ -185,6 +189,17 @@ export function applyTaskList(store: TradingDayStore, current: string[], id: str
 
 export function unapplyTaskList(store: TradingDayStore, current: string[], id: string): TradingDayStore {
   return { ...store, appliedTaskListIds: current.filter(x => x !== id) };
+}
+
+export const isTaskListClosed = (store: TradingDayStore, id: string): boolean =>
+  store.closedTaskListIds.includes(id);
+
+export function toggleTaskListClosed(store: TradingDayStore, id: string): TradingDayStore {
+  const closed = store.closedTaskListIds;
+  return {
+    ...store,
+    closedTaskListIds: closed.includes(id) ? closed.filter(x => x !== id) : [...closed, id],
+  };
 }
 
 /* ── Clôture ────────────────────────────────────────────────────────────── */

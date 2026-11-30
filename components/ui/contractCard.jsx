@@ -340,9 +340,13 @@ function ConsistencySection({ progress }) {
       valueTone={waiting ? T.textSub : T.text}
       ratio={ratio}
       barColor={spentColor(ratio)}
-      details={[{ label: "Meilleur jour", value: progress.bestDay > 0 ? fmt(progress.bestDay) : "—" }]}
       /* Ce qu'il faut faire pour rentrer dans la règle, et non le seul constat
-         du dépassement : c'est la phrase sur laquelle on agit. */
+         du dépassement : c'est la phrase sur laquelle on agit. Le meilleur
+         jour, lui, se lit déjà dans le pourcentage au-dessus. */
+      details={[{
+        label: `Reste pour ${progress.consistencyLimit}%`,
+        value: waiting ? "—" : progress.consistencyMet ? "Respectée" : fmt(progress.consistencyRemaining),
+      }]}
     />
   );
 }

@@ -201,6 +201,26 @@ describe("Page Journée", () => {
     expect(card).not.toHaveTextContent("Goal broken");
   });
 
+  it("sort une liste repliée du compte des tâches à faire, et retient qu'elle l'est", () => {
+    cloudStore.set("tao_trading_day", { goalSets: [], appliedTaskListIds: ["l", "m"] });
+    cloudStore.set("tao_routine_rules", {
+      lists: [
+        { id: "l", name: "Prop", strategyId: null, items: [{ id: "r1", label: "Stop posé" }] },
+        { id: "m", name: "Scalp", strategyId: null, items: [{ id: "r2", label: "Pas de revenge" }] },
+      ],
+      activeId: "l",
+    });
+    render(<TradingDayPage trades={trades} accounts={accounts} />);
+    openStep(/Discipline/);
+    expect(within(panel()).getByRole("checkbox", { name: /Pas de revenge/ })).toBeInTheDocument();
+    fireEvent.click(within(panel()).getByRole("button", { name: /Scalp/ }));
+    expect(within(panel()).queryByRole("checkbox", { name: /Pas de revenge/ })).toBeNull();
+    expect((cloudStore.get("tao_trading_day") as { closedTaskListIds: string[] }).closedTaskListIds).toEqual(["m"]);
+    // La seule liste ouverte cochée suffit : l'étape est faite.
+    fireEvent.click(within(panel()).getByRole("checkbox", { name: /Stop posé/ }));
+    expect(within(tab(/Discipline/)).getByText("Done")).toBeInTheDocument();
+  });
+
   it("liste sans les noter les objectifs plus longs qu'une journée", () => {
     cloudStore.set("tao_trading_day", {
       goalSets: [{ id: "w", name: "Consistent week", goals: [{ id: "g", type: "profit_target", value: 2000, period: "week" }] }],

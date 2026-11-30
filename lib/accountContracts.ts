@@ -27,7 +27,7 @@
 
 import { parseAccountSize, readFundedMeta } from "@/lib/propFirms";
 import { firmBrandId } from "@/lib/accountBrand";
-import { resolveAccountRules, type AccountRules } from "@/lib/propFirmRules";
+import { resolveAccountRules, resolveProgramRules, type AccountRules } from "@/lib/propFirmRules";
 import { tradeInstant, type DatedTrade } from "@/lib/tradeOrder";
 
 export const CONTRACTS_KEY = "tao_account_contracts";
@@ -77,6 +77,12 @@ export interface AccountContract {
    * de départ (éval ou financé) relire sur la page du compte.
    */
   failedFrom: "eval" | "funded" | null;
+  /**
+   * Programme de la firme (« alphafutures:advanced », cf. lib/propCatalog).
+   * C'est lui qui donne au compte sa grille exacte ; `null` = compte d'avant
+   * le catalogue, qui garde le barème par taille.
+   */
+  program: string | null;
 }
 
 export type ContractStore = Record<string, AccountContract>;
@@ -84,7 +90,7 @@ export type ContractStore = Record<string, AccountContract>;
 const EMPTY: AccountContract = {
   target: null, maxDD: null, minDays: null, dailyLoss: null, consistencyPct: null, trailing: null,
   payoutMin: null, payoutBuffer: null, payoutDays: null, payoutWinDays: null,
-  fundedAt: null, payouts: [], failedFrom: null,
+  fundedAt: null, payouts: [], failedFrom: null, program: null,
 };
 
 const num = (v: unknown): number | null => {
@@ -111,6 +117,7 @@ export function normalizeContract(raw: unknown): AccountContract {
     payoutWinDays: num(r.payoutWinDays),
     fundedAt: dayOf(r.fundedAt) || null,
     failedFrom: r.failedFrom === "eval" || r.failedFrom === "funded" ? r.failedFrom : null,
+    program: typeof r.program === "string" && r.program.includes(":") ? r.program : null,
     payouts: payouts
       .map((p, i) => {
         const o = (p || {}) as Record<string, unknown>;
@@ -218,7 +225,7 @@ export function resolveObjectives(
     trailing: contract.trailing ?? (funded ? true : rules.trailing),
     minDays: pick(contract.minDays, rules.minDays),
     dailyLoss: pick(contract.dailyLoss, rules.dailyLoss),
-    consistencyPct: pick(contract.consistencyPct, funded ? 40 : 50),
+    consistencyPct: pick(contract.consistencyPct, rules.consistencyPct ?? (funded ? 40 : 50)),
     payoutMin: pick(contract.payoutMin, rules.payoutMin),
     payoutBuffer: pick(contract.payoutBuffer, rules.payoutBuffer),
     payoutDays: pick(contract.payoutDays, rules.payoutDays),
@@ -226,6 +233,21 @@ export function resolveObjectives(
     winDayMin: rules.winDayMin,
     source: edited ? "custom" : rules.source,
   };
+}
+
+/**
+ * Le barème d'un compte : la grille de son programme quand il en a un, le
+ * barème par taille de sa firme sinon. Une seule porte, pour que la liste, la
+ * carte et la bascule en échec lisent le même chiffre.
+ */
+export function rulesForAccount(
+  account: { account_type?: string | null; eval_account_size?: string | null } | null | undefined,
+  contract: AccountContract,
+  firm: { brand?: string | null; name?: string } | null | undefined,
+): AccountRules {
+  const phase = contractTypeOf(account, contract) === "funded" ? "funded" : "eval";
+  return resolveProgramRules(contract.program, account?.eval_account_size, phase)
+    ?? resolveAccountRules(firmBrandId(firm), parseAccountSize(account?.eval_account_size));
 }
 
 /* ─── Progression ────────────────────────────────────────────────────────── */
@@ -701,7 +723,7 @@ export function payoutsByAccount(
     if ((acc.account_type || "live") !== "funded") continue;
     const contract = contractOf(store, acc.id);
     const firm = (acc.firm_id ? firmById?.get(acc.firm_id) : null) ?? null;
-    const rules = resolveAccountRules(firmBrandId(firm), parseAccountSize(acc.eval_account_size));
+    const rules = rulesForAccount(acc, contract, firm);
     out.set(acc.id, payoutState(byAccount.get(acc.id) || [], contract, resolveObjectives(contract, rules, { funded: true })));
   }
   return out;
@@ -735,7 +757,7 @@ export function progressByAccount(
     const type = contractTypeOf(acc, contract);
     if (type !== "eval" && type !== "funded") continue;
     const firm = (acc.firm_id ? firmById?.get(acc.firm_id) : null) ?? null;
-    const rules = resolveAccountRules(firmBrandId(firm), parseAccountSize(acc.eval_account_size));
+    const rules = rulesForAccount(acc, contract, firm);
     const scope = type === "funded" ? { from: contract.fundedAt, payouts: contract.payouts } : {};
     const obj = resolveObjectives(contract, rules, { funded: type === "funded" });
     out.set(acc.id, evalProgress(byAccount.get(acc.id) || [], obj, scope));

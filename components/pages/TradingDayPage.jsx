@@ -48,6 +48,7 @@ import {
   setGrade,
   signOffDay,
   taskListIds,
+  toggleTaskListClosed,
   tradesOfDay,
   unapplyGoalSet,
   unapplyTaskList,
@@ -125,7 +126,11 @@ export function useTradingDay(trades = []) {
   );
   const taskIds = taskListIds(store, routineStore.lists.map(l => l.id), activeList(routineStore).id);
   const taskLists = taskIds.map(id => routineStore.lists.find(l => l.id === id)).filter(Boolean);
-  const tasksDone = taskLists.reduce((acc, l) => {
+  /* Seules les listes OUVERTES comptent : une liste repliée est mise de côté,
+     ses cases vides ne doivent ni retenir l'étape Discipline ni gonfler le
+     « à faire » du tableau de bord. */
+  const openTaskLists = taskLists.filter(l => !store.closedTaskListIds.includes(l.id));
+  const tasksDone = openTaskLists.reduce((acc, l) => {
     const p = listProgress(l, routineChecks);
     return { done: acc.done + p.done, total: acc.total + p.total };
   }, { done: 0, total: 0 });
@@ -231,7 +236,7 @@ export function useTradingDay(trades = []) {
 
   return {
     today, rawStore, setRawStore, store, update, entry,
-    routineStore, updateRoutine, routineChecks, setRoutineChecks, taskIds, taskLists, tasksDone,
+    routineStore, updateRoutine, routineChecks, setRoutineChecks, taskIds, taskLists, openTaskLists, tasksDone,
     recapState, onRecapChange, rawDayTrades, dayTrades, summary, recapped, toRecap,
     notes, filedNotes, setNotes, applied, goals, goalTrades,
     disciplineOk, recapOk, wrapOk, steps,
@@ -311,6 +316,8 @@ export default function TradingDayPage({ trades = [], strategies = [], accounts 
               applied={taskLists}
               checks={routineChecks}
               progress={tasksDone}
+              closedIds={store.closedTaskListIds}
+              onToggleOpen={(id) => update(st => toggleTaskListClosed(st, id))}
               onToggle={(id) => setRoutineChecks(toggleRoutineCheck(id))}
               onApply={(id) => update(st => applyTaskList(st, taskIds, id))}
               onUnapply={(id) => update(st => unapplyTaskList(st, taskIds, id))}
@@ -455,13 +462,13 @@ const LINK = {
 export function DayFlowSummary({ trades = [], onOpen, header = null }) {
   useLang();
   const {
-    steps, tasksDone, taskLists, routineChecks, setRoutineChecks,
+    steps, tasksDone, openTaskLists, routineChecks, setRoutineChecks,
     dayTrades, recapState, recapped, toRecap,
   } = useTradingDay(trades);
   // Une seule liste dépliée à la fois : les deux ouvertes allongeaient le bloc
   // au point de pousser le Tao Score hors de l'écran.
   const [openList, setOpenList] = React.useState(null);
-  const pendingTasks = taskLists.flatMap(l => l.items.filter(it => !routineChecks[it.id]));
+  const pendingTasks = openTaskLists.flatMap(l => l.items.filter(it => !routineChecks[it.id]));
   // Le dernier trade en haut : c'est celui qu'on vient de clôturer et qu'on
   // cherche à relire. L'ordre chronologique reste celui de `dayTrades`, dont
   // les objectifs dépendent — on n'inverse qu'à l'affichage.
@@ -911,8 +918,13 @@ function Empty({ children }) {
  * actions) posé sur ses lignes, qui vivent sur une surface blanche. Dépliée
  * par défaut — on l'a ajoutée à la séance pour la lire.
  */
-function SetCard({ title, meta, badge, onUnapply, onEdit, children }) {
-  const [open, setOpen] = React.useState(true);
+function SetCard({ title, meta, badge, onUnapply, onEdit, children, open: openProp, onToggleOpen }) {
+  /* Contrôlée quand le parent sauvegarde l'état (listes de tâches : repliée =
+     hors du compte des tâches à faire) ; locale sinon (sets d'objectifs). */
+  const [localOpen, setLocalOpen] = React.useState(true);
+  const controlled = openProp !== undefined;
+  const open = controlled ? openProp : localOpen;
+  const setOpen = controlled ? () => onToggleOpen?.() : setLocalOpen;
   return (
     /* À plat sur le blanc, comme les cellules du bandeau du haut : un filet
        au-dessus du set le détache du précédent. Le fond teinté et la surface
@@ -1440,7 +1452,7 @@ function GoalSetModal({ set, onClose, onSave, onDelete }) {
 
 /* ── 1. Discipline : tâches ──────────────────────────────────────────────── */
 
-function TasksColumn({ lists, applied, checks, progress, onToggle, onApply, onUnapply, onSave, onDelete }) {
+function TasksColumn({ lists, applied, checks, progress, closedIds = [], onToggleOpen, onToggle, onApply, onUnapply, onSave, onDelete }) {
   const [modal, setModal] = React.useState(null);
   const appliedIds = new Set(applied.map(l => l.id));
   const addMenu = {
@@ -1485,6 +1497,8 @@ function TasksColumn({ lists, applied, checks, progress, onToggle, onApply, onUn
             title={list.name}
             meta={t("day.checksCount").replace("{n}", String(list.items.length))}
             badge={<Badge>{t("day.xOfYChecks").replace("{d}", String(p.done)).replace("{n}", String(p.total))}</Badge>}
+            open={!closedIds.includes(list.id)}
+            onToggleOpen={() => onToggleOpen?.(list.id)}
             onUnapply={() => onUnapply(list.id)}
             onEdit={() => setModal({ list })}
           >
