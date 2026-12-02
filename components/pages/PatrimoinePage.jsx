@@ -28,12 +28,14 @@
  */
 
 import React from "react";
-import { ArrowDownRight, ArrowUpRight, ChevronRight, Plus } from "lucide-react";
-import { T } from "@/lib/ui/tokens";
+import { ArrowDownRight, ArrowUpRight, ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { T, HAIRLINE, FIELD_BG, FIELD_BG_SOFT } from "@/lib/ui/tokens";
+import { TYPE, TABULAR } from "@/lib/ui/type";
+import { PillButton } from "@/components/ui/form";
 import { dotRing } from "@/lib/ui/color";
 import { t, useLang } from "@/lib/i18n";
 import {
-  AllocationChart, CARD, SectionTitle, HeroAmount, PeriodPills, PnlChart, TH,
+  AllocationChart, CARD, HeroAmount, PeriodPills, PnlChart,
   PERIODS, PERIOD_ALL, windowSeries,
 } from "@/components/ui/da";
 import AssetAvatar from "@/components/ui/AssetAvatar";
@@ -68,6 +70,13 @@ import {
    patrimoine se lit aussi en entier, c'est même sa vue la plus parlante tant
    qu'il ne compte que quelques semaines de points. */
 const HISTORY_PERIODS = [...PERIODS, { id: PERIOD_ALL }];
+
+/* Colonnes chiffrées du tableau de l'actif, alignées à droite comme celles du
+   budget : un montant se compare à celui du dessus par ses unités, pas par son
+   premier chiffre. */
+const COL_SHARE = 72;
+const COL_VALUE = 130;
+const COL_GAIN = 120;
 
 /** « août 2026 » — le mois en cours, dans la langue du système. */
 function monthLabel(today = new Date()) {
@@ -118,6 +127,10 @@ export default function PatrimoinePage({ setPage, setSelectedAssetId, setSelecte
      banque connectée, le flux réel n'a pas de matière et ne s'affiche pas — le
      budget resterait alors coincé dans une demi-largeur, à côté d'un vide. */
   const twoCols = bp === "desktop" && bank.accounts.length > 0;
+  /* Sur téléphone, le tableau ne garde que le nom et la valeur : quatre
+     colonnes chiffrées ne laissaient plus de place au nom du compte. La part et
+     la plus-value restent sur la fiche de chaque actif. */
+  const compact = bp === "mobile";
 
   const nw = React.useMemo(() => netWorth(assets), [assets]);
   const sections = React.useMemo(() => sectionsByClass(assets), [assets]);
@@ -219,39 +232,21 @@ export default function PatrimoinePage({ setPage, setSelectedAssetId, setSelecte
 
   if (assets.length === 0) {
     return (
-      <div style={{ display: "flex", flexDirection: "column", gap: 24, fontFamily: "var(--font-sans)" }} className="anim-1">
-        <SectionTitle>{t("patrimoine.title")}</SectionTitle>
+      <div style={{ display: "flex", flexDirection: "column", gap: 36, fontFamily: "var(--font-sans)" }} className="anim-1">
+        <h1 style={{ ...TYPE.title2, margin: 0, color: T.text }}>{t("patrimoine.title")}</h1>
         <section style={{ ...CARD, padding: "48px 32px", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: 16 }}>
-          <div style={{ fontSize: 14, color: T.textSub, maxWidth: 420 }}>
+          <div style={{ ...TYPE.callout, color: T.textSub, maxWidth: 420 }}>
             {bank.loading ? t("patrimoine.loading") : t("patrimoine.emptyHint")}
           </div>
           {/* Les deux entrées possibles, à égalité : saisir un actif, ou laisser
               la banque le remplir. */}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
-            <button
-              type="button"
-              onClick={() => setAddingAsset(true)}
-              style={{
-                display: "inline-flex", alignItems: "center", gap: 6, minHeight: 34,
-                padding: "8px 16px", borderRadius: 999, border: "none",
-                background: T.accentBg, color: T.text, fontSize: 14, fontWeight: 500,
-                cursor: "pointer", fontFamily: "inherit",
-              }}
-            >
-              <Plus size={15} strokeWidth={1.75} /> {t("patrimoine.assets.add")}
-            </button>
-            <button
-              type="button"
-              onClick={() => setPage?.("patrimoine-bank")}
-              style={{
-                display: "inline-flex", alignItems: "center", gap: 6, minHeight: 34,
-                padding: "8px 16px", borderRadius: 999, border: "none",
-                background: "transparent", color: T.textSub, fontSize: 14, fontWeight: 500,
-                cursor: "pointer", fontFamily: "inherit",
-              }}
-            >
+            <PillButton variant="primary" onClick={() => setAddingAsset(true)}>
+              <Plus size={14} strokeWidth={2} /> {t("patrimoine.assets.add")}
+            </PillButton>
+            <PillButton variant="ghost" onClick={() => setPage?.("patrimoine-bank")}>
               {t("patrimoine.bank.connect")}
-            </button>
+            </PillButton>
           </div>
         </section>
 
@@ -260,101 +255,68 @@ export default function PatrimoinePage({ setPage, setSelectedAssetId, setSelecte
     );
   }
 
+  /* « Ajouter un actif » ne prend l'aplat d'encre que s'il est SEUL : à côté de
+     « Ajouter une banque », le plein va à la banque — elle remplit la page toute
+     seule — et la saisie manuelle passe en secondaire. Deux aplats côte à côte
+     se disputaient le regard sans dire lequel était l'action principale. */
+  const assetVariant = bank.configured ? "secondary" : "primary";
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 48, fontFamily: "var(--font-sans)" }} className="anim-1">
-      {/* Chiffre héros + courbe, posés à même le fond comme sur le tableau de
-          bord de trading : la courbe reprend la réserve gauche et file sous la
-          barre latérale (`bleedLeft` par défaut). */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            {hasLiabilities ? (
-              <button
-                type="button"
-                onClick={() => setView(view === "net" ? "brut" : "net")}
-                aria-label={t(view === "net" ? "patrimoine.showGross" : "patrimoine.showNet")}
-                style={{
-                  display: "inline-flex", alignItems: "center", gap: 4, alignSelf: "flex-start",
-                  border: "none", background: "transparent", padding: 0, cursor: "pointer",
-                  fontFamily: "inherit", fontSize: 14, fontWeight: 500, color: T.textSub,
-                }}
-              >
-                {t(view === "net" ? "patrimoine.netWorth" : "patrimoine.grossWorth")}
-                <ChevronRight size={14} strokeWidth={1.75} style={{ transform: "rotate(90deg)" }} />
-              </button>
-            ) : (
-              <span style={{ fontSize: 14, fontWeight: 500, color: T.textSub }}>
-                {t("patrimoine.netWorth")}
-              </span>
-            )}
-            <HeroAmount value={heroValue} />
+    <div style={{ display: "flex", flexDirection: "column", gap: 36, fontFamily: "var(--font-sans)" }} className="anim-1">
+      {/* ═══ 1. EN-TÊTE ═══
+          Titre et actions sur une ligne, comme la page Comptes : la page
+          commence par ce qu'on y fait. Les DEUX façons de la garnir y sont côte
+          à côte — brancher une banque, saisir un actif —, parce que c'est le
+          même geste. La banque est masquée sans identifiants Enable Banking :
+          la modale n'aurait aucun établissement à proposer. */}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+        <h1 style={{ ...TYPE.title2, margin: 0, color: T.text }}>{t("patrimoine.title")}</h1>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <PillButton
+            variant={assetVariant}
+            onClick={() => setAddingAsset(true)}
+            style={assetVariant === "secondary" ? { background: FIELD_BG } : undefined}
+          >
+            <Plus size={14} strokeWidth={2} /> {t("patrimoine.assets.add")}
+          </PillButton>
+          {bank.configured && (
+            <PillButton variant="primary" onClick={() => setAddingBank(true)}>
+              <Plus size={14} strokeWidth={2} /> {t("patrimoine.bank.addBank")}
+            </PillButton>
+          )}
+        </div>
+      </div>
 
-            {/* Ce qui a été gagné ou perdu sur la fenêtre choisie, collé au
-                chiffre héros — comme le delta d'un compte. Les mini-KPI brut /
-                passifs / net occupaient cette place : ils répétaient trois fois
-                le patrimoine du JOUR, quand la seule mesure qui ajoute quelque
-                chose au chiffre héros est son MOUVEMENT. Le brut se lit
-                maintenant par la bascule au-dessus, et le détail des passifs
-                dans leur classe plus bas. */}
-            {change && (
-              <div style={{ marginTop: 2 }}>
-                <PeriodChange change={change} period={period} />
-              </div>
-            )}
-          </div>
-
-          {/* Les DEUX façons de garnir cette page, côte à côte à la hauteur du
-              chiffre héros : brancher une banque, qui la remplit toute seule, et
-              saisir un actif à la main pour ce qu'aucune banque ne connaît.
-              La banque d'abord : elle est masquée quand le déploiement n'a pas
-              d'identifiants Enable Banking — la modale n'aurait aucun
-              établissement à proposer, et la page Banque, elle, dit ce qui
-              manque. La saisie manuelle, elle, marche toujours. */}
-          {/* La saisie manuelle d'abord, l'aplat d'encre EN DERNIER : dans une
-              rangée d'actions, le plein se lit comme la conclusion de la ligne,
-              et il se trouve alors du côté où la main revient. « Ajouter un
-              actif » passe en blanc posé sur l'ombre de pilule — la peau des
-              actions secondaires de la DA — plutôt que sur l'aplat d'accent :
-              deux fonds colorés côte à côte se disputaient le regard sans dire
-              lequel des deux était l'action principale. */}
-          <div style={{ display: "inline-flex", alignItems: "center", gap: 8, flexShrink: 0, flexWrap: "wrap" }}>
+      {/* ═══ 2. COURBE ═══
+          La grammaire de la courbe d'une fiche de compte : la ligne de titre
+          porte ce qu'on regarde (net ou brut) et la fenêtre, le chiffre héros
+          et sa variation dessous, puis la courbe, posée à même le fond et qui
+          file sous la barre latérale. Deux pages qui montrent une valeur dans le
+          temps doivent se lire de la même façon. */}
+      <div style={{ display: "flex", flexDirection: "column" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12, rowGap: 8, minHeight: 32 }}>
+          {hasLiabilities ? (
             <button
               type="button"
-              onClick={() => setAddingAsset(true)}
+              onClick={() => setView(view === "net" ? "brut" : "net")}
+              aria-label={t(view === "net" ? "patrimoine.showGross" : "patrimoine.showNet")}
               style={{
-                display: "inline-flex", alignItems: "center", gap: 6, minHeight: 34,
-                padding: "8px 16px", borderRadius: 999, border: "none", flexShrink: 0,
-                background: T.white, color: T.text, boxShadow: T.elevPill,
-                fontSize: 13, fontWeight: 500,
-                cursor: "pointer", fontFamily: "inherit",
+                ...TYPE.callout, display: "inline-flex", alignItems: "center", gap: 4,
+                border: "none", background: "transparent", padding: 0, cursor: "pointer",
+                fontFamily: "inherit", color: T.text, whiteSpace: "nowrap",
               }}
             >
-              <Plus size={14} strokeWidth={1.75} /> {t("patrimoine.assets.add")}
+              {t(view === "net" ? "patrimoine.netWorth" : "patrimoine.grossWorth")}
+              <ChevronDown size={14} strokeWidth={1.75} color={T.textMut} />
             </button>
-            {bank.configured && (
-              <button
-                type="button"
-                onClick={() => setAddingBank(true)}
-                style={{
-                  display: "inline-flex", alignItems: "center", gap: 6, minHeight: 34,
-                  padding: "8px 16px", borderRadius: 999, border: "none", flexShrink: 0,
-                  background: T.text, color: T.textInverted, fontSize: 13, fontWeight: 500,
-                  cursor: "pointer", fontFamily: "inherit",
-                }}
-              >
-                <Plus size={14} strokeWidth={1.75} /> {t("patrimoine.bank.addBank")}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Fenêtre de la courbe, seule sur sa ligne maintenant que la variation
-            est remontée sous le chiffre héros : elle s'aligne à droite, au-dessus
-            du graphique qu'elle règle.
-            Tant qu'il n'y a pas de courbe, pas de barre : des pastilles de
-            fenêtre sur un point unique seraient un contrôle sans effet. */}
-        {allPoints.length > 1 && (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 16, flexWrap: "wrap", minHeight: 34 }}>
+          ) : (
+            <span style={{ ...TYPE.callout, color: T.text, whiteSpace: "nowrap" }}>
+              {t("patrimoine.netWorth")}
+            </span>
+          )}
+          {/* Tant qu'il n'y a pas de courbe, pas de fenêtre : des pastilles sur
+              un point unique seraient un contrôle sans effet. */}
+          {allPoints.length > 1 && (
             <PeriodPills
               value={period}
               onChange={setPeriod}
@@ -362,31 +324,45 @@ export default function PatrimoinePage({ setPage, setSelectedAssetId, setSelecte
                 p.id === PERIOD_ALL ? { ...p, label: t("patrimoine.periodAll") } : p,
               )}
             />
-          </div>
-        )}
+          )}
+        </div>
+
+        {/* La variation sur la fenêtre, collée au chiffre héros : c'est son
+            MOUVEMENT qui ajoute quelque chose au patrimoine du jour — des
+            mini-KPI brut / passifs / net le répétaient trois fois. */}
+        <div style={{ display: "flex", alignItems: "baseline", flexWrap: "wrap", gap: "4px 14px", minHeight: 72, padding: "17px 0 18px", boxSizing: "border-box" }}>
+          <HeroAmount value={heroValue} />
+          {change && <PeriodChange change={change} period={period} />}
+        </div>
 
         <PnlChart points={points} />
         {points.length < 2 && (
-          <div style={{ fontSize: 13, color: T.textMut }}>{t("patrimoine.historyHint")}</div>
+          <div style={{ ...TYPE.body, color: T.textMut }}>{t("patrimoine.historyHint")}</div>
         )}
       </div>
 
-      {/* Tableau des actifs, groupés par classe */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        {/* Le bouton « Ajouter un actif » n'est plus ici mais en tête de page, à
-            côté de « Ajouter une banque » : les deux façons de garnir cette page
-            sont le même geste, elles se choisissent au même endroit. Le titre de
-            section n'a donc plus d'action propre. */}
-        <SectionTitle>{t("patrimoine.assetsSection")}</SectionTitle>
-
-        <div style={{ display: "flex", alignItems: "center", gap: 16, padding: "0 20px", opacity: 0.4 }}>
-          <span style={{ ...TH, flex: 2, minWidth: 0 }}>{t("patrimoine.colName")}</span>
-          <span style={{ ...TH, width: 110, flexShrink: 0 }}>{t("patrimoine.colShare")}</span>
-          <span style={{ ...TH, width: 130, flexShrink: 0 }}>{t("patrimoine.colValue")}</span>
-          <span style={{ ...TH, width: 120, flexShrink: 0, textAlign: "right" }}>{t("patrimoine.colGain")}</span>
+      {/* ═══ 3. ACTIF ═══
+          UNE carte, coupée de filets, comme le tableau des catégories du
+          budget : une carte par classe, plus une carte par compte dans chacune,
+          empilaient trois niveaux de fond pour une seule liste. La classe reste
+          un accordéon ; ses comptes se lisent en retrait sous elle. */}
+      <section style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 32 }}>
+          <span style={{ ...TYPE.callout, color: T.text, flex: 1 }}>{t("patrimoine.assetsSection")}</span>
+          <span style={{ ...TYPE.caption, ...TABULAR, color: T.textMut }}>{assets.length}</span>
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ ...CARD, padding: 0 }}>
+          <div style={{
+            display: "flex", alignItems: "center", gap: 16, padding: "12px 20px",
+            ...TYPE.caption2, textTransform: "uppercase", color: T.textMut,
+          }}>
+            <span style={{ flex: 2, minWidth: 0 }}>{t("patrimoine.colName")}</span>
+            {!compact && <span style={{ width: COL_SHARE, flexShrink: 0, textAlign: "right" }}>{t("patrimoine.colShare")}</span>}
+            <span style={{ width: COL_VALUE, flexShrink: 0, textAlign: "right" }}>{t("patrimoine.colValue")}</span>
+            {!compact && <span style={{ width: COL_GAIN, flexShrink: 0, textAlign: "right" }}>{t("patrimoine.colGain")}</span>}
+          </div>
+
           {sections.map(({ cls, assets: list, total }) => (
             <ClassSection
               key={cls.slug}
@@ -394,6 +370,7 @@ export default function PatrimoinePage({ setPage, setSelectedAssetId, setSelecte
               assets={list}
               total={total}
               positiveTotal={positiveTotal}
+              compact={compact}
               /* Les passifs ouvrent leur page dédiée et non la page de classe :
                  elle porte l'échéancier, la charge mensuelle et le simulateur,
                  là où une page de classe ne sait qu'aligner des valeurs. Depuis
@@ -408,31 +385,22 @@ export default function PatrimoinePage({ setPage, setSelectedAssetId, setSelecte
             />
           ))}
         </div>
-      </div>
+      </section>
 
-      {/* Le réalisé et le prévu, CÔTE À CÔTE : c'est la seule disposition où on
-          les compare vraiment. L'un sous l'autre, il fallait faire défiler entre
-          les deux, et comparer de mémoire n'est pas comparer.
-
-          Colonnes ÉGALES, et deux cartes bâties pareil : c'est ce qui fait
-          qu'on lit un anneau après l'autre sans changer de mesure. Une colonne
-          plus large aurait donné du poids à l'un des deux chiffres, alors que
-          tout l'intérêt est de les mettre à égalité. En dessous du bureau, les
-          deux s'empilent — deux demi-colonnes de tablette ne valent pas mieux
-          qu'un défilement. */}
+      {/* ═══ 4. LE MOIS ═══
+          Le réalisé et le prévu, CÔTE À CÔTE : c'est la seule disposition où on
+          les compare vraiment. Colonnes ÉGALES et deux cartes bâties pareil —
+          une colonne plus large aurait donné du poids à l'un des deux chiffres.
+          En dessous du bureau, les deux s'empilent. */}
       <div
         style={{
           display: "grid",
           gridTemplateColumns: twoCols ? "minmax(0, 1fr) minmax(0, 1fr)" : "minmax(0, 1fr)",
           gap: 20,
-          alignItems: "start",
+          alignItems: "stretch",
         }}
       >
         <SpendingByCategory accounts={bank.accounts} />
-
-        {/* Le budget prévisionnel, MONTRÉ — cette section ne portait qu'un renvoi
-            vers la page Budget : on venait chercher un chiffre et on repartait
-            avec un lien. */}
         <BudgetSummary onOpen={() => setPage?.("budget")} />
       </div>
 
@@ -569,77 +537,73 @@ function SpendingByCategory({ accounts }) {
   const others = parts.length - shown.length;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      {/* Sans titre au-dessus : « Dépenses par catégorie » redisait ce que la
-          carte montre — un anneau de postes et leur légende — et volait une
-          ligne à la carte du budget d'à côté, qui n'en a pas non plus. Ce que le
-          titre portait de vraiment utile, le MOIS, est descendu dans la carte.
+    /* La carte est calquée sur l'aperçu du budget d'à côté : un intitulé et un
+       chiffre en tête, l'anneau de même taille, la légende en dessous. Les deux
+       répondent à la même question à un temps près — ce qu'on a dépensé, ce
+       qu'on avait prévu de dépenser —, et deux cartes de formes différentes
+       demandaient de réapprendre à lire en passant de l'une à l'autre.
 
-          La carte est calquée sur l'aperçu du budget d'à côté : deux chiffres en
-          en-tête, l'anneau de même taille, la légende en dessous. Les deux
-          répondent à la même question à un temps près — ce qu'on a dépensé, ce
-          qu'on avait prévu de dépenser — et deux cartes de formes différentes
-          demandaient de réapprendre à lire en passant de l'une à l'autre. */}
-      <section style={{ ...CARD, padding: 24, display: "flex", flexDirection: "column", gap: 18, minWidth: 0 }}>
-        <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
-          {/* Le chiffre de tête est ce que la carte MONTRE — la dépense du mois
-              —, et non plus ce qui est entré : le revenu se lit en face, sur
-              l'aperçu du budget, et deux chiffres d'entrée pour un seul anneau
-              de dépenses laissaient chercher lequel commandait la figure.
-
-              À droite, le MOIS et non un second chiffre : sans pastilles de
-              période, rien d'autre ne dit de quelle fenêtre le total parle — et
-              c'est le titre disparu qui le portait. */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            <span style={{ fontSize: 13, color: T.textSub }}>{t("patrimoine.spending.monthly")}</span>
-            <span style={{ fontSize: 24, fontWeight: 600, color: T.text, fontVariantNumeric: "tabular-nums" }}>
-              {fmt(total)}
-            </span>
-          </div>
-          <span style={{ fontSize: 13, color: T.textMut, textTransform: "capitalize" }}>
-            {monthLabel()}
-          </span>
+       À droite de l'intitulé, le MOIS : sans pastilles de période, rien d'autre
+       ne dit de quelle fenêtre le total parle. */
+    <section style={{ ...CARD, padding: 24, display: "flex", flexDirection: "column", gap: 18, minWidth: 0 }}>
+      <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+          <span style={{ ...TYPE.caption2, textTransform: "uppercase", color: T.textMut }}>{t("patrimoine.spending.monthly")}</span>
+          <span style={{ ...TYPE.title2, ...TABULAR, color: T.text }}>{fmt(total)}</span>
         </div>
+        <span style={{ ...TYPE.label, color: T.textMut, textTransform: "capitalize" }}>
+          {monthLabel()}
+        </span>
+      </div>
 
-        {/* Chargement à vide seulement : dès qu'un relevé est arrivé, on montre
-            la répartition et elle se précise compte par compte. */}
-        {slices.length === 0 ? (
-          loading ? <SkeletonList rows={4} avatar={false} /> : (
-            <div style={{ fontSize: 13, color: T.textSub }}>{t("patrimoine.spending.empty")}</div>
-          )
-        ) : (
-          <>
-            <AllocationChart
-              kind="ring"
-              parts={parts}
-              scale={100}
-              ariaLabel={t("patrimoine.spending.aria")}
-              size={150}
-              thickness={18}
-              centreLabel={t("patrimoine.spending.centre")}
-              centreValue={total}
-              showPct={false}
-              formatValue={(v) => fmt(v)}
-            />
+      {/* Chargement à vide seulement : dès qu'un relevé est arrivé, on montre
+          la répartition et elle se précise compte par compte. */}
+      {slices.length === 0 ? (
+        loading ? <SkeletonList rows={4} avatar={false} /> : (
+          <div style={{ ...TYPE.body, color: T.textSub }}>{t("patrimoine.spending.empty")}</div>
+        )
+      ) : (
+        <>
+          <AllocationChart
+            kind="ring"
+            parts={parts}
+            scale={100}
+            ariaLabel={t("patrimoine.spending.aria")}
+            size={150}
+            thickness={18}
+            centreLabel={t("patrimoine.spending.centre")}
+            centreValue={total}
+            showPct={false}
+            formatValue={(v) => fmt(v)}
+          />
+          <Legend items={shown} others={others} />
+        </>
+      )}
+    </section>
+  );
+}
 
-            <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexWrap: "wrap", gap: "8px 18px" }}>
-              {shown.map((p) => (
-                <li key={p.id} style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, color: T.textSub }}>
-                  <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: "50%", background: p.color, boxShadow: dotRing(p.color), flexShrink: 0 }} />
-                  <span style={{ color: T.text }}>{p.label}</span>
-                  <span style={{ fontVariantNumeric: "tabular-nums" }}>{fmt(p.amount)}</span>
-                </li>
-              ))}
-              {others > 0 && (
-                <li style={{ fontSize: 13, color: T.textMut }}>
-                  {t("patrimoine.budgetOthers").replace("{n}", String(others))}
-                </li>
-              )}
-            </ul>
-          </>
-        )}
-      </section>
-    </div>
+/**
+ * Légende d'un anneau : les plus grosses parts nommées, le reste compté. Une
+ * ligne par poste et non un nuage de pastilles : le montant se lit dans la même
+ * colonne d'une ligne à l'autre, et les deux cartes du bas s'alignent.
+ */
+function Legend({ items, others }) {
+  return (
+    <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column" }}>
+      {items.map((p) => (
+        <li key={p.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 0", borderTop: `1px solid ${HAIRLINE}` }}>
+          <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: "50%", background: p.color, boxShadow: dotRing(p.color), flexShrink: 0 }} />
+          <span style={{ ...TYPE.body, flex: 1, minWidth: 0, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.label}</span>
+          <span style={{ ...TYPE.body, ...TABULAR, color: T.textSub }}>{fmt(p.amount)}</span>
+        </li>
+      ))}
+      {others > 0 && (
+        <li style={{ ...TYPE.label, color: T.textMut, padding: "7px 0", borderTop: `1px solid ${HAIRLINE}` }}>
+          {t("patrimoine.budgetOthers").replace("{n}", String(others))}
+        </li>
+      )}
+    </ul>
   );
 }
 
@@ -647,147 +611,101 @@ function SpendingByCategory({ accounts }) {
  * Aperçu du budget PRINCIPAL (le premier plan de la page Budget, cf.
  * lib/budgetPlans.ts). Le plan actif de la page Budget n'est qu'un état de
  * navigation : la synthèse changerait de budget selon le dernier onglet ouvert.
+ *
+ * Le renvoi vers la page Budget est posé au BAS de la carte : c'est après avoir
+ * lu l'aperçu qu'on décide d'aller le modifier.
  */
-/** Le renvoi vers la page Budget, posé au BAS de la carte : en action de titre,
- *  il partait avec le titre — et c'est de toute façon après avoir lu l'aperçu
- *  qu'on décide d'aller le modifier. */
-function OpenBudgetButton({ onOpen }) {
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      style={{
-        display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6,
-        alignSelf: "flex-start", padding: "8px 16px", minHeight: 34, borderRadius: 999,
-        border: "none", background: T.accentBg, color: T.text,
-        fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit",
-      }}
-    >
-      {t("patrimoine.openBudget")}
-    </button>
-  );
-}
-
 function BudgetSummary({ onOpen }) {
   const [store] = useCloudState(BUDGET_STORAGE_KEY, BUDGET_CLOUD_KEY, null);
   const plan = primaryPlan(store);
   const { income, totalPct, rest, over, rows } = planTotals(plan);
+
+  const openButton = (
+    <PillButton variant="secondary" onClick={onOpen} style={{ alignSelf: "flex-start", marginTop: "auto", background: FIELD_BG }}>
+      {t("patrimoine.openBudget")}
+    </PillButton>
+  );
 
   /* Budget jamais ouvert : il n'y a rien à montrer, et un aperçu à zéro
      laisserait croire à un budget vide plutôt qu'à un budget absent. On garde
      alors le renvoi vers la page, qui créera le premier plan. */
   if (!plan) {
     return (
-      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <section style={{ ...CARD, padding: 24, display: "flex", flexDirection: "column", gap: 16 }}>
-          <div style={{ fontSize: 14, color: T.textSub, maxWidth: 520 }}>
-            {t("patrimoine.budgetHint")}
-          </div>
-          <OpenBudgetButton onOpen={onOpen} />
-        </section>
-      </div>
+      <section style={{ ...CARD, padding: 24, display: "flex", flexDirection: "column", gap: 16 }}>
+        <div style={{ ...TYPE.body, color: T.textSub, maxWidth: 520 }}>
+          {t("patrimoine.budgetHint")}
+        </div>
+        {openButton}
+      </section>
     );
   }
 
-  // Au-delà de 100 %, la barre se normalise sur le total : elle reste pleine et
+  // Au-delà de 100 %, l'anneau se normalise sur le total : il reste plein et
   // les proportions restent comparables entre elles (même règle que la page).
   const barScale = Math.max(totalPct, 100);
   // Les plus grosses parts d'abord : c'est ce qui structure un budget.
   const top = [...rows].sort((a, b) => b.pct - a.pct);
-  const shown = top.slice(0, 4);
+  const shown = top.slice(0, 4).map((r) => ({ ...r, color: r.color || T.textMut }));
   const others = top.length - shown.length;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      {/* Sans titre : la carte des dépenses d'en face n'en a plus non plus, et
-          deux titres au-dessus de deux anneaux qui se lisent l'un contre l'autre
-          ajoutaient une ligne entre eux.
-
-          Le nom du plan part avec le titre. C'est TOUJOURS le plan principal qui
-          est repris ici (cf. `primaryPlan`) : la question « lequel ? » ne se pose
-          qu'en ouvrant la page Budget, où le bouton du bas mène. */}
-      <section style={{ ...CARD, padding: 24, display: "flex", flexDirection: "column", gap: 18 }}>
-        <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            <span style={{ fontSize: 13, color: T.textSub }}>{t("patrimoine.budgetIncome")}</span>
-            <span style={{ fontSize: 24, fontWeight: 600, color: T.text, fontVariantNumeric: "tabular-nums" }}>
-              {fmt(income)}
-            </span>
-          </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 2, alignItems: "flex-end" }}>
-            <span style={{ fontSize: 13, color: T.textSub }}>
-              {over ? t("patrimoine.budgetOver") : t("patrimoine.budgetRest")}
-            </span>
-            <span style={{
-              fontSize: 16, fontWeight: 600, fontVariantNumeric: "tabular-nums",
-              color: over ? T.pnlNeg : T.text,
-            }}>
-              {fmt(Math.abs(rest))}
-            </span>
-          </div>
+    <section style={{ ...CARD, padding: 24, display: "flex", flexDirection: "column", gap: 18, minWidth: 0 }}>
+      <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+          <span style={{ ...TYPE.caption2, textTransform: "uppercase", color: T.textMut }}>{t("patrimoine.budgetIncome")}</span>
+          <span style={{ ...TYPE.title2, ...TABULAR, color: T.text }}>{fmt(income)}</span>
         </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 3, alignItems: "flex-end" }}>
+          <span style={{ ...TYPE.caption2, textTransform: "uppercase", color: T.textMut }}>
+            {over ? t("patrimoine.budgetOver") : t("patrimoine.budgetRest")}
+          </span>
+          <span style={{ ...TYPE.headline, ...TABULAR, fontWeight: 600, color: over ? T.pnlNeg : T.text }}>
+            {fmt(Math.abs(rest))}
+          </span>
+        </div>
+      </div>
 
-        {rows.length === 0 ? (
-          <div style={{ fontSize: 13, color: T.textSub }}>{t("patrimoine.budgetEmpty")}</div>
-        ) : (
-          <>
-            {/* Répartition en anneau, sans choix de forme : la barre servait à
-                comparer des parts à un total, ce que l'anneau fait aussi, et le
-                sélecteur mettait un réglage d'affichage au milieu d'un aperçu
-                qui n'en demandait pas. C'est aussi ce qui permet aux deux cartes
-                du bas de se ressembler — deux anneaux de même taille, côte à
-                côte, le dépensé en face du prévu. */}
-            <AllocationChart
-              kind="ring"
-              parts={rows.map((r) => ({
-                id: r.id,
-                label: r.label,
-                color: r.color || T.textMut,
-                pct: r.pct,
-                amount: r.amount,
-              }))}
-              scale={barScale}
-              ariaLabel={t("budget.barAria").replace("{pct}", String(Math.round(totalPct * 10) / 10))}
-              size={150}
-              thickness={18}
-              centreLabel={t("budget.allocated")}
-              centreValue={rows.reduce((s, r) => s + r.amount, 0)}
-              centreTone={over ? T.pnlNeg : undefined}
-              formatValue={(v) => fmt(v)}
-            />
+      {rows.length === 0 ? (
+        <div style={{ ...TYPE.body, color: T.textSub }}>{t("patrimoine.budgetEmpty")}</div>
+      ) : (
+        <>
+          <AllocationChart
+            kind="ring"
+            parts={top.map((r) => ({
+              id: r.id,
+              label: r.label,
+              color: r.color || T.textMut,
+              pct: r.pct,
+              amount: r.amount,
+            }))}
+            scale={barScale}
+            ariaLabel={t("budget.barAria").replace("{pct}", String(Math.round(totalPct * 10) / 10))}
+            size={150}
+            thickness={18}
+            centreLabel={t("budget.allocated")}
+            centreValue={rows.reduce((s, r) => s + r.amount, 0)}
+            centreTone={over ? T.pnlNeg : undefined}
+            formatValue={(v) => fmt(v)}
+          />
+          <Legend items={shown} others={others} />
+        </>
+      )}
 
-            <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexWrap: "wrap", gap: "8px 18px" }}>
-              {shown.map((r) => (
-                <li key={r.id} style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, color: T.textSub }}>
-                  <span style={{ width: 8, height: 8, borderRadius: "50%", background: r.color || T.textMut, boxShadow: dotRing(r.color || T.textMut), flexShrink: 0 }} />
-                  <span style={{ color: T.text }}>{r.label}</span>
-                  <span style={{ fontVariantNumeric: "tabular-nums" }}>{fmt(r.amount)}</span>
-                </li>
-              ))}
-              {others > 0 && (
-                <li style={{ fontSize: 13, color: T.textMut }}>
-                  {t("patrimoine.budgetOthers").replace("{n}", String(others))}
-                </li>
-              )}
-            </ul>
-          </>
-        )}
-
-        <OpenBudgetButton onOpen={onOpen} />
-      </section>
-    </div>
+      {openButton}
+    </section>
   );
 }
 
+
 /**
- * Carte-accordéon d'une classe : la rangée agrégée, puis ses comptes.
+ * Une classe dans le tableau de l'actif : sa rangée agrégée, puis ses comptes.
  *
  * Le dépliage passe par `grid-template-rows: 0fr → 1fr` comme dans l'original :
  * la hauteur s'anime sans qu'on ait à la mesurer, et le geste reste
  * interruptible. Le nom de la classe est un bouton distinct du chevron — il
  * ouvre la page de la classe, là où le chevron ne fait que déplier.
  */
-function ClassSection({ cls, assets, total, positiveTotal, onOpenClass, onOpenAsset }) {
+function ClassSection({ cls, assets, total, positiveTotal, compact, onOpenClass, onOpenAsset }) {
   /* Ouvert d'emblée : la page n'a que quelques classes, et replié on n'y voyait
      que des totaux — il fallait un clic par classe pour retrouver ses comptes,
      qui sont ce qu'on vient lire. Le chevron sert donc à masquer une classe dont
@@ -800,9 +718,11 @@ function ClassSection({ cls, assets, total, positiveTotal, onOpenClass, onOpenAs
   const classGain = classGains.length > 0 ? classGains.reduce((s, g) => s + g, 0) : null;
 
   return (
-    <section data-card style={{ ...CARD, padding: 0 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 16, padding: "16px 20px" }}>
-        <span style={{ display: "flex", alignItems: "center", gap: 8, flex: 2, minWidth: 0 }}>
+    <div style={{ borderTop: `1px solid ${HAIRLINE}` }}>
+      {/* La rangée de classe se distingue par sa GRAISSE et un voile léger,
+          pas par une carte à elle : c'est un intertitre du tableau. */}
+      <div style={{ display: "flex", alignItems: "center", gap: 16, padding: "10px 20px 10px 12px", background: FIELD_BG_SOFT }}>
+        <span style={{ display: "flex", alignItems: "center", gap: 6, flex: 2, minWidth: 0 }}>
           <button
             type="button"
             onClick={() => setOpen(!open)}
@@ -810,47 +730,51 @@ function ClassSection({ cls, assets, total, positiveTotal, onOpenClass, onOpenAs
             aria-controls={panelId}
             aria-label={t(open ? "patrimoine.collapseClass" : "patrimoine.expandClass").replace("{name}", t(cls.labelKey))}
             style={{
-              width: 34, height: 34, flexShrink: 0, borderRadius: 999, border: "none",
-              background: "transparent", color: T.textSub, cursor: "pointer",
+              width: 28, height: 28, flexShrink: 0, borderRadius: 999, border: "none",
+              background: "transparent", color: T.textMut, cursor: "pointer",
               display: "inline-flex", alignItems: "center", justifyContent: "center",
             }}
           >
             <ChevronRight
-              size={18}
+              size={16}
               strokeWidth={1.75}
               style={{ transform: open ? "rotate(90deg)" : "none", transition: "transform 200ms var(--ease-out, ease)" }}
             />
           </button>
-          <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: "50%", background: cls.color, boxShadow: dotRing(cls.color), flexShrink: 0 }} />
+          <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: "50%", background: cls.color, boxShadow: dotRing(cls.color), flexShrink: 0, marginRight: 4 }} />
           <button
             type="button"
             onClick={onOpenClass}
             style={{
-              minWidth: 0, border: "none", background: "transparent", padding: 0,
-              cursor: "pointer", fontFamily: "inherit", fontSize: 14, fontWeight: 500,
+              ...TYPE.callout, fontWeight: 600, minWidth: 0, border: "none", background: "transparent", padding: 0,
+              cursor: "pointer", fontFamily: "inherit",
               color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
             }}
           >
             {t(cls.labelKey)}
           </button>
+          <span style={{ ...TYPE.caption, ...TABULAR, color: T.textMut, flexShrink: 0 }}>{assets.length}</span>
         </span>
 
-        <span style={{ width: 110, flexShrink: 0, fontSize: 14, color: T.textSub, fontVariantNumeric: "tabular-nums" }}>
-          {share === null ? "—" : `${Math.round(share)} %`}
-        </span>
+        {!compact && (
+          <span style={{ ...TYPE.callout, ...TABULAR, width: COL_SHARE, flexShrink: 0, textAlign: "right", color: T.textSub }}>
+            {share === null ? "—" : `${Math.round(share)} %`}
+          </span>
+        )}
         <span style={{
-          width: 130, flexShrink: 0, fontSize: 14, fontVariantNumeric: "tabular-nums",
+          ...TYPE.callout, ...TABULAR, fontWeight: 600, width: COL_VALUE, flexShrink: 0, textAlign: "right",
           color: total < 0 ? T.pnlNeg : T.text,
         }}>
           {fmt(total)}
         </span>
-        <span style={{
-          width: 120, flexShrink: 0, textAlign: "right", fontSize: 14, fontWeight: 500,
-          fontVariantNumeric: "tabular-nums",
-          color: classGain === null ? T.textMut : classGain >= 0 ? T.pnlPos : T.pnlNeg,
-        }}>
-          {classGain === null ? "—" : fmt(classGain, true)}
-        </span>
+        {!compact && (
+          <span style={{
+            ...TYPE.callout, ...TABULAR, fontWeight: 500, width: COL_GAIN, flexShrink: 0, textAlign: "right",
+            color: classGain === null ? T.textMut : classGain >= 0 ? T.pnlPos : T.pnlNeg,
+          }}>
+            {classGain === null ? "—" : fmt(classGain, true)}
+          </span>
+        )}
       </div>
 
       <div
@@ -862,65 +786,61 @@ function ClassSection({ cls, assets, total, positiveTotal, onOpenClass, onOpenAs
         }}
       >
         <div style={{ overflow: "hidden" }}>
-          {/* Une carte par actif, sur le fond de la carte de classe : la liste
-              séparée d'un filet les faisait lire comme les lignes d'un relevé,
-              alors que chaque compte est une entité qu'on peut ouvrir. */}
-          {/* 16 px sous le dernier actif, comme le padding bas de l'en-tête de
-              classe : sans ça une catégorie dépliée se terminait 4 px plus haut
-              qu'une catégorie repliée, et l'écart d'une catégorie à l'autre
-              changeait selon leur état alors que le `gap` est le même. */}
-          <ul style={{ listStyle: "none", margin: 0, padding: "4px 12px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
+          <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
             {assets.map((a) => {
               const value = assetValue(a);
               const gain = assetGain(a);
               const aShare = shareOf(value, positiveTotal);
               return (
-                <li key={a.id}>
+                <li key={a.id} style={{ borderTop: `1px solid ${HAIRLINE}` }}>
                   <button
                     type="button"
                     onClick={() => onOpenAsset(a.id)}
                     style={{
                       display: "flex", alignItems: "center", gap: 16, width: "100%",
-                      padding: "10px 8px", borderRadius: 10, border: "none",
-                      background: T.bg,
+                      /* 46 px à gauche : le compte s'aligne sous la PASTILLE de
+                         sa classe, ce qui dit l'appartenance sans trait. */
+                      padding: "10px 20px 10px 46px", border: "none", background: "transparent",
                       cursor: "pointer", fontFamily: "inherit", textAlign: "left",
                       transition: "background 120ms ease",
                     }}
-                    onMouseEnter={(e) => { e.currentTarget.style.background = T.accentBg; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.background = T.bg; }}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = FIELD_BG_SOFT; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
                   >
-                    <span style={{ display: "flex", alignItems: "center", gap: 10, flex: 2, minWidth: 0 }}>
+                    <span style={{ display: "flex", alignItems: "center", gap: 12, flex: 2, minWidth: 0 }}>
                       {/* Logo de l'établissement quand on le connaît — un actif
-                          saisi à la main y a droit aussi : son établissement
-                          suffit à le reconnaître. À défaut, les initiales sur la
-                          teinte de la classe. */}
+                          saisi à la main y a droit aussi. À défaut, les
+                          initiales sur la teinte de la classe. */}
                       <AssetAvatar asset={a} size={32} />
                       <span style={{ minWidth: 0 }}>
-                        <span style={{ display: "block", fontSize: 14, fontWeight: 500, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        <span style={{ ...TYPE.callout, display: "block", color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {a.name}
                         </span>
-                        <span style={{ display: "block", fontSize: 12, color: T.textSub, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        <span style={{ ...TYPE.label, display: "block", color: T.textMut, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {a.institution || t(assetTypeKey(a.type))}
                         </span>
                       </span>
                     </span>
 
-                    <span style={{ width: 110, flexShrink: 0, fontSize: 14, color: T.textSub, fontVariantNumeric: "tabular-nums" }}>
-                      {aShare === null ? "—" : `${Math.round(aShare)} %`}
-                    </span>
+                    {!compact && (
+                      <span style={{ ...TYPE.body, ...TABULAR, width: COL_SHARE, flexShrink: 0, textAlign: "right", color: T.textMut }}>
+                        {aShare === null ? "—" : `${Math.round(aShare)} %`}
+                      </span>
+                    )}
                     <span style={{
-                      width: 130, flexShrink: 0, fontSize: 14, fontVariantNumeric: "tabular-nums",
+                      ...TYPE.callout, ...TABULAR, width: COL_VALUE, flexShrink: 0, textAlign: "right",
                       color: value < 0 ? T.pnlNeg : T.text,
                     }}>
                       {fmt(value)}
                     </span>
-                    <span style={{
-                      width: 120, flexShrink: 0, textAlign: "right", fontSize: 14, fontWeight: 500,
-                      fontVariantNumeric: "tabular-nums",
-                      color: gain === null ? T.textMut : gain >= 0 ? T.pnlPos : T.pnlNeg,
-                    }}>
-                      {gain === null ? "—" : fmt(gain, true)}
-                    </span>
+                    {!compact && (
+                      <span style={{
+                        ...TYPE.body, ...TABULAR, width: COL_GAIN, flexShrink: 0, textAlign: "right",
+                        color: gain === null ? T.textMut : gain >= 0 ? T.pnlPos : T.pnlNeg,
+                      }}>
+                        {gain === null ? "—" : fmt(gain, true)}
+                      </span>
+                    )}
                   </button>
                 </li>
               );
@@ -928,6 +848,6 @@ function ClassSection({ cls, assets, total, positiveTotal, onOpenClass, onOpenAs
           </ul>
         </div>
       </div>
-    </section>
+    </div>
   );
 }

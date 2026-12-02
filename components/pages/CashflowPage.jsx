@@ -52,10 +52,12 @@
 
 import React from "react";
 import { ArrowDownLeft, ArrowUpRight, ChartPie, ChevronDown, ChevronRight, ChevronUp, Landmark } from "lucide-react";
-import { T } from "@/lib/ui/tokens";
+import { T, HAIRLINE, FIELD_BG, FIELD_BG_SOFT } from "@/lib/ui/tokens";
+import { TYPE, TABULAR } from "@/lib/ui/type";
+import { PillButton } from "@/components/ui/form";
 import { dotRing } from "@/lib/ui/color";
 import { t, useLang, getLang } from "@/lib/i18n";
-import { CARD, PeriodPills, SectionAction, SectionTitle, StepperPill, TH, PERIODS } from "@/components/ui/da";
+import { CARD, PeriodPills, StepperPill, PERIODS } from "@/components/ui/da";
 import { periodRange } from "@/lib/ui/period";
 import DateRangePicker from "@/components/ui/DateRangePicker";
 import CashflowSummary from "@/components/ui/CashflowSummary";
@@ -168,34 +170,51 @@ const COL_AMOUNT = 116;
 const COL_BTN = 24;
 
 /**
- * Intitulé d'une liste, dans le ton des en-têtes de colonnes du tableau des
- * comptes (`AccountRowsHeader`) : petit, gris, aligné sur le texte des lignes.
+ * Un bloc de liste : une carte, son intitulé en tête, ses lignes coupées de
+ * filets — la grammaire du tableau des catégories du budget, que cette page
+ * prolonge (le prévu là-bas, le constaté ici).
  *
- * Et non un `SectionTitle` : les deux listes de ce bloc ne sont pas des sections
- * de la page, ce sont les deux moitiés d'une seule réponse — « dans quoi » et
- * « chez qui ». Deux titres de section les annonçaient comme deux sujets, et
- * pesaient plus lourd que les lignes qu'ils coiffent. Le gris vient d'une
- * OPACITÉ et non d'une couleur de texte : c'est ce que fait le tableau des
- * comptes, et ça tient sur les deux thèmes sans qu'on ait deux teintes à régler.
+ * L'intitulé est DANS la carte et non au-dessus : posé sur le fond, il pesait
+ * moins que les lignes qu'il coiffe et se détachait de sa liste dès qu'une
+ * colonne voisine était plus haute. Les en-têtes de colonnes, en petites
+ * capitales, ne paraissent que s'il y a des colonnes à nommer.
  */
-function ListHeader({ label, share = false, chevron = false }) {
+function ListBlock({ title, count = null, action = null, columns = null, children }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "0 20px", opacity: 0.4 }}>
-      <span style={{ ...TH, flex: 1, minWidth: 0 }}>{label}</span>
-      {/* Les enseignes n'ont pas de part : leur classement ne couvre que les
-          marchands RECONNUS, dont la somme ne fait pas le total dépensé. Un
-          pourcentage y serait faux d'autant qu'il manque d'enseignes. */}
-      {share && (
-        <span style={{ ...TH, width: COL_PCT, flexShrink: 0, textAlign: "right", paddingRight: 16 }}>
-          {t("spending.colShare")}
-        </span>
+    <section style={{ ...CARD, padding: 0, display: "flex", flexDirection: "column", minWidth: 0 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 32, padding: "14px 20px 10px" }}>
+        <span style={{ ...TYPE.callout, color: T.text }}>{title}</span>
+        {count != null && <span style={{ ...TYPE.caption, ...TABULAR, color: T.textMut }}>{count}</span>}
+        <span style={{ flex: 1 }} />
+        {action}
+      </div>
+      {columns && (
+        <div style={{
+          display: "flex", alignItems: "center", gap: 12, padding: "0 20px 8px",
+          ...TYPE.caption2, textTransform: "uppercase", color: T.textMut,
+        }}>
+          <span style={{ flex: 1, minWidth: 0 }}>{columns.name}</span>
+          {/* Les enseignes n'ont pas de part : leur classement ne couvre que les
+              marchands RECONNUS, dont la somme ne fait pas le total dépensé. */}
+          {columns.share && (
+            <span style={{ width: COL_PCT, flexShrink: 0, textAlign: "right", paddingRight: 16 }}>{columns.share}</span>
+          )}
+          <span style={{ width: COL_AMOUNT, flexShrink: 0, textAlign: "right" }}>{columns.value}</span>
+          {/* La colonne du chevron, vide : sans elle, l'intitulé se poserait à
+              droite des montants qu'il nomme. */}
+          {columns.chevron && <span aria-hidden="true" style={{ width: COL_BTN, flexShrink: 0 }} />}
+        </div>
       )}
-      <span style={{ ...TH, width: COL_AMOUNT, flexShrink: 0, textAlign: "right" }}>
-        {t("spending.colValue")}
-      </span>
-      {/* La colonne du chevron, vide : sans elle, « Valeur » se poserait 36 px à
-          droite des montants qu'elle intitule. */}
-      {chevron && <span aria-hidden="true" style={{ width: COL_BTN, flexShrink: 0 }} />}
+      {children}
+    </section>
+  );
+}
+
+/** Message d'une liste vide, à l'intérieur de son bloc. */
+function ListEmpty({ children }) {
+  return (
+    <div style={{ ...TYPE.body, color: T.textSub, padding: "12px 20px 18px", borderTop: `1px solid ${HAIRLINE}` }}>
+      {children}
     </div>
   );
 }
@@ -373,47 +392,51 @@ export default function CashflowPage({ setPage }) {
      tablette. La colonne des postes est la plus large — elle en a plus à dire. */
   const twoCols = bp === "desktop";
 
-  /* En-tête : la fenêtre, et rien d'autre. Pas de titre — la navigation dit
-     déjà où l'on est, et la carte du dessous porte le nom du diagramme ; deux
-     fois « Cashflow » sur trois centimètres de haut n'apprenaient rien.
-
-     À gauche la POSITION (les flèches, ou les dates quand elle est libre), à
-     droite la LONGUEUR : on lit ce qu'on regarde avant de lire le réglage. */
-  const header = bank.accounts.length === 0 ? null : (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-      {period === PERIOD_CUSTOM ? (
-        <DateRangePicker value={custom} onChange={setCustom} />
-      ) : (
-        <StepperPill
-          label={rangeLabel}
-          onPrev={() => setOffset((o) => o + 1)}
-          onNext={() => setOffset((o) => Math.max(0, o - 1))}
-          nextDisabled={offset <= 0}
-          prevLabel={t("cashflow.prevRange")}
-          nextLabel={t("cashflow.nextRange")}
-        />
-      )}
-      <PeriodPills
-        value={period}
-        onChange={setPeriod}
-        options={CASHFLOW_PERIODS.map((p) =>
-          p.id === PERIOD_CUSTOM ? { ...p, label: t("cashflow.custom") } : p,
-        )}
-      />
-    </div>
-  );
-
   /* Aucun compte agrégé : le réalisé n'a pas de matière, et il n'y a pas de
      saisie manuelle à proposer à la place. On renvoie là où ça se branche — et
      le prévisionnel, qui ne dépend d'aucune banque, reste en dessous. */
   const noBank = bank.accounts.length === 0;
+
+  /* En-tête : le titre de la page, puis la fenêtre — comme Comptes, Budget et
+     Patrimoine, qui commencent tous par leur nom et leurs réglages sur une
+     ligne. À droite la POSITION (les flèches, ou les dates quand elle est
+     libre) puis la LONGUEUR : on lit ce qu'on regarde avant le réglage.
+     Sans banque, la fenêtre n'a rien à régler : le titre reste seul. */
+  const header = (
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, rowGap: 10, flexWrap: "wrap" }}>
+      <h1 style={{ ...TYPE.title2, margin: 0, color: T.text }}>{t("cashflow.title")}</h1>
+      {!noBank && (
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          {period === PERIOD_CUSTOM ? (
+            <DateRangePicker value={custom} onChange={setCustom} />
+          ) : (
+            <StepperPill
+              label={rangeLabel}
+              onPrev={() => setOffset((o) => o + 1)}
+              onNext={() => setOffset((o) => Math.max(0, o - 1))}
+              nextDisabled={offset <= 0}
+              prevLabel={t("cashflow.prevRange")}
+              nextLabel={t("cashflow.nextRange")}
+            />
+          )}
+          <PeriodPills
+            value={period}
+            onChange={setPeriod}
+            options={CASHFLOW_PERIODS.map((p) =>
+              p.id === PERIOD_CUSTOM ? { ...p, label: t("cashflow.custom") } : p,
+            )}
+          />
+        </div>
+      )}
+    </div>
+  );
 
   /* Synchronisation bancaire en cours et rien en cache : la carte « connecte
      une banque » proposerait de brancher ce qui est justement en train de se
      brancher. Le squelette dit « ça arrive » sans proposer d'action fausse. */
   if (showSkeleton(bank.loading && noBank)) {
     return (
-      <SkeletonScreen label={t("patrimoine.spending.loading")} gap={28}>
+      <SkeletonScreen label={t("patrimoine.spending.loading")} gap={36}>
         {header}
         <SkeletonStats count={4} />
         <SkeletonCard><SkeletonList rows={6} /></SkeletonCard>
@@ -422,29 +445,23 @@ export default function CashflowPage({ setPage }) {
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 28, fontFamily: "var(--font-sans)" }} className="anim-1">
+    <div style={{ display: "flex", flexDirection: "column", gap: 36, fontFamily: "var(--font-sans)" }} className="anim-1">
       {header}
 
       {noBank ? (
         <section style={{ ...CARD, padding: "48px 32px", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: 16 }}>
-          <div style={{ fontSize: 14, color: T.textSub, maxWidth: 420 }}>
+          <div style={{ ...TYPE.callout, color: T.textSub, maxWidth: 420 }}>
             {bank.loading ? t("patrimoine.spending.loading") : t("patrimoine.spending.noAccount")}
           </div>
-          <button
-            type="button"
-            onClick={() => setPage?.("patrimoine-bank")}
-            style={{
-              display: "inline-flex", alignItems: "center", gap: 6, minHeight: 34,
-              padding: "8px 16px", borderRadius: 999, border: "none",
-              background: T.accentBg, color: T.text, fontSize: 14, fontWeight: 500,
-              cursor: "pointer", fontFamily: "inherit",
-            }}
-          >
-            <Landmark size={15} strokeWidth={1.75} /> {t("patrimoine.bank.connect")}
-          </button>
+          <PillButton variant="primary" onClick={() => setPage?.("patrimoine-bank")}>
+            <Landmark size={14} strokeWidth={2} /> {t("patrimoine.bank.connect")}
+          </PillButton>
         </section>
       ) : empty ? (
-        <section style={{ ...CARD, padding: loading ? 16 : "48px 32px", textAlign: loading ? "left" : "center", fontSize: 14, color: T.textSub }} aria-busy={loading || undefined}>
+        <section
+          style={{ ...CARD, ...TYPE.callout, padding: loading ? 16 : "48px 32px", textAlign: loading ? "left" : "center", color: T.textSub }}
+          aria-busy={loading || undefined}
+        >
           {/* Les comptes sont là, les opérations pas encore : c'est la liste
               qu'on attend, on montre donc sa forme et non une phrase. */}
           {loading ? <SkeletonList rows={6} /> : t("patrimoine.spending.empty")}
@@ -452,12 +469,13 @@ export default function CashflowPage({ setPage }) {
       ) : (
         <>
           {/* ── 1. Le flux ─────────────────────────────────────────────────
-              Le diagramme à gauche, l'anneau et ses quatre chiffres à droite :
-              le même bloc que la page Budget, qui pose la question sur un mois
-              calendaire là où celle-ci la pose sur la fenêtre choisie. */}
+              Le diagramme à gauche, l'anneau et ses quatre chiffres à droite. */}
           <CashflowSummary txs={txs} history={all} clip={graphClip} />
 
-          {/* ── 2. Le détail : les postes, puis les entrées ─────────────────── */}
+          {/* ── 2. Le détail : « dans quoi » et « chez qui » ────────────────
+              Les postes à gauche, les enseignes en face : les deux colonnes
+              répondent à la même question par ses deux bouts. Les sources
+              d'entrée se lisent dans la colonne de gauche du diagramme. */}
           <div
             style={{
               display: "grid",
@@ -466,151 +484,117 @@ export default function CashflowPage({ setPage }) {
               alignItems: "start",
             }}
           >
-            <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
-              <ListHeader label={t("cashflow.spending")} share chevron />
-              {/* Sans en-tête de colonnes : les deux listes de ce bloc se lisent
-                  l'une à côté de l'autre, et trois intitulés d'un seul côté
-                  décalaient la première ligne des postes d'une hauteur de texte
-                  par rapport à la première enseigne. Ce que disent les colonnes
-                  se lit dans les valeurs elles-mêmes — un « % » et un montant. */}
-              <section style={{ ...CARD, padding: slices.length === 0 ? "16px 20px" : "8px 0", display: "flex", flexDirection: "column" }}>
-                {slices.length === 0 ? (
-                  <div style={{ fontSize: 14, lineHeight: 1.5, color: T.textSub }}>
-                    {t("patrimoine.spending.empty")}
-                  </div>
-                ) : (
-                  slices.map((s) => (
+            <ListBlock
+              title={t("cashflow.spending")}
+              count={slices.length || null}
+              columns={{ name: t("spending.colCategory"), share: t("spending.colShare"), value: t("spending.colValue"), chevron: true }}
+            >
+              {slices.length === 0 ? (
+                <ListEmpty>{t("patrimoine.spending.empty")}</ListEmpty>
+              ) : (
+                <div style={{ paddingBottom: 6 }}>
+                  {slices.map((s) => (
                     <CategoryRow key={s.id} slice={s} txs={byCategory.get(s.id) || []} />
-                  ))
-                )}
-              </section>
-            </div>
+                  ))}
+                </div>
+              )}
+            </ListBlock>
 
-            {/* Les enseignes en face des postes, et non plus les entrées d'argent.
-                Les deux colonnes répondent maintenant à la même question par ses
-                deux bouts — « dans quoi » à gauche, « chez qui » à droite —, alors
-                qu'une liste de revenus posée là parlait de l'autre côté du flux.
-                Les sources, elles, se lisent dans la colonne de gauche du
-                diagramme, qui les nomme et les chiffre. */}
-            <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
-              <ListHeader label={t("spending.merchants")} />
-              <section style={{ ...CARD, padding: merchants.length === 0 ? "16px 20px" : "8px 0" }}>
-                {merchants.length === 0 ? (
-                  <div style={{ fontSize: 14, lineHeight: 1.5, color: T.textSub }}>
-                    {t("spending.merchantsEmpty")}
-                  </div>
-                ) : (
-                  <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-                    {merchants.map((m) => (
-                      <li
-                        key={m.merchant.slug}
-                        style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 20px" }}
-                      >
-                        <MerchantAvatar merchant={m.merchant} size={32} />
-                        <span style={{ flex: 1, minWidth: 0 }}>
-                          <span style={{ display: "block", fontSize: 14, fontWeight: 500, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                            {m.merchant.name}
-                          </span>
-                          <span style={{ display: "block", fontSize: 12, color: T.textSub }}>
-                            {t("spending.nTxns").replace("{n}", String(m.count))}
-                          </span>
+            <ListBlock
+              title={t("spending.merchants")}
+              columns={merchants.length > 0 ? { name: t("cashflow.colMerchant"), value: t("spending.colValue") } : null}
+            >
+              {merchants.length === 0 ? (
+                <ListEmpty>{t("spending.merchantsEmpty")}</ListEmpty>
+              ) : (
+                <ul style={{ listStyle: "none", margin: 0, padding: "0 0 6px" }}>
+                  {merchants.map((m, i) => (
+                    <li
+                      key={m.merchant.slug}
+                      style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 20px", borderTop: `1px solid ${HAIRLINE}` }}
+                    >
+                      {/* Le rang, en clair : c'est un classement, et la place
+                          d'une enseigne dit autant que son montant. */}
+                      <span aria-hidden="true" style={{ ...TYPE.label, ...TABULAR, width: 14, flexShrink: 0, color: T.textMut }}>{i + 1}</span>
+                      <MerchantAvatar merchant={m.merchant} size={32} />
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <span style={{ ...TYPE.callout, display: "block", color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {m.merchant.name}
                         </span>
-                        {/* Même largeur que la colonne des montants des postes,
-                            et alignée à droite : c'est ce qui met le chiffre
-                            sous le « Valeur » qui l'intitule, et les deux listes
-                            d'accord d'une colonne à l'autre. */}
-                        <span style={{ width: COL_AMOUNT, flexShrink: 0, textAlign: "right", fontSize: 14, fontWeight: 600, color: T.text, fontVariantNumeric: "tabular-nums" }}>
-                          {fmt(m.amount)}
+                        <span style={{ ...TYPE.label, display: "block", color: T.textMut }}>
+                          {t("spending.nTxns").replace("{n}", String(m.count))}
                         </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            </div>
+                      </span>
+                      <span style={{ ...TYPE.callout, ...TABULAR, fontWeight: 600, width: COL_AMOUNT, flexShrink: 0, textAlign: "right", color: T.text }}>
+                        {fmt(m.amount)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </ListBlock>
           </div>
 
           {/* ── 3. Les dernières opérations ─────────────────────────────────── */}
           {recent.length > 0 && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <SectionTitle
-                size="sm"
-                action={<SectionAction onClick={() => setPage?.("patrimoine-bank")}>{t("cashflow.recentAll")}</SectionAction>}
-              >
-                {t("cashflow.recent")}
-              </SectionTitle>
-              <section style={{ ...CARD, padding: "8px 0 0" }}>
-                <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-                  {recent.map((tx) => (
-                    <RecentRow key={tx.id} tx={tx} />
-                  ))}
-                </ul>
+            <ListBlock
+              title={t("cashflow.recent")}
+              action={
+                <PillButton variant="ghost" compact onClick={() => setPage?.("patrimoine-bank")}>
+                  {t("cashflow.recentAll")} <ChevronRight size={14} strokeWidth={1.75} />
+                </PillButton>
+              }
+            >
+              <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+                {recent.map((tx) => (
+                  <RecentRow key={tx.id} tx={tx} />
+                ))}
+              </ul>
 
-                {/* La suite, sur place. Le bouton dit COMBIEN il reste : « voir
-                    plus » sur trois lignes restantes et sur deux cents, ce n'est
-                    pas la même décision. Une fois tout déplié, il rend la liste
-                    à sa taille de départ plutôt que de disparaître — sinon on
-                    reste avec deux cents lignes sous les yeux jusqu'au
-                    rechargement. */}
-                {(recentRest > 0 || recentShown > RECENT) && (
-                  <div style={{ borderTop: `1px solid ${T.border}`, display: "flex" }}>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setRecentShown(recentRest > 0 ? recentShown + RECENT_STEP : RECENT)
-                      }
-                      style={{
-                        display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-                        width: "100%", minHeight: 44, padding: "0 20px",
-                        border: "none", background: "transparent", cursor: "pointer",
-                        fontFamily: "inherit", fontSize: 13, fontWeight: 500, color: T.textSub,
-                      }}
-                    >
-                      {recentRest > 0 ? (
-                        <>
-                          {t("cashflow.recentMore").replace(
-                            "{n}",
-                            String(Math.min(RECENT_STEP, recentRest)),
-                          )}
-                          <ChevronDown size={15} strokeWidth={1.75} />
-                        </>
-                      ) : (
-                        <>
-                          {t("spending.txLess")}
-                          <ChevronUp size={15} strokeWidth={1.75} />
-                        </>
-                      )}
-                    </button>
-                  </div>
-                )}
-              </section>
-
-            </div>
+              {/* La suite, sur place. Le bouton dit COMBIEN il reste : « voir
+                  plus » sur trois lignes restantes et sur deux cents, ce n'est
+                  pas la même décision. Une fois tout déplié, il rend la liste à
+                  sa taille de départ plutôt que de disparaître. */}
+              {(recentRest > 0 || recentShown > RECENT) && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setRecentShown(recentRest > 0 ? recentShown + RECENT_STEP : RECENT)
+                  }
+                  style={{
+                    ...TYPE.label, display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
+                    width: "100%", minHeight: 44, padding: "0 20px",
+                    border: "none", borderTop: `1px solid ${HAIRLINE}`, background: "transparent",
+                    cursor: "pointer", fontFamily: "inherit", color: T.textSub,
+                  }}
+                >
+                  {recentRest > 0 ? (
+                    <>
+                      {t("cashflow.recentMore").replace("{n}", String(Math.min(RECENT_STEP, recentRest)))}
+                      <ChevronDown size={14} strokeWidth={1.75} />
+                    </>
+                  ) : (
+                    <>
+                      {t("spending.txLess")}
+                      <ChevronUp size={14} strokeWidth={1.75} />
+                    </>
+                  )}
+                </button>
+              )}
+            </ListBlock>
           )}
-
         </>
       )}
 
-      {/* ── 5. Le prévisionnel, ailleurs ─────────────────────────────────────
+      {/* ── 4. Le prévisionnel, ailleurs ─────────────────────────────────────
           Le plan se SAISIT et ne vient d'aucun relevé : il a sa page. Il en
           reste ce renvoi, parce que la question « et par rapport à ce que je
-          m'étais fixé ? » se pose ici, une fois le réalisé lu. */}
-      <div style={{ borderTop: `1px solid ${T.border}`, paddingTop: 20 }}>
-        <button
-          type="button"
-          onClick={() => setPage?.("budget")}
-          style={{
-            display: "inline-flex", alignItems: "center", gap: 6, minHeight: 34,
-            padding: "8px 16px", borderRadius: 999, border: "none",
-            background: T.accentBg, color: T.text, fontSize: 14, fontWeight: 500,
-            cursor: "pointer", fontFamily: "inherit",
-          }}
-        >
-          {/* L'icône du BUDGET, celle de son entrée de navigation : un bouton
-              qui mène ailleurs doit porter le signe de là où il mène. */}
-          <ChartPie size={15} strokeWidth={1.75} /> {t("cashflow.openBudget")}
-        </button>
-      </div>
+          m'étais fixé ? » se pose ici, une fois le réalisé lu. L'icône est
+          celle de l'entrée de navigation du budget : un bouton qui mène
+          ailleurs porte le signe de là où il mène. */}
+      <PillButton variant="secondary" onClick={() => setPage?.("budget")} style={{ alignSelf: "flex-start", background: FIELD_BG }}>
+        <ChartPie size={14} strokeWidth={1.75} /> {t("cashflow.openBudget")}
+      </PillButton>
     </div>
   );
 }
@@ -618,8 +602,7 @@ export default function CashflowPage({ setPage }) {
 /**
  * Une des dernières opérations : d'où elle vient, ce qu'elle est, son montant.
  *
- * Le logo de l'enseigne quand on la reconnaît — le tableau des enseignes est
- * juste en dessous, la même vignette y répond. Sur un VIREMENT, où il n'y a pas
+ * Le logo de l'enseigne quand on la reconnaît. Sur un VIREMENT, où il n'y a pas
  * d'enseigne, c'est le logo de la banque d'en face : la question de cette page
  * est « d'où vient l'argent », et un virement y répond par un nom
  * d'établissement. À défaut, une flèche qui dit le SENS : dans une liste où
@@ -629,27 +612,25 @@ function RecentRow({ tx }) {
   const credit = tx.amount >= 0;
   /* Les deux recherches portent sur des natures d'opération disjointes
      (cf. lib/bank/merchants) : l'enseigne sur les achats, la banque sur les
-     virements. L'enseigne passe d'abord — un prélèvement vers une banque est un
-     achat comme un autre, et c'est son nom canonique qu'on veut en titre. */
+     virements. L'enseigne passe d'abord. */
   const merchant = findMerchant(tx);
   const transferBank = merchant ? null : findTransferBank(tx);
   const brand = merchant || transferBank;
   const sub = subcategorizeTransaction(tx);
   const category = parentOfSub(sub);
   /* Le nom canonique ne remplace le libellé que pour une ENSEIGNE : sur un
-     virement, le libellé nomme la PERSONNE, et sa banque ne doit pas prendre sa
-     place — elle a déjà la vignette. */
+     virement, le libellé nomme la PERSONNE, et sa banque a déjà la vignette. */
   const title = merchant?.name || tx.label || t(kindLabelKey(tx.kind));
 
   return (
-    <li style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 20px" }}>
+    <li style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 20px", borderTop: `1px solid ${HAIRLINE}` }}>
       {brand ? (
         <MerchantAvatar merchant={brand} size={32} />
       ) : (
         <span aria-hidden="true" style={{
           display: "inline-flex", alignItems: "center", justifyContent: "center",
           width: 32, height: 32, flexShrink: 0, borderRadius: 999,
-          background: T.accentBg, color: credit ? T.pnlPos : T.textSub,
+          background: FIELD_BG, color: credit ? T.pnlPos : T.textSub,
         }}>
           {credit
             ? <ArrowDownLeft size={15} strokeWidth={1.75} />
@@ -658,12 +639,12 @@ function RecentRow({ tx }) {
       )}
 
       <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: "block", fontSize: 14, fontWeight: 500, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <span style={{ ...TYPE.callout, display: "block", color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {title}
         </span>
         {/* Le jour, et le sous-poste quand on a su le nommer. « Autres » ne se
             dit pas : l'absence de classement n'apprend rien. */}
-        <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, fontSize: 12, color: T.textSub }}>
+        <span style={{ ...TYPE.label, display: "flex", alignItems: "center", gap: 6, minWidth: 0, color: T.textMut }}>
           {category !== "other" && (
             <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: "50%", background: categoryColor(category), boxShadow: dotRing(categoryColor(category)), flexShrink: 0 }} />
           )}
@@ -673,10 +654,7 @@ function RecentRow({ tx }) {
         </span>
       </span>
 
-      <span style={{
-        flexShrink: 0, fontSize: 14, fontWeight: 600, fontVariantNumeric: "tabular-nums",
-        color: credit ? T.pnlPos : T.text,
-      }}>
+      <span style={{ ...TYPE.callout, ...TABULAR, fontWeight: 600, flexShrink: 0, color: credit ? T.pnlPos : T.text }}>
         {fmt(tx.amount, true)}
       </span>
     </li>
@@ -686,14 +664,12 @@ function RecentRow({ tx }) {
 /**
  * Un poste : sa part et son montant, dépliable sur ses opérations.
  *
- * La ligne est celle des catégories du prévisionnel — pastille, nom, part,
- * montant, séparée par un filet — à ceci près que le plan se SAISIT et qu'ici le
- * poste se CONSTATE : la dernière colonne porte donc un chevron là où le plan met
- * le cadenas et la suppression, et la ligne entière est le bouton qui déplie.
+ * La ligne est celle des catégories du budget — pastille, nom, part, montant,
+ * séparée par un filet — à ceci près que le plan se SAISIT et qu'ici le poste
+ * se CONSTATE : la dernière colonne porte donc un chevron, et la ligne entière
+ * est le bouton qui déplie.
  *
- * Replié par défaut : il y a une quinzaine de postes et on n'en ouvre qu'un —
- * tout déplier ferait de la page un relevé complet, ce que la fiche d'un compte
- * fait déjà mieux.
+ * Replié par défaut : il y a une quinzaine de postes et on n'en ouvre qu'un.
  */
 function CategoryRow({ slice, txs }) {
   const [open, setOpen] = React.useState(false);
@@ -702,12 +678,8 @@ function CategoryRow({ slice, txs }) {
   const label = t(categoryLabelKey(slice.id));
   const shown = all ? txs : txs.slice(0, TX_FOLDED);
 
-  /* Pas de filet entre deux postes : les lignes portent déjà une vignette de
-     couleur en tête, qui les sépare mieux qu'un trait — et quinze filets sur une
-     carte font une grille là où on ne voulait qu'une liste. L'espacement des
-     lignes suffit à les tenir distinctes. */
   return (
-    <div>
+    <div style={{ borderTop: `1px solid ${HAIRLINE}`, background: open ? FIELD_BG_SOFT : "transparent", transition: "background 120ms ease" }}>
       <button
         type="button"
         onClick={() => setOpen(!open)}
@@ -720,24 +692,20 @@ function CategoryRow({ slice, txs }) {
         }}
       >
         <CategoryIcon category={slice.id} />
-        {/* Exactement la ligne d'une enseigne : le nom, puis son nombre
-            d'opérations en dessous. Les deux listes se lisent côte à côte, et
-            deux mises en page différentes pour la même forme de donnée se
-            remarquent tout de suite. */}
         <span style={{ flex: 1, minWidth: 0 }}>
-          <span style={{ display: "block", fontSize: 14, fontWeight: 500, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <span style={{ ...TYPE.callout, display: "block", color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             {label}
           </span>
-          <span style={{ display: "block", fontSize: 12, color: T.textSub }}>
+          <span style={{ ...TYPE.label, display: "block", color: T.textMut }}>
             {t("spending.nTxns").replace("{n}", String(slice.count))}
           </span>
         </span>
         {/* La part et le montant sont deux chiffres de nature différente : sans
             un vrai jour entre eux, ils se lisent comme une seule colonne. */}
-        <span style={{ width: COL_PCT, flexShrink: 0, textAlign: "right", paddingRight: 16, fontSize: 14, color: T.textSub, fontVariantNumeric: "tabular-nums" }}>
+        <span style={{ ...TYPE.body, ...TABULAR, width: COL_PCT, flexShrink: 0, textAlign: "right", paddingRight: 16, color: T.textMut }}>
           {Math.round(slice.pct)} %
         </span>
-        <span style={{ width: COL_AMOUNT, flexShrink: 0, textAlign: "right", fontSize: 14, fontWeight: 600, color: T.text, fontVariantNumeric: "tabular-nums" }}>
+        <span style={{ ...TYPE.callout, ...TABULAR, fontWeight: 600, width: COL_AMOUNT, flexShrink: 0, textAlign: "right", color: T.text }}>
           {fmt(slice.amount)}
         </span>
         <span
@@ -761,18 +729,17 @@ function CategoryRow({ slice, txs }) {
       {/* Monté seulement quand le poste est ouvert, et non replié par le CSS :
           quinze postes fermés qui gardent chacun leurs opérations dans le
           document, c'est une page entière lue à voix haute par un lecteur
-          d'écran, et cent nœuds pour rien. Le prix est l'animation de hauteur,
-          qu'on perd — le chevron, lui, tourne toujours. */}
+          d'écran, et cent nœuds pour rien. */}
       {open && (
         <div id={panelId}>
           {/* 64 px d'indentation : le bord de la carte (20), la vignette (32) et
               son espace (12), soit exactement là où commence le nom du poste. */}
-          <ul style={{ listStyle: "none", margin: 0, padding: "0 20px 10px 64px", display: "flex", flexDirection: "column", gap: 8 }} className="anim-1">
+          <ul style={{ listStyle: "none", margin: 0, padding: "0 20px 12px 64px", display: "flex", flexDirection: "column", gap: 8 }} className="anim-1">
             {shown.map((tx) => {
               const merchant = findMerchant(tx);
               return (
-                <li key={tx.id} style={{ display: "flex", alignItems: "baseline", gap: 10, fontSize: 13 }}>
-                  <span style={{ flexShrink: 0, width: 62, color: T.textMut, fontVariantNumeric: "tabular-nums" }}>
+                <li key={tx.id} style={{ ...TYPE.body, display: "flex", alignItems: "baseline", gap: 10 }}>
+                  <span style={{ ...TABULAR, flexShrink: 0, width: 62, color: T.textMut }}>
                     {shortDay(tx.date)}
                   </span>
                   <span style={{ flex: 1, minWidth: 0, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -780,7 +747,7 @@ function CategoryRow({ slice, txs }) {
                         « Carrefour » plutôt que « CARTE 12/08 CARREFOURCITY4979 ». */}
                     {merchant?.name || tx.label || t(kindLabelKey(tx.kind))}
                   </span>
-                  <span style={{ flexShrink: 0, width: COL_AMOUNT, textAlign: "right", color: T.text, fontVariantNumeric: "tabular-nums" }}>
+                  <span style={{ ...TABULAR, flexShrink: 0, width: COL_AMOUNT, textAlign: "right", color: T.textSub }}>
                     {fmt(-tx.amount)}
                   </span>
                   <span aria-hidden="true" style={{ width: COL_BTN, flexShrink: 0 }} />
@@ -794,8 +761,8 @@ function CategoryRow({ slice, txs }) {
                   type="button"
                   onClick={() => setAll(!all)}
                   style={{
-                    border: "none", background: "transparent", padding: 0, cursor: "pointer",
-                    fontFamily: "inherit", fontSize: 13, color: T.textSub,
+                    ...TYPE.body, border: "none", background: "transparent", padding: 0, cursor: "pointer",
+                    fontFamily: "inherit", color: T.textSub, textDecoration: "underline", textUnderlineOffset: 3,
                   }}
                 >
                   {all
