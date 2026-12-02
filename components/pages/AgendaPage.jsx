@@ -61,27 +61,7 @@ const WEEKDAYS_FULL = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samed
 const WEEKDAYS_MIN = ["L", "M", "M", "J", "V", "S", "D"];
 // Style des libellés de jour repris de la page Calendrier : léger, discret,
 // sans majuscules ni interlettrage marqué (uniquement le visuel, pas le format).
-/* Petites capitales espacées : le jour se lit comme une étiquette, et laisse
-   le chiffre en dessous porter la hiérarchie — comme les en-têtes de colonnes
-   du reste du site. */
-const dayLabelStyle = { fontSize: 11, fontWeight: 600, textAlign: "center", color: T.textMut, textTransform: "uppercase", letterSpacing: "0.06em" };
-
-/* Survol et ombre des blocs de la grille. En feuille et non en style en ligne :
-   un `:hover` ne s'écrit pas autrement, et le trait de couleur passe par une
-   variable (`--ag-bar`) pour que l'ombre de survol ne l'efface pas — une ombre
-   en ligne écraserait celle de la classe, trait compris.
-   L'anneau de la couleur de la carte détache deux blocs qui se chevauchent
-   sans tracer de bordure de plus. */
-const AGENDA_CSS = `
-.tao-ag-ev{box-shadow:inset 3px 0 0 var(--ag-bar),0 0 0 1px var(--color-card-bg);transition:box-shadow .16s ease,filter .16s ease}
-.tao-ag-ev:hover{box-shadow:inset 3px 0 0 var(--ag-bar),0 0 0 1px var(--color-card-bg),var(--elev-hover);filter:saturate(1.08)}
-.tao-ag-ev[data-active]{box-shadow:inset 3px 0 0 var(--ag-bar),0 0 0 1px var(--color-card-bg),var(--elev-overlay)}
-.tao-ag-chip{transition:filter .16s ease}
-.tao-ag-chip:hover{filter:brightness(.97)}
-.tao-ag-cell{transition:background-color .16s ease}
-.tao-ag-cell:hover{background:var(--color-hover-bg)}
-@media (prefers-reduced-motion:reduce){.tao-ag-ev,.tao-ag-chip,.tao-ag-cell{transition:none}}
-`;
+const dayLabelStyle = { fontSize: 10, fontWeight: 500, textAlign: "center", color: T.textMut };
 const MONTHS = [
   "Janvier", "Février", "Mars", "Avril", "Mai", "Juin",
   "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre",
@@ -2019,11 +1999,9 @@ export default function AgendaPage() {
     const nowTop = (nowMin / 60) * HOUR_H;
     // Cellule qui héberge le résumé « tâches en attente » : aujourd'hui si visible, sinon la première.
     const overdueAnchor = Math.max(0, days.findIndex((d) => sameDay(d, today)));
-    const todayShown = days.some((d) => sameDay(d, today));
 
     return (
       <div style={{ ...card(), border: "none", overflow: "hidden", flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-        <style>{AGENDA_CSS}</style>
         {/* Les gouttières sont portées par le CONTENEUR QUI DÉFILE, pas par la
             carte : posées sur la carte, elles laisseraient la barre de
             défilement collée au bord blanc, en dehors de la marge qu'on vient
@@ -2047,27 +2025,23 @@ export default function AgendaPage() {
             // enferme l'en-tête dans des rails. Les traits s'arrêtent donc sous
             // les pastilles d'agenda.
             return (
-              <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", padding: "8px 4px 10px", minWidth: 0, opacity: isPast ? 0.5 : 1 }}>
-                <div style={{ ...dayLabelStyle, color: isToday ? T.brand : T.textMut }}>{WEEKDAYS[weekdayIdx(d)]}</div>
-                {/* Aujourd'hui prend l'aplat de la couleur de marque, comme
-                    l'élément actif de la navigation : l'encre noire qu'il
-                    portait se confondait avec un simple chiffre en gras. */}
+              <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", padding: "8px 3px 6px", minWidth: 0, opacity: isPast ? 0.45 : 1 }}>
+                <div style={dayLabelStyle}>{WEEKDAYS[weekdayIdx(d)]}</div>
                 <div style={{
-                  marginTop: 4, display: "inline-flex", alignItems: "center", justifyContent: "center",
-                  minWidth: 34, height: 34, borderRadius: 999, padding: "0 8px",
-                  fontSize: 20, fontWeight: isToday ? 600 : 500, letterSpacing: "-0.01em",
-                  fontVariantNumeric: "tabular-nums",
-                  background: isToday ? T.brand : "transparent", color: isToday ? T.onSolid : T.text,
+                  marginTop: 3, display: "inline-flex", alignItems: "center", justifyContent: "center",
+                  minWidth: 26, height: 26, borderRadius: 999, padding: "0 7px",
+                  fontSize: 14, fontWeight: isToday ? 700 : 600,
+                  background: isToday ? T.text : "transparent", color: isToday ? T.textInverted : T.text,
                 }}>{d.getDate()}</div>
                 {/* Évènements « toute la journée » : au-dessus des tâches du jour */}
                 {allDay.length > 0 && (
-                  <div style={{ marginTop: 8, width: "100%", display: "flex", flexDirection: "column", gap: 3, textAlign: "left" }}>
+                  <div style={{ marginTop: 5, width: "100%", display: "flex", flexDirection: "column", gap: 2, textAlign: "left" }}>
                     {allDay.map((ev) => <TaskRowChip key={ev.id} item={ev} onToggle={onToggleDone} onOpen={openEdit} />)}
                   </div>
                 )}
                 {/* Tâches du jour : pleine largeur de la colonne, empilées sous le numéro */}
                 {list.length > 0 && (
-                  <div style={{ marginTop: allDay.length > 0 ? 3 : 8, width: "100%", display: "flex", flexDirection: "column", gap: 3, textAlign: "left" }}>
+                  <div style={{ marginTop: allDay.length > 0 ? 2 : 5, width: "100%", display: "flex", flexDirection: "column", gap: 2, textAlign: "left" }}>
                     {list.map((it) => <TaskRowChip key={it.id} item={it} onToggle={onToggleDone} onOpen={openEdit} />)}
                   </div>
                 )}
@@ -2089,8 +2063,8 @@ export default function AgendaPage() {
                       }}
                       style={{
                         display: "flex", alignItems: "center", gap: 5, width: "100%",
-                        padding: "8px 14px", minHeight: 34, borderRadius: 999, cursor: "pointer", fontFamily: "inherit",
-                        border: "none", background: FIELD_BG, color: T.text, fontSize: 12, fontWeight: 600,
+                        padding: "8px 16px", minHeight: 34, borderRadius: 999, cursor: "pointer", fontFamily: "inherit",
+                        border: `1px solid ${T.border}`, background: T.white, color: T.text, fontSize: 13, fontWeight: 500,
                       }}>
                       <Target size={12} strokeWidth={2.2} color={T.blue} style={{ flexShrink: 0 }} />
                       <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{overdueTasks.length} tâche{overdueTasks.length > 1 ? "s" : ""} en attente</span>
@@ -2114,30 +2088,14 @@ export default function AgendaPage() {
             {days.some((d) => sameDay(d, today)) && (
               <div ref={nowAnchorRef} aria-hidden style={{ position: "absolute", top: Math.max(0, nowTop - 2 * HOUR_H), left: 0, width: 1, height: 1, pointerEvents: "none" }} />
             )}
-            {/* Gouttière heures. L'heure pleine qui tombe sous la pastille de
-                l'heure courante se tait : les deux se chevaucheraient. */}
-            <div style={{ width: gutter, flexShrink: 0, position: "relative" }}>
+            {/* Gouttière heures */}
+            <div style={{ width: gutter, flexShrink: 0 }}>
               {hours.map((h) => (
                 <div key={h} style={{ height: HOUR_H, position: "relative" }}>
-                  {h !== 0 && !(todayShown && Math.abs(h * 60 - nowMin) < 16) && (
-                    <span style={{ position: "absolute", top: -7, right: 10, fontSize: 11, fontWeight: 500, color: T.textMut, fontVariantNumeric: "tabular-nums" }}>{pad(h)}:00</span>
-                  )}
+                  {h !== 0 && <span style={{ position: "absolute", top: -7, right: 8, fontSize: 10, color: T.textMut }}>{pad(h)}:00</span>}
                 </div>
               ))}
-              {todayShown && (
-                <span aria-hidden style={{
-                  position: "absolute", top: nowTop - 9, right: 4, zIndex: 9, height: 18, padding: "0 6px",
-                  display: "inline-flex", alignItems: "center", borderRadius: 999,
-                  background: T.red, color: T.onSolid, fontSize: 11, fontWeight: 600, fontVariantNumeric: "tabular-nums",
-                }}>{pad(now.getHours())}:{pad(now.getMinutes())}</span>
-              )}
             </div>
-            {/* Repère « maintenant » prolongé, à peine posé, sur toute la
-                semaine : on lit l'heure dans chaque colonne, pas seulement
-                dans celle d'aujourd'hui. */}
-            {todayShown && daysCount > 1 && (
-              <div aria-hidden style={{ position: "absolute", top: nowTop, left: gutter, right: 0, height: 1, zIndex: 6, pointerEvents: "none", background: `color-mix(in srgb, ${T.red} 35%, transparent)` }} />
-            )}
             {/* Colonnes jours */}
             {days.map((d, di) => {
               const dk = dateKey(d);
@@ -2160,17 +2118,14 @@ export default function AgendaPage() {
                   title="Glisser (ou toucher) pour créer un évènement" style={{
                   flex: 1, position: "relative", minWidth: 0, cursor: "pointer", userSelect: "none",
                   borderLeft: daysCount > 1 && di > 0 ? `1px solid ${DA_HAIRLINE}` : "none",
-                  // La colonne du jour se détache d'un voile de la couleur de
-                  // marque — l'écho de sa pastille dans l'en-tête.
-                  backgroundColor: isToday && daysCount > 1 ? `color-mix(in srgb, ${T.brand} 4%, transparent)` : undefined,
                   backgroundImage: `repeating-linear-gradient(to bottom, transparent, transparent ${HOUR_H - 1}px, ${DA_HAIRLINE} ${HOUR_H - 1}px, ${DA_HAIRLINE} ${HOUR_H}px)`,
                   height: 24 * HOUR_H,
                 }}>
                   {/* Ligne « maintenant » (jour courant uniquement) */}
                   {isToday && (
                     <div style={{ position: "absolute", top: nowTop, left: 0, right: 0, height: 0, zIndex: 7, pointerEvents: "none" }}>
-                      <div style={{ position: "absolute", left: -5, top: -5, width: 10, height: 10, borderRadius: "50%", background: T.red, boxShadow: `0 0 0 2px ${T.white}` }} />
-                      <div style={{ position: "absolute", left: 0, right: 0, top: -1, height: 2, background: T.red }} />
+                      <div style={{ position: "absolute", left: -3, top: -3, width: 6, height: 6, borderRadius: "50%", background: T.red }} />
+                      <div style={{ position: "absolute", left: 1, right: 0, top: -1, height: 2, background: T.red }} />
                     </div>
                   )}
                   {dragHere && (() => {
@@ -2179,9 +2134,8 @@ export default function AgendaPage() {
                     return (
                       <div style={{
                         position: "absolute", top: (lo / 60) * HOUR_H, height: Math.max(((hi - lo) / 60) * HOUR_H, 3),
-                        left: 2, right: 2, background: `color-mix(in srgb, ${T.brand} 14%, transparent)`,
-                        border: `1.5px dashed color-mix(in srgb, ${T.brand} 60%, transparent)`,
-                        borderRadius: 8, pointerEvents: "none", zIndex: 5,
+                        left: 2, right: 2, background: "rgba(200, 222, 255, 0.45)", border: "none",
+                        borderRadius: "var(--radius-field)", pointerEvents: "none", zIndex: 5,
                       }} />
                     );
                   })()}
@@ -2218,7 +2172,7 @@ export default function AgendaPage() {
                     const txtCol = (ev.done || isPastEvent) ? T.textMut : paint.ink;
                     // Hauteur de la tranche qui porte le texte : c'est elle qui
                     // décide de la mise en page, pas la durée totale.
-                    const headH = Math.max(((segs[0].endMin - segs[0].startMin) / 60) * HOUR_H, 18);
+                    const headH = Math.max(((segs[0].endMin - segs[0].startMin) / 60) * HOUR_H, 16);
                     // Évènements courts (≤ 30 min) : titre et heure sur une seule
                     // ligne, l'heure poussée à droite.
                     const compact = (segs[0].endMin - segs[0].startMin) <= 30;
@@ -2242,7 +2196,7 @@ export default function AgendaPage() {
                       position: "absolute", left: 0, right: 0, [pos]: 0, height: isMobile ? 14 : 8,
                       cursor: "ns-resize", zIndex: 2, touchAction: "none",
                     });
-                    const R = "8px";
+                    const R = "var(--radius-field)";
                     return (
                       <React.Fragment key={ev.id}>
                         {segs.map((seg, i) => {
@@ -2259,7 +2213,7 @@ export default function AgendaPage() {
                           // Le minimum de 16 px ne vaut que pour un bloc d'un
                           // seul tenant : l'imposer à chaque tranche décollerait
                           // les morceaux les uns des autres.
-                          const height = Math.max((segs.length === 1 ? Math.max(full, 18) : full) - gapTop - gapBottom, 6);
+                          const height = Math.max((segs.length === 1 ? Math.max(full, 16) : full) - gapTop - gapBottom, 6);
                           const left = seg.col * colW;
                           const w = seg.span * colW;
                           /* Étapes du créneau, et ce qui tient dedans. Calculé
@@ -2269,7 +2223,7 @@ export default function AgendaPage() {
                              et l'heure. */
                           const steps = first ? checklistFor(checklists, ev.id) : [];
                           const stepsRoom = (first && !compact && steps.length)
-                            ? Math.floor((height - (headH > 34 ? 38 : 22)) / 16)
+                            ? Math.floor((height - (headH > 28 ? 30 : 16)) / 15)
                             : 0;
                           const stepsShown = stepsRoom > 0 ? steps.slice(0, stepsRoom) : [];
                           const stepsLeft = steps.length - stepsShown.length;
@@ -2279,8 +2233,6 @@ export default function AgendaPage() {
                                  clavier n'a que la position du pointeur pour
                                  savoir sur quoi il tombe. */
                               data-agenda-event={ev.id}
-                              className="tao-ag-ev"
-                              data-active={active ? "" : undefined}
                               onPointerDown={(e) => { e.stopPropagation(); startMove(e, ev, d); }}
                               onClick={(e) => e.stopPropagation()}
                               onContextMenu={(e) => openCtxMenu(e, ev, dk)}
@@ -2288,16 +2240,15 @@ export default function AgendaPage() {
                               style={{
                                 position: "absolute", top, height, cursor: moving ? "grabbing" : "grab", touchAction: "none",
                                 left: `calc(${left}% + 2px)`, width: `calc(${w}% - 4px)`,
-                                backgroundColor: bgCol, "--ag-bar": paint.accent,
+                                backgroundColor: bgCol, borderLeft: `2px solid ${paint.accent}`,
                                 // Seuls les coins du BLOC sont arrondis : entre
                                 // deux tranches, l'arrondi ferait une encoche au
                                 // milieu d'un évènement continu.
                                 borderRadius: segs.length === 1 ? R : first ? `${R} ${R} 0 0` : last ? `0 0 ${R} ${R}` : 0,
-                                padding: compact ? "1px 6px 1px 9px" : "4px 7px 4px 10px",
-                                overflow: "hidden", zIndex: active ? 6 : ev.isTask ? 3 : 1,
-                                opacity: moving ? 0.95 : 1,
+                                padding: "2px 5px", overflow: "hidden", zIndex: active ? 6 : ev.isTask ? 3 : 1,
+                                opacity: moving ? 0.92 : 1,
                                 display: "flex", flexDirection: compact ? "row" : "column",
-                                alignItems: compact ? "center" : "stretch", gap: compact ? 6 : 1,
+                                alignItems: compact ? "baseline" : "stretch", gap: compact ? 5 : 0,
                               }}>
                               {first && <div onPointerDown={(e) => startResize(e, ev, d, "top")} onClick={(e) => e.stopPropagation()} style={handleStyle("top")} />}
                               {first && (
@@ -2314,7 +2265,7 @@ export default function AgendaPage() {
                                   {/* Le bloc ancré se signale : il n'a pas d'heure à lui,
                                       et rien d'autre dans la grille ne bouge tout seul. */}
                                   {ev.isAnchored && <Sunrise size={11} strokeWidth={2.2} color={txtCol} style={{ flexShrink: 0 }} />}
-                                  <span style={{ fontSize: height < 22 ? 11 : 12, fontWeight: 600, lineHeight: "16px", letterSpacing: "-0.005em", color: txtCol, textDecoration: ev.isTask && ev.done ? "line-through" : "none", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{ev.summary}</span>
+                                  <span style={{ fontSize: 10, fontWeight: 600, color: txtCol, textDecoration: ev.isTask && ev.done ? "line-through" : "none", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{ev.summary}</span>
                                   {/* L'avancement en chiffres, mais seulement
                                       quand les étapes ne tiennent pas toutes
                                       dans le bloc : sous elles il ferait
@@ -2324,9 +2275,10 @@ export default function AgendaPage() {
                                     const p = checklistProgress(steps);
                                     return (
                                       <span style={{
-                                        // 11 px : le cran de l'heure du bloc,
-                                        // un ton sous le titre.
-                                        fontSize: 11, fontWeight: 600, color: txtCol, opacity: 0.7,
+                                        // 10 px : le plus petit cran de
+                                        // l'échelle (lib/ui/type.ts), déjà
+                                        // celui du titre et de l'heure du bloc.
+                                        fontSize: 10, fontWeight: 600, color: txtCol, opacity: 0.7,
                                         flexShrink: 0, fontVariantNumeric: "tabular-nums",
                                       }}>
                                         {p.done}/{p.total}
@@ -2336,8 +2288,8 @@ export default function AgendaPage() {
                                 </span>
                               )}
                               {first && (compact
-                                ? <span style={{ fontSize: 11, fontWeight: 500, color: txtCol, flexShrink: 0, whiteSpace: "nowrap", opacity: 0.75, fontVariantNumeric: "tabular-nums" }}>{timeLbl}</span>
-                                : (headH > 34 && <span style={{ fontSize: 11, fontWeight: 500, lineHeight: "14px", color: txtCol, opacity: 0.75, fontVariantNumeric: "tabular-nums" }}>{timeLbl}</span>))}
+                                ? <span style={{ fontSize: 10, color: txtCol, flexShrink: 0, whiteSpace: "nowrap", opacity: 0.8 }}>{timeLbl}</span>
+                                : (headH > 28 && <span style={{ fontSize: 10, color: txtCol, opacity: 0.8 }}>{timeLbl}</span>))}
 
                               {/* Les étapes, à même le bloc. Le compteur seul
                                   disait qu'il y en avait ; il fallait ouvrir
@@ -2350,7 +2302,7 @@ export default function AgendaPage() {
                                   créneau suivant. On n'affiche que ce qui tient,
                                   et le compteur dit le reste. */}
                               {stepsShown.length > 0 && (
-                                  <div style={{ display: "flex", flexDirection: "column", minWidth: 0, marginTop: 3 }}>
+                                  <div style={{ display: "flex", flexDirection: "column", minWidth: 0, marginTop: 1 }}>
                                     {stepsShown.map((item) => (
                                       <button
                                         key={item.id}
@@ -2364,13 +2316,13 @@ export default function AgendaPage() {
                                         style={{
                                           display: "flex", alignItems: "center", gap: 4, minWidth: 0,
                                           border: "none", background: "transparent", padding: 0,
-                                          height: 16, cursor: "pointer", fontFamily: "inherit",
+                                          height: 15, cursor: "pointer", fontFamily: "inherit",
                                           textAlign: "left", color: txtCol,
                                         }}
                                       >
-                                        <CheckDot done={item.done} size={11} color={txtCol} />
+                                        <CheckDot done={item.done} size={10} color={txtCol} />
                                         <span style={{
-                                          fontSize: 11, minWidth: 0,
+                                          fontSize: 10, minWidth: 0,
                                           opacity: item.done ? 0.55 : 0.9,
                                           textDecoration: item.done ? "line-through" : "none",
                                           overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
@@ -2414,13 +2366,12 @@ export default function AgendaPage() {
     }
     return (
       <div style={{ ...card(), padding: `${CARD_PAD_TOP}px ${CARD_PAD}px 0`, overflow: "hidden", flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-        <style>{AGENDA_CSS}</style>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", borderBottom: `1px solid ${DA_HAIRLINE}`, flexShrink: 0 }}>
           {WEEKDAYS.map((w) => (
-            <div key={w} style={{ ...dayLabelStyle, padding: "12px 8px" }}>{w}</div>
+            <div key={w} style={{ ...dayLabelStyle, padding: "10px 8px" }}>{w}</div>
           ))}
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gridAutoRows: "minmax(96px, 1fr)", flex: 1, minHeight: 0, overflowY: "auto" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gridAutoRows: "minmax(84px, 1fr)", flex: 1, minHeight: 0, overflowY: "auto" }}>
           {days.map((d, i) => {
             const inMonth = d.getMonth() === cursor.getMonth();
             const isToday = sameDay(d, today);
@@ -2428,47 +2379,34 @@ export default function AgendaPage() {
             const shown = dayEvents.slice(0, 4);
             const overflow = dayEvents.length - shown.length;
             return (
-              <div key={i} onClick={() => openDay(d)} className="tao-ag-cell"
+              <div key={i} onClick={() => openDay(d)}
                 style={{
                   cursor: "pointer",
                   borderRight: i % 7 !== 6 ? `1px solid ${DA_HAIRLINE}` : "none",
                   borderBottom: i < days.length - 7 ? `1px solid ${DA_HAIRLINE}` : "none",
-                  padding: "8px 6px 8px", display: "flex", flexDirection: "column", gap: 6, minWidth: 0,
+                  padding: "6px 6px 8px", display: "flex", flexDirection: "column", gap: 4, minWidth: 0,
                   opacity: inMonth ? 1 : 0.4,
                 }}>
                 <div style={{
-                  alignSelf: "flex-start", fontSize: 13, fontWeight: isToday ? 600 : 500, fontVariantNumeric: "tabular-nums",
-                  color: isToday ? T.onSolid : T.text, background: isToday ? T.brand : "transparent",
-                  borderRadius: 999, minWidth: 26, height: 26,
+                  alignSelf: "flex-start", fontSize: 12, fontWeight: isToday ? 700 : 500,
+                  color: isToday ? T.textInverted : T.text, background: isToday ? T.text : "transparent",
+                  borderRadius: 999, minWidth: 22, height: 22,
                   display: "inline-flex", alignItems: "center", justifyContent: "center", padding: "0 6px",
                 }}>{d.getDate()}</div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-                  {shown.map((ev) => {
-                    /* Un évènement à l'heure s'écrit comme une ligne d'agenda —
-                       pastille, heure, titre — et laisse l'aplat aux journées
-                       entières et aux tâches : une case pleine de rectangles
-                       colorés se lisait comme un mur. */
-                    const timed = !ev.allDay && !ev.isTask;
-                    const paint = eventPaintOf(ev);
-                    return (
-                      <div key={ev.id} title={ev.summary} className="tao-ag-chip" onClick={(e) => { e.stopPropagation(); openEdit(ev); }} style={{
-                        display: "flex", alignItems: "center", gap: 5, minWidth: 0, cursor: "pointer", minHeight: 20,
-                        fontSize: 11, fontWeight: timed ? 500 : 600,
-                        color: ev.done ? T.textMut : timed ? T.text : eventTextColor(ev),
-                        background: timed ? "transparent" : eventColor(ev),
-                        boxShadow: timed ? "none" : `inset 3px 0 0 ${paint.accent}`,
-                        borderRadius: 6, padding: timed ? "1px 4px" : "1px 6px 1px 8px",
-                      }}>
-                        {ev.isTask && <TaskCircle done={ev.done} onToggle={(e) => { e.stopPropagation(); onToggleDone(ev); }} size={12} />}
-                        {timed && <span aria-hidden style={{ width: 7, height: 7, borderRadius: "50%", flexShrink: 0, background: paint.ink }} />}
-                        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textDecoration: ev.isTask && ev.done ? "line-through" : "none" }}>
-                          {timed && <span style={{ color: T.textMut, marginRight: 4, fontVariantNumeric: "tabular-nums" }}>{eventTimeLabel(ev)}</span>}
-                          {ev.summary}
-                        </span>
-                      </div>
-                    );
-                  })}
-                  {overflow > 0 && <div style={{ fontSize: 11, fontWeight: 500, color: T.textMut, paddingLeft: 4 }}>+{overflow} autre{overflow > 1 ? "s" : ""}</div>}
+                  {shown.map((ev) => (
+                    <div key={ev.id} title={ev.summary} onClick={(e) => { e.stopPropagation(); openEdit(ev); }} style={{
+                      display: "flex", alignItems: "center", gap: 4, minWidth: 0, cursor: "pointer",
+                      fontSize: 10, color: ev.done ? T.textMut : eventTextColor(ev), background: eventColor(ev), borderRadius: "var(--radius-field)", padding: "1px 5px",
+                    }}>
+                      {ev.isTask && <TaskCircle done={ev.done} onToggle={(e) => { e.stopPropagation(); onToggleDone(ev); }} size={12} />}
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textDecoration: ev.isTask && ev.done ? "line-through" : "none" }}>
+                        {!ev.allDay && !ev.isTask && <span style={{ color: T.textMut, marginRight: 3 }}>{eventTimeLabel(ev)}</span>}
+                        {ev.summary}
+                      </span>
+                    </div>
+                  ))}
+                  {overflow > 0 && <div style={{ fontSize: 10, color: T.textMut, paddingLeft: 5 }}>+{overflow} autre{overflow > 1 ? "s" : ""}</div>}
                 </div>
               </div>
             );
@@ -2517,12 +2455,12 @@ export default function AgendaPage() {
                       style={{
                         position: "relative", border: "none", cursor: "pointer", fontFamily: "inherit",
                         aspectRatio: "1 / 1", borderRadius: 6, fontSize: 10,
-                        background: isToday ? T.brand : has ? `color-mix(in srgb, ${T.brand} 10%, transparent)` : "transparent",
-                        color: isToday ? T.onSolid : T.text, fontWeight: isToday || has ? 700 : 400,
+                        background: isToday ? T.text : has ? `color-mix(in srgb, ${T.blue} 10%, transparent)` : "transparent",
+                        color: isToday ? T.textInverted : T.text, fontWeight: isToday || has ? 700 : 400,
                         display: "flex", alignItems: "center", justifyContent: "center",
                       }}>
                       {c.getDate()}
-                      {has && !isToday && <span style={{ position: "absolute", bottom: 2, width: 3, height: 3, borderRadius: "50%", background: T.brand }} />}
+                      {has && !isToday && <span style={{ position: "absolute", bottom: 2, width: 3, height: 3, borderRadius: "50%", background: T.blue }} />}
                     </button>
                   );
                 })}
@@ -3693,25 +3631,24 @@ function TaskRowChip({ item, onToggle, onOpen, overdue = false }) {
     <div
       role="button"
       tabIndex={0}
-      className="tao-ag-chip"
       onClick={(e) => { e.stopPropagation(); onOpen(item); }}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(item); } }}
       title={item.summary}
       style={{
         display: "flex", alignItems: "center", gap: 5, width: "100%",
         minWidth: 0, textAlign: "left", boxSizing: "border-box",
-        minHeight: 22, padding: "2px 7px 2px 9px", borderRadius: 6, cursor: "pointer", fontFamily: "inherit",
-        background: bgCol, boxShadow: `inset 3px 0 0 ${barCol}`,
+        padding: "2px 6px", borderRadius: "var(--radius-field)", cursor: "pointer", fontFamily: "inherit",
+        background: bgCol, borderLeft: `2px solid ${barCol}`,
       }}
     >
       {isTask && <TaskCircle done={item.done} onToggle={(e) => { e.stopPropagation(); onToggle(item); }} size={12} />}
       <span style={{
-        fontSize: 11, fontWeight: 600, color: txt, minWidth: 0, flex: 1,
+        fontSize: 10, fontWeight: 600, color: txt, minWidth: 0, flex: 1,
         overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
         textDecoration: item.done ? "line-through" : "none",
       }}>{item.summary}</span>
       {(overdueLbl || timeLbl) && (
-        <span style={{ fontSize: 11, color: txt, opacity: 0.75, flexShrink: 0, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
+        <span style={{ fontSize: 10, color: txt, opacity: 0.8, flexShrink: 0, whiteSpace: "nowrap" }}>
           {overdueLbl || timeLbl}
         </span>
       )}

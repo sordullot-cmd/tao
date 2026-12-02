@@ -1576,7 +1576,12 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
               concurrentes : le doigt ne saurait pas laquelle il fait bouger, et
               la barre d'onglets masquerait la fin de la liste sans qu'on puisse
               l'atteindre. */}
-          <div className="tao-trades-scroll" style={{overflowX:isMobile?"visible":"auto",overflowY:isMobile?"visible":"auto",overscrollBehavior:"contain",flex:1,minHeight:0}}>
+          {/* Embarqué, le tableau n'a pas de défilement vertical propre : c'est
+              la page qui défile. Le `contain` vertical (contre le « scroll à
+              l'infini » du mode pleine page, cf. globals.css) y bloquait la
+              molette — le tableau défilant en X, Chromium y accroche aussi le
+              geste vertical, et `contain` l'empêchait de remonter à la page. */}
+          <div className="tao-trades-scroll" style={{overflowX:isMobile?"visible":"auto",overflowY:isMobile?"visible":"auto",overscrollBehaviorX:"contain",overscrollBehaviorY:embedded?"auto":"contain",flex:1,minHeight:0}}>
             {/* `table-layout: fixed` : sans lui, chaque colonne s'élargissait à la
                 taille de son contenu (`max-content`), et l'écart entre deux
                 intitulés changeait d'une colonne à l'autre — et d'un filtre à

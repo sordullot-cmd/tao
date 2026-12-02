@@ -1659,6 +1659,7 @@ function WrapPanel({ today, entry, checks, journal, onJournal, onOpenStep, onGra
               placeholder={t("day.journalPlaceholder")}
               value={journal}
               onChange={onJournal}
+              tabIndent
               height={220}
               micSize={30}
               textareaStyle={{ border: "none", borderRadius: 0, padding: "4px 0 8px", ...TYPE.body, color: T.text, resize: "vertical", background: "transparent" }}

@@ -22,7 +22,21 @@ type Props = {
   /** Classe CSS éventuelle sur le textarea */
   className?: string;
   lang?: string;
+  /** Tab insère une tabulation au lieu de passer au champ suivant. */
+  tabIndent?: boolean;
 };
+
+/* Une vraie tabulation plutôt que huit espaces : Retour arrière l'efface
+   d'un seul coup, sans avoir à reconnaître un bloc d'espaces comme le fait
+   l'éditeur de la page Notes. `insertText` garde le geste dans l'historique
+   du champ — Ctrl+Z le défait comme une frappe ; l'écriture directe n'est
+   qu'un repli pour les moteurs qui ne l'acceptent plus. */
+function insertTab(ta: HTMLTextAreaElement, onChange: (next: string) => void) {
+  if (document.execCommand?.("insertText", false, "\t")) return;
+  const { selectionStart: s, selectionEnd: e, value } = ta;
+  onChange(value.slice(0, s) + "\t" + value.slice(e));
+  requestAnimationFrame(() => { ta.selectionStart = ta.selectionEnd = s + 1; });
+}
 
 /**
  * Textarea avec :
@@ -41,6 +55,7 @@ export default function DictatableTextarea({
   micStyle,
   className,
   lang = "fr",
+  tabIndent = false,
 }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null);
 
@@ -60,7 +75,14 @@ export default function DictatableTextarea({
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onKeyDown={tabIndent ? (e) => {
+          // Maj+Tab garde son rôle : c'est la sortie clavier du champ.
+          if (e.key !== "Tab" || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+          e.preventDefault();
+          insertTab(e.currentTarget, onChange);
+        } : undefined}
         style={{
+          tabSize: 6,
           width: "100%",
           height,
           resize: "none",
