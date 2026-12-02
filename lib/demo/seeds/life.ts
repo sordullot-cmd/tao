@@ -212,7 +212,9 @@ const goals = [
     rpgStep: "step_demo_t4",
   },
   {
-    ...goalBase, ...created(-120),
+    // -119 et non -120 : l'id est l'horodatage de création, deux objectifs
+    // créés le même jour se marcheraient dessus (clé React en double).
+    ...goalBase, ...created(-119),
     label: "Win rate au-dessus de 55 %", horizon: "month", category: "trading",
     autoType: "winrate", target: 55, rpgCategory: CAT_TRADING, rpgXp: 150,
   },

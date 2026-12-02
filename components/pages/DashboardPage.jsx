@@ -8,6 +8,7 @@ import { t, useLang } from "@/lib/i18n";
 import { fmt, fmtInt, fmtCompact } from "@/lib/ui/format";
 import { byMostRecent } from "@/lib/tradeOrder";
 import { periodRange } from "@/lib/ui/period";
+import { cumulativeByTrade } from "@/lib/ui/pnlCurve";
 import { Skeleton, SkeletonCard, SkeletonList, SkeletonStats, SkeletonToolbar, SkeletonScreen, showSkeleton } from "@/components/ui/Skeleton";
 import { useApp } from "@/lib/contexts/AppContext";
 import {
@@ -177,7 +178,7 @@ export default function DashboardPage({ trades = [], pnlTrades = null, allTrades
   const [tooltipPos, setTooltipPos] = React.useState({ x: 0, y: 0 });
   // La période sélectionnée borne ensemble le P&L, ses KPI et sa courbe.
   const PERIODS = [
-    { id: "1S" }, { id: "1M" }, { id: "3M" }, { id: "6M" }, { id: "1A" }, { id: "Tout" },
+    { id: "1J" }, { id: "1S" }, { id: "1M" }, { id: "3M" }, { id: "6M" }, { id: "1A" }, { id: "Tout" },
   ];
   const [period, setPeriod] = React.useState("Tout");
   // Largeur réelle de la zone de graphique. La trame de points qui remplit
@@ -503,10 +504,19 @@ export default function DashboardPage({ trades = [], pnlTrades = null, allTrades
     ].join("-");
     pnlCurve.push({ cum: 0, pnl: 0, count: 0, date: anchorDate });
   }
-  sortedDates.forEach(date=>{
-    cum += dailyPnL[date];
-    pnlCurve.push({cum, pnl:dailyPnL[date], count:dailyCount[date] || 0, date});
-  });
+  /* Sur une journée, un point par jour n'en ferait qu'un : la séance se trace
+     trade par trade, comme la courbe d'un compte. Au-delà, la maille reste le
+     jour — ce graphe-là compare des séances entre elles. */
+  if (period === "1J") {
+    cumulativeByTrade(curveTrades).forEach(p => {
+      pnlCurve.push({ cum: p.cum, pnl: p.delta, count: 1, date: p.date, label: p.label });
+    });
+  } else {
+    sortedDates.forEach(date=>{
+      cum += dailyPnL[date];
+      pnlCurve.push({cum, pnl:dailyPnL[date], count:dailyCount[date] || 0, date});
+    });
+  }
 
   // Symbol stats
   const symbolStats = {};
@@ -829,9 +839,10 @@ export default function DashboardPage({ trades = [], pnlTrades = null, allTrades
                     const topPct = (yFor(p.cum) / H) * 100;
                     const flip = leftPct > 60;
                     const d = new Date(p.date);
-                    const label = isNaN(d.getTime())
+                    // Les points d'une journée portent leur heure : deux trades du même jour.
+                    const label = p.label || (isNaN(d.getTime())
                       ? p.date
-                      : d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+                      : d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }));
                     return (
                       <div style={{
                         position:"absolute",

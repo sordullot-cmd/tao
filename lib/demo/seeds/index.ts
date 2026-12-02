@@ -6,8 +6,12 @@
 
 import { personalSeeds } from "./personal";
 import { lifeSeeds } from "./life";
+import { financeSeeds } from "./finance";
+import { tradingSeeds } from "./trading";
 
 export const DEMO_SEEDS: Record<string, unknown> = {
   ...personalSeeds,
   ...lifeSeeds,
+  ...financeSeeds,
+  ...tradingSeeds,
 };

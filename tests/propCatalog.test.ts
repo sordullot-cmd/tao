@@ -138,8 +138,8 @@ describe("options à l'achat et familles", () => {
     const noDll = expandOptions(WITH_OPTIONS).find((p) => p.id === "fake-no-dll")!;
     expect(programPhase(noDll, noDll.sizes[0], "funded")?.dailyLoss).toBeNull();
     expect(programPhase(noDll, noDll.sizes[0], "funded")?.dailyLossKind).toBeUndefined();
-    // L'évaluation n'en disait rien : elle reste « non publiée », pas « aucune ».
-    expect(programPhase(noDll, noDll.sizes[0], "eval")?.dailyLoss).toBeUndefined();
+    // L'évaluation n'en disait rien : la complétion la dit « aucune ».
+    expect(programPhase(noDll, noDll.sizes[0], "eval")?.dailyLoss).toBeNull();
   });
 
   it("porte le drawdown choisi dans les deux phases", () => {
@@ -200,5 +200,41 @@ describe("options à l'achat et familles", () => {
         if (c.families?.[tab.id]) expect(tab.members.length).toBeGreaterThan(1);
       }
     }
+  });
+});
+
+describe("complétion du catalogue", () => {
+  it("ne laisse aucune phase sans drawdown, type, perte journalière, jours minimum ni consistance", () => {
+    const trous: string[] = [];
+    for (const c of FIRM_CATALOGS) for (const p of c.programs) for (const ph of programPhases(p)) for (const s of p.sizes) {
+      const r = programPhase(p, s, ph) as Record<string, unknown> | null;
+      const champs = ["maxDD", "ddKind", "dailyLoss", "minDays", "consistencyPct", ...(ph === "eval" ? ["target"] : [])];
+      for (const k of champs) if (r?.[k] === undefined) trous.push(`${c.brand}:${p.id} ${s.size} ${ph} ${k}`);
+    }
+    expect(trous).toEqual([]);
+  });
+
+  it("garde le drawdown intraday d'un programme intraday, et l'EOD d'un EOD", () => {
+    const intraday = findProgram("apex:intraday")!.program;
+    const eod = findProgram("apex:eod")!.program;
+    for (const ph of ["eval", "funded"] as const) {
+      expect(programPhase(intraday, intraday.sizes[0], ph)?.ddKind).toBe("intraday");
+      expect(programPhase(eod, eod.sizes[0], ph)?.ddKind).toBe("eod");
+    }
+    expect(resolveProgramRules("apex:intraday", intraday.sizes[0].size, "eval")?.intraday).toBe(true);
+    expect(resolveProgramRules("apex:eod", eod.sizes[0].size, "eval")?.intraday).toBe(false);
+  });
+
+  it("reprend en financé les limites que l'évaluation publie", () => {
+    const miami = findProgram("tradeify:miami")!.program;
+    const ev = programPhase(miami, miami.sizes[0], "eval")!;
+    const fu = programPhase(miami, miami.sizes[0], "funded")!;
+    expect(fu.maxDD).toBe(ev.maxDD);
+    expect(fu.dailyLoss).toBe(ev.dailyLoss);
+  });
+
+  it("n'écrase jamais une valeur lue chez la firme", () => {
+    const combine = findProgram("topstep:combine")!.program;
+    expect(programPhase(combine, combine.sizes[0], "eval")?.minDays).toBe(2);
   });
 });

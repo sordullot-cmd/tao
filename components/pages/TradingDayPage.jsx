@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { T, HAIRLINE, FIELD_BG } from "@/lib/ui/tokens";
 import { TYPE, TABULAR } from "@/lib/ui/type";
-import { t, useLang } from "@/lib/i18n";
+import { t, getLang, useLang } from "@/lib/i18n";
 import { fmt } from "@/lib/ui/format";
 import { getLocalDateString } from "@/lib/dateUtils";
 import { useCloudState } from "@/lib/hooks/useCloudState";
@@ -55,12 +55,14 @@ import {
   unapplyTaskList,
 } from "@/lib/tradingDay";
 import { GOAL_GROUPS, GOAL_OPS, GOAL_PERIODS, GOAL_TYPES, OP_SYMBOL, evaluateGoal, goalProgress, metricOf, opOf, periodOf, validValue } from "@/lib/sessionGoals";
-import { CARD, CELL_TITLE, SPLIT, SPLIT_CELL } from "@/components/ui/da";
+import { CARD, CELL_TITLE, PeriodPills, SPLIT, SPLIT_CELL, StepperPill } from "@/components/ui/da";
 import { CheckBox, Field, Input, Modal, PillButton, Select } from "@/components/ui/form";
 import Popover from "@/components/ui/Popover";
 import TradesPage from "@/components/pages/TradesPage";
 import { PreviewSheet, PreviewLine } from "@/components/modals/AccountModals";
 import DictatableTextarea from "@/components/MicDictateButton";
+import WeekReview, { WeekObjectivesStrip, useWeekReviewTime } from "@/components/pages/WeekReview";
+import { shiftWeek, weekKeyOf } from "@/lib/tradingWeek";
 
 /* ---------------------------------------------------------------------------
    Page « Journée » — premier onglet de « Trades ».
@@ -153,7 +155,10 @@ export function useTradingDay(trades = []) {
     if (e.type === "note") setNoteEdits(prev => ({ ...prev, [e.tradeId]: e.text }));
     else if (e.type === "emotions") setEmotions(e.emotions);
   }, []);
-  const recapState = { notes: tradeNotes, checklist, emotions, ratings, analysis };
+  const recapState = React.useMemo(
+    () => ({ notes: tradeNotes, checklist, emotions, ratings, analysis }),
+    [tradeNotes, checklist, emotions, ratings, analysis],
+  );
 
   const rawDayTrades = React.useMemo(() => tradesOfDay(trades, today), [trades, today]);
   const dayTrades = React.useMemo(() => mergeExecutions(rawDayTrades), [rawDayTrades]);
@@ -241,7 +246,7 @@ export function useTradingDay(trades = []) {
     today, rawStore, setRawStore, store, update, entry,
     routineStore, updateRoutine, routineChecks, setRoutineChecks, taskIds, taskLists, openTaskLists, tasksDone,
     recapState, onRecapChange, rawDayTrades, dayTrades, summary, recapped, toRecap,
-    notes, filedNotes, setNotes, applied, goals, goalTrades,
+    notes, filedNotes, setNotes, sessionNotes, applied, goals, goalTrades,
     disciplineOk, recapOk, wrapOk, steps,
   };
 }
@@ -253,9 +258,43 @@ export default function TradingDayPage({ trades = [], strategies = [], accounts 
     today, rawStore, setRawStore, store, update, entry,
     routineStore, updateRoutine, routineChecks, setRoutineChecks, taskIds, taskLists, tasksDone,
     onRecapChange, rawDayTrades, dayTrades, summary, recapped, toRecap,
-    notes, setNotes, applied, goals, goalTrades,
+    notes, setNotes, sessionNotes, recapState, applied, goals, goalTrades,
     disciplineOk, recapOk, wrapOk, steps,
   } = useTradingDay(trades);
+
+  /* Fermé pour le week-end, le marché n'a plus de journée à proposer : la
+     page passe d'elle-même au bilan de la semaine, et revient à la journée
+     à la réouverture du dimanche soir. Le choix fait à la main l'emporte
+     tant que la page est ouverte — on peut vouloir relire sa semaine un
+     mercredi, ou finir sa journée de vendredi après la cloche. */
+  const reviewTime = useWeekReviewTime();
+  const [chosenView, setChosenView] = React.useState(null);
+  const view = chosenView ?? (reviewTime ? "week" : "day");
+  const thisWeek = weekKeyOf(today);
+  const [weekKey, setWeekKey] = React.useState(thisWeek);
+  const viewBar = (
+    <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+      <PeriodPills
+        track
+        value={view}
+        onChange={setChosenView}
+        options={[{ id: "day", label: t("week.viewDay") }, { id: "week", label: t("week.viewWeek") }]}
+      />
+      {view === "week" && (
+        <StepperPill
+          label={weekKey === thisWeek ? t("week.thisWeek") : weekKey === shiftWeek(thisWeek, -1) ? t("week.lastWeek") : `${t("week.weekOfShort")} ${new Date(`${weekKey}T12:00:00`).toLocaleDateString(getLang() === "en" ? "en-US" : "fr-FR", { day: "numeric", month: "short" })}`}
+          prevLabel={t("week.prevWeek")}
+          nextLabel={t("week.nextWeekNav")}
+          onPrev={() => setWeekKey(k => shiftWeek(k, -1))}
+          onNext={() => setWeekKey(k => shiftWeek(k, 1))}
+          nextDisabled={weekKey >= thisWeek}
+        />
+      )}
+      {view === "week" && reviewTime && chosenView == null && (
+        <span style={{ ...TYPE.label, color: T.textSub }}>{t("week.marketClosed")}</span>
+      )}
+    </div>
+  );
 
   /* Le journal du jour est UNE note, marquée `dayJournal`, réécrite à chaque
      frappe : plus de bouton à penser à cliquer. `useCloudState` écrit en local
@@ -383,8 +422,26 @@ export default function TradingDayPage({ trades = [], strategies = [], accounts 
   ];
   const panel = panels[openStep];
 
+  if (view === "week") {
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: 16, fontFamily: "var(--font-sans)" }} className="anim-1">
+        {viewBar}
+        <WeekReview
+          trades={trades}
+          weekKey={weekKey}
+          dayStore={store}
+          notes={notes}
+          sessionNotes={sessionNotes}
+          recapState={recapState}
+        />
+      </div>
+    );
+  }
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16, fontFamily: "var(--font-sans)" }} className="anim-1">
+      {viewBar}
+      <WeekObjectivesStrip onOpenWeek={() => { setWeekKey(thisWeek); setChosenView("week"); }} />
       {/* La découpe du bandeau de la page d'un compte — une seule pièce
           coupée par des filets plutôt que quatre cartes —, mais tout sur le
           blanc : les étapes d'abord, qu'on vient faire, le bilan en dernier,

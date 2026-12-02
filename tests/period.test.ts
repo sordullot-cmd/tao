@@ -23,6 +23,12 @@ const range = (id: string, offset: number, today: Date) => {
 const AOUT_14 = new Date(2026, 7, 14); // vendredi 14 août 2026
 
 describe("periodRange", () => {
+  it("réduit « 1 jour » à la seule journée, et recule d'un jour par cran", () => {
+    expect(range("1J", 0, AOUT_14)).toEqual({ start: "2026-08-14", end: "2026-08-14" });
+    // Le 1er du mois, la veille tombe dans le mois d'avant.
+    expect(range("1J", 1, new Date(2026, 8, 1))).toEqual({ start: "2026-08-31", end: "2026-08-31" });
+  });
+
   it("fait commencer « 1 mois » au 1er du mois courant", () => {
     expect(range("1M", 0, AOUT_14)).toEqual({ start: "2026-08-01", end: "2026-08-14" });
   });

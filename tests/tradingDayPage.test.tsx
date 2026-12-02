@@ -42,6 +42,13 @@ vi.mock("@/components/pages/TradesPage", () => ({
   ),
 }));
 
+/* La page bascule sur le bilan de la semaine pendant la fermeture du
+   week-end : épinglée en semaine, la suite ne dépend pas du jour où elle tourne. */
+vi.mock("@/lib/tradingWeek", async (orig) => ({
+  ...(await orig<typeof import("@/lib/tradingWeek")>()),
+  isWeekReviewTime: () => false,
+}));
+
 import TradingDayPage, { DayFlowSummary } from "@/components/pages/TradingDayPage";
 
 const DAY = getLocalDateString();

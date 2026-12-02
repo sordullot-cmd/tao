@@ -12,7 +12,7 @@ import { parseAccountSize, deleteTradingAccount, passAccountToFunded } from "@/l
 import { resolvePlatformIcon } from "@/lib/brokers/platforms";
 import {
   CARD, BackLink,
-  PeriodPills, windowSeries,
+  PeriodPills, PERIODS, windowSeries,
   PnlChart, msOf, TableFilter,
 } from "@/components/ui/da";
 import { pnlCurve } from "@/lib/ui/pnlCurve";
@@ -64,6 +64,11 @@ const fmtNoCents = (n) => {
 /* Les dérivations des colonnes de trades (durée, session, jour, frais, lots,
    clés de stratégie) vivent avec la liste elle-même, dans
    components/ui/tradesList.jsx — une seule source pour toutes les pages. */
+
+/* La séance seule en tête : sur un compte de prop firm, c'est elle que la
+   limite de perte journalière surveille. Hors de `PERIODS` partagé — budget et
+   trésorerie n'ont rien à lire sur une journée. */
+const CURVE_PERIODS = [{ id: "1J" }, ...PERIODS];
 
 export default function AccountDetailPage({ accountsLoading = false, accountId, accounts = [], firms = [], trades = [], setPage, setSelectedAccountDetailId, setAccounts, archivedMeta = {}, setArchivedMeta }) {
   useLang();
@@ -322,10 +327,21 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
     };
   }, [accountTrades]);
 
-  /* Courbe du compte puis fenêtre 1S/1M/3M/6M/1A. La maille est la MÊME partout
+  /* Courbe du compte puis fenêtre 1J/1S/1M/3M/6M/1A. La maille est la MÊME partout
      — un point par trade, l'année comme la semaine (cf. lib/ui/pnlCurve) : seule
      la profondeur change d'une pastille à l'autre, pas la nature du tracé. */
-  const curve = React.useMemo(() => windowSeries(fullCurve, period, p => p.date), [fullCurve, period]);
+  const curve = React.useMemo(() => {
+    const windowed = windowSeries(fullCurve, period, p => p.date);
+    if (period !== "1J" || windowed.length === 0) return windowed;
+    /* La journée part de la clôture de la veille : sans ce point d'ouverture,
+       une séance à un seul trade n'avait qu'un point — rien à tracer — et le
+       delta du héros oubliait le premier trade du jour. */
+    const before = fullCurve[fullCurve.indexOf(windowed[0]) - 1];
+    const day = String(windowed[0].date).slice(0, 10);
+    const [y, m, d] = day.split("-").map(Number);
+    const label = new Date(y, m - 1, d).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+    return [{ date: `${day}T00:00:00`, cum: before ? before.cum : 0, label, delta: 0 }, ...windowed];
+  }, [fullCurve, period]);
 
   /* ─── Contrat du compte : objectifs de passage, puis retraits ───────────
      Le magasin est générique (`useCloudState`) et PARTAGÉ avec la liste des
@@ -743,7 +759,7 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
             <span style={{ display: "inline-flex", alignItems: "center", gap: 6, ...TYPE.callout, color: T.text, whiteSpace: "nowrap" }}>
               Courbe du compte
             </span>
-            <PeriodPills value={period} onChange={setPeriod} />
+            <PeriodPills value={period} onChange={setPeriod} options={CURVE_PERIODS} />
           </div>
 
           {/* Chiffre héros + variation sur la période affichée. */}

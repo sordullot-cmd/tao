@@ -44,10 +44,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
        aucun appel à Supabase — la session réelle éventuellement présente dans
        le storage ne doit pas se mêler aux données inventées. */
     if (isDemoMode()) {
-      seedDemoStores();
-      setUser(DEMO_USER);
-      setLoading(false);
-      return;
+      // Le jeu de départ doit être posé AVANT que les pages lisent leur clé.
+      let off = false;
+      seedDemoStores().finally(() => {
+        if (off) return;
+        setUser(DEMO_USER);
+        setLoading(false);
+      });
+      return () => { off = true; };
     }
     let cancelled = false;
     const getSession = async () => {

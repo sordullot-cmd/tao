@@ -142,8 +142,11 @@ export default function LoginPage() {
 
     try {
       if (isLogin && isDemoCredentials(email, password)) {
-        enterDemo();
-        router.push("/dashboard");
+        await enterDemo();
+        // Rechargement complet et non `router.push` : le fournisseur d'auth a
+        // déjà conclu « pas d'utilisateur » au montage, il ne relirait pas le
+        // drapeau démo, et la coquille renverrait aussitôt vers /login.
+        window.location.href = "/dashboard";
         return;
       }
       if (isLogin) {
@@ -275,7 +278,7 @@ export default function LoginPage() {
             Compte démo (local) : <strong>{DEMO_CREDENTIALS.email}</strong> / <strong>{DEMO_CREDENTIALS.password}</strong>
             {" · "}
             <button type="button"
-              onClick={() => { enterDemo(); router.push("/dashboard"); }}
+              onClick={async () => { await enterDemo(); window.location.href = "/dashboard"; }}
               style={{ border: "none", background: "none", padding: 0, cursor: "pointer", font: "inherit", fontWeight: 600, color: "var(--color-text, #0D0D0D)", textDecoration: "underline" }}>
               Entrer
             </button>

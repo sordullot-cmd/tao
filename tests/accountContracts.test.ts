@@ -545,3 +545,30 @@ describe("vue d'ensemble des payouts", () => {
     expect(map.has("e1")).toBe(false);
   });
 });
+
+describe("drawdown intraday", () => {
+  const rules = { ...resolveAccountRules(null, 50_000), intraday: true };
+  const obj = resolveObjectives(normalizeContract({ consistencyPct: 0 }), rules);
+
+  it("monte le plancher avec le plus haut en séance, pas à la clôture", () => {
+    // +1 500 puis −1 500 dans la même séance : l'EOD n'a rien vu monter, l'intraday si.
+    const trades = [tr("2026-09-01", 1_500, "10:00"), tr("2026-09-01", -1_500, "11:00")];
+    const eod = evalProgress(trades, resolveObjectives(normalizeContract({ consistencyPct: 0 }), resolveAccountRules(null, 50_000)), { today: "2026-09-01" });
+    const intra = evalProgress(trades, obj, { today: "2026-09-01" });
+    expect(obj.intraday).toBe(true);
+    expect(eod.floor).toBe(-2_000);
+    expect(intra.floor).toBe(-500);
+    expect(intra.ddLeft).toBe(500);
+  });
+
+  it("fait tomber le compte sur un pic rendu en séance", () => {
+    const p = evalProgress([tr("2026-09-01", 2_000, "10:00"), tr("2026-09-01", -2_000, "11:00")], obj, { today: "2026-09-05" });
+    expect(p.breached).toBe(true);
+    expect(p.failReason).toBe("drawdown");
+  });
+
+  it("repasse en statique quand le compte le demande", () => {
+    const statique = resolveObjectives(normalizeContract({ trailing: false }), rules);
+    expect(statique.intraday).toBe(false);
+  });
+});

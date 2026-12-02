@@ -17,6 +17,9 @@
  *   6M   idem sur six ;
  *   1A   du 1er janvier de l'année courante à aujourd'hui.
  *
+ * 1J est la journée seule, bornes confondues — la séance qu'on vient de
+ * trader. Reculer d'un cran donne la veille.
+ *
  * 1S commence le lundi de la semaine civile. Les jours sont des bornes de
  * calendrier, comme le 1er du mois et le 1er janvier : un changement de jour
  * ne doit pas déplacer la fenêtre de 24 heures.
@@ -51,6 +54,11 @@ const atMidnight = (d: Date): Date => new Date(d.getFullYear(), d.getMonth(), d.
  */
 export function periodRange(id: string, offset = 0, today: Date = new Date()): PeriodRange | null {
   const now = atMidnight(today);
+
+  if (id === "1J") {
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
+    return { start: day, end: day };
+  }
 
   if (id === "1S") {
     const daysSinceMonday = (now.getDay() + 6) % 7;

@@ -20,10 +20,10 @@
  */
 
 import type { User } from "@supabase/supabase-js";
-import { DEMO_SEEDS } from "@/lib/demo/seeds";
 
 const MODE_KEY = "tao_demo_mode";
 const DEMO_PREFIX = "demo:";
+const STORE_KEY = "tao_demo_gcal";
 
 export const DEMO_CREDENTIALS = { email: "demo@tao.local", password: "demo1234" };
 
@@ -48,9 +48,44 @@ export function demoKey(storageKey: string): string {
   return isDemoMode() ? DEMO_PREFIX + storageKey : storageKey;
 }
 
-/** Pose le jeu de départ sans écraser ce qui a déjà été modifié en démo. */
-export function seedDemoStores() {
+/* Cloison du localStorage. Plusieurs pages lisent et écrivent leurs clés
+   `tao_*` directement, sans passer par `useCloudState` : en démo, elles
+   afficheraient les vraies données du navigateur — ou pire, y écriraient des
+   stratégies et des notes inventées. Plutôt que de corriger chaque page, on
+   redirige à la source toute clé de l'app vers son double `demo:`.
+   Restent hors cloison : les clés déjà préfixées, celles du mode démo
+   lui-même, et tout ce qui n'est pas à l'app (session Supabase, thème…).
+   `key()`/`length` ne sont pas réécrits : une page qui BALAIE les clés voit les
+   vraies noms, et ne trouve donc rien — un vide plutôt qu'une fuite. */
+const APP_KEY = /^(tao[_-]|apex_|tr4de)/;
+const OUTSIDE = new Set([MODE_KEY, "tao_demo_gcal"]);
+
+function partition() {
+  const proto = Storage.prototype as Storage & { __taoDemo?: boolean };
+  if (proto.__taoDemo) return;
+  proto.__taoDemo = true;
+  const wrap = (k: string) => (APP_KEY.test(k) && !OUTSIDE.has(k) ? DEMO_PREFIX + k : k);
+  const { getItem, setItem, removeItem } = proto;
+  proto.getItem = function (k: string) { return getItem.call(this, wrap(String(k))); };
+  proto.setItem = function (k: string, v: string) { return setItem.call(this, wrap(String(k)), v); };
+  proto.removeItem = function (k: string) { return removeItem.call(this, wrap(String(k))); };
+}
+
+// Posée dès le chargement du module — devDemo est importé par useCloudState
+// et le fournisseur d'auth, donc avant toute page.
+if (isDemoMode()) partition();
+/* Hors démo, on balaie les restes : quelques écritures différées (synchro
+   débouncée, sauvegarde à la fermeture) partent encore APRÈS la sortie, et
+   rouvriraient la démo suivante sur un état à moitié modifié. */
+else if (demoAllowed() && typeof window !== "undefined") purgeDemoKeys();
+
+/** Pose le jeu de départ sans écraser ce qui a déjà été modifié en démo.
+ *  Import dynamique : le jeu (des centaines d'opérations bancaires générées)
+ *  n'a rien à faire dans le bundle principal, et hors démo on ne le charge
+ *  jamais. Il casse aussi les boucles d'import seeds → lib → useCloudState. */
+export async function seedDemoStores() {
   if (!isDemoMode()) return;
+  const { DEMO_SEEDS } = await import("@/lib/demo/seeds");
   for (const [key, value] of Object.entries(DEMO_SEEDS)) {
     try {
       if (localStorage.getItem(DEMO_PREFIX + key) == null) {
@@ -60,22 +95,27 @@ export function seedDemoStores() {
   }
 }
 
-export function enterDemo() {
+export async function enterDemo() {
   if (!demoAllowed()) return;
   try { localStorage.setItem(MODE_KEY, "1"); } catch {}
-  seedDemoStores();
+  partition();
+  await seedDemoStores();
 }
 
-/** Sortie : on efface la démo entière, pour repartir propre la prochaine fois. */
-export function exitDemo() {
+function purgeDemoKeys() {
   try {
-    localStorage.removeItem(MODE_KEY);
     localStorage.removeItem(STORE_KEY);
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
       if (k && k.startsWith(DEMO_PREFIX)) localStorage.removeItem(k);
     }
   } catch {}
+}
+
+/** Sortie : on efface la démo entière, pour repartir propre la prochaine fois. */
+export function exitDemo() {
+  try { localStorage.removeItem(MODE_KEY); } catch {}
+  purgeDemoKeys();
 }
 
 export const DEMO_USER = {
@@ -88,7 +128,6 @@ export const DEMO_USER = {
   created_at: new Date(0).toISOString(),
 } as unknown as User;
 
-const STORE_KEY = "tao_demo_gcal";
 
 export const DEMO_CALENDARS = [
   { id: "primary", title: "Perso", description: "", color: null, primary: true, readOnly: false, timeZone: null },
