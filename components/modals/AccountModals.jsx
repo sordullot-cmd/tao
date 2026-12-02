@@ -18,7 +18,7 @@
 
 import React from "react";
 import ReactDOM from "react-dom";
-import { X, Trash2, Lock, Check, Link2, ArrowRight } from "lucide-react";
+import { X, Trash2, Lock } from "lucide-react";
 import { T, FIELD_BG, HAIRLINE } from "@/lib/ui/tokens";
 import { backdropDismiss } from "@/lib/hooks/useBackdropDismiss";
 import { useEscapeDismiss } from "@/lib/hooks/useEscapeDismiss";
@@ -48,6 +48,11 @@ import {
   updateTradingAccount,
   writeFirmHeroMode,
 } from "@/lib/propFirms";
+import { firmCatalog, findProgram, programKey, programPhase, programPhases, programSize } from "@/lib/propCatalog";
+import { CONTRACTS_KEY, CONTRACTS_CLOUD_KEY, FAILED_TYPE, contractOf, normalizeStore, withContract } from "@/lib/accountContracts";
+import { useCloudState } from "@/lib/hooks/useCloudState";
+import { getLocalDateString } from "@/lib/dateUtils";
+import { getCurrencySymbol } from "@/lib/userPrefs";
 
 /** « Eval · 50k » — type du compte, suivi de sa taille quand elle existe. */
 function accountTypeSizeLabel(acc) {
@@ -605,279 +610,6 @@ export function PropFirmModal({ firm = null, accounts = [], userId, onClose, onS
   );
 }
 
-/* ────────── Rattachement de comptes EXISTANTS à une firme ────────── */
-
-/**
- * Rattache à une firme des comptes qui existent déjà — elle n'en crée aucun.
- *
- * C'est le pendant de la création en lot (page de la firme, « Ajouter des
- * comptes ») : un compte saisi avant sa firme, ou créé hors firme, n'avait qu'un
- * seul chemin de rattachement — la modale du compte, un compte à la fois, à
- * condition de savoir que le champ « Firme » s'y trouve. Ici on part de la
- * firme, c'est-à-dire du sens dans lequel la question se pose.
- *
- * Les comptes d'une AUTRE firme sont proposés aussi : déplacer un compte est le
- * même geste que le rattacher. L'origine est affichée sur la ligne et le
- * déplacement récapitulé avant validation, pour qu'il ne soit jamais implicite.
- *
- * @param {object}    props.firm       Firme d'accueil.
- * @param {Array}     props.accounts   Comptes actifs de l'utilisateur (archivés exclus).
- * @param {Array=}    props.firms      Sert à nommer la firme d'origine d'un compte.
- * @param {Function}  props.onClose
- * @param {Function=} props.onAttached Reçoit { updated: [comptes patchés] }.
- */
-export function AttachAccountsModal({ firm, accounts = [], firms = [], onClose, onAttached }) {
-  useLang();
-  const [picked, setPicked] = React.useState(() => new Set());
-  const [query, setQuery] = React.useState("");
-  const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState("");
-
-  const candidates = React.useMemo(
-    () => (accounts || []).filter((a) => a && a.firm_id !== firm.id),
-    [accounts, firm.id]
-  );
-
-  const q = query.trim().toLowerCase();
-  const shown = q
-    ? candidates.filter((a) => `${a.name || ""} ${accountTypeSizeLabel(a)}`.toLowerCase().includes(q))
-    : candidates;
-
-  const firmNameOf = (id) => firms.find((f) => f.id === id)?.name || "";
-  const movedCount = candidates.filter((a) => picked.has(a.id) && a.firm_id).length;
-
-  const toggle = (id) => {
-    setPicked((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
-  };
-
-  const submit = async () => {
-    if (picked.size === 0) return;
-    setBusy(true);
-    setError("");
-    try {
-      /* La plateforme de la firme fait foi : tous les comptes d'une même prop
-         firm passent par le même broker (même règle que la modale du compte).
-         Mais on n'EFFACE pas le broker d'un compte pour une firme dont la
-         plateforme n'est pas réglée : rattacher ne doit pas perdre une donnée
-         déjà saisie. */
-      const brokerName = firm.platform ? platformName(firm.platform) || null : null;
-      const updated = [];
-      for (const acc of candidates.filter((a) => picked.has(a.id))) {
-        const patch = brokerName ? { firm_id: firm.id, broker: brokerName } : { firm_id: firm.id };
-        await updateTradingAccount(acc.id, patch);
-        updated.push({ ...acc, ...patch });
-      }
-      onAttached?.({ updated });
-      onClose?.();
-    } catch (e) {
-      setError(firmErrorLabel(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  /* L'aperçu résume la SÉLECTION, pas la liste : combien de comptes la firme
-     aura après validation, et lesquels arrivent. Dans une liste qui défile, les
-     cases cochées sortent du champ de vision — on ne savait plus ce qu'on
-     s'apprêtait à rattacher sans remonter la liste. Quatre noms au plus : au-delà
-     l'aperçu deviendrait une seconde liste, le reste se compte. */
-  const countLabel = (n) => (n === 1 ? t("firms.oneAccount") : t("firms.nAccounts").replace("{n}", String(n)));
-  const ownedCount = (accounts || []).filter((a) => a && a.firm_id === firm.id).length;
-  const pickedAccounts = candidates.filter((a) => picked.has(a.id));
-  const PREVIEW_MAX = 4;
-  const preview = (
-    <>
-      <LogoTile src={firmLogo(firm)} size={48} name={firm.name} />
-      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
-        <div style={{ ...TYPE.title3, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {firm.name}
-        </div>
-        <div style={{ ...TYPE.label, color: T.textSub }}>
-          {firm.platform ? platformName(firm.platform) || t("firms.badge") : t("firms.badge")}
-        </div>
-      </div>
-      <PreviewRule />
-      <PreviewLine label={t("firms.accountsTitle")}>
-        {countLabel(ownedCount + picked.size)}
-        {picked.size > 0 && <span style={{ color: T.textSub }}>+{picked.size}</span>}
-      </PreviewLine>
-      <PreviewLine label={`+ ${countLabel(picked.size)}`}>
-        {pickedAccounts.length === 0 ? (
-          <span style={{ color: T.textMut, fontWeight: 400 }}>—</span>
-        ) : (
-          <span style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
-            {pickedAccounts.slice(0, PREVIEW_MAX).map((acc) => {
-              const from = acc.firm_id ? firmNameOf(acc.firm_id) : "";
-              return (
-                <span key={acc.id} style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                  <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", flexShrink: 0, background: accountColor(acc) }} />
-                  <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {acc.name || acc.eval_account_size || t("accountsPage.account")}
-                  </span>
-                  {/* Un compte qui quitte une autre firme garde son origine sous
-                      les yeux : le déplacement ne doit jamais passer inaperçu. */}
-                  {from && (
-                    <span style={{ ...TYPE.caption, color: T.textMut, flexShrink: 0, whiteSpace: "nowrap" }}>{from}</span>
-                  )}
-                </span>
-              );
-            })}
-            {pickedAccounts.length > PREVIEW_MAX && (
-              <span style={{ ...TYPE.caption, color: T.textMut }}>+{pickedAccounts.length - PREVIEW_MAX}</span>
-            )}
-          </span>
-        )}
-      </PreviewLine>
-    </>
-  );
-
-  return (
-    <ModalShell
-      title={t("firms.attachTitle")}
-      subtitle={t("firms.attachSub").replace("{name}", firm.name || "")}
-      preview={preview}
-      width={520}
-      onClose={onClose}
-      footer={
-        <>
-          <GhostBtn onClick={onClose}>{t("common.cancel")}</GhostBtn>
-          <PrimaryBtn onClick={submit} disabled={busy || picked.size === 0}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-              <Link2 size={13} strokeWidth={2} />
-              {busy
-                ? t("common.saving")
-                : picked.size === 1
-                  ? t("firms.attachOneCta")
-                  : t("firms.attachNCta").replace("{n}", String(picked.size || 0))}
-            </span>
-          </PrimaryBtn>
-        </>
-      }
-    >
-      <ErrorLine>{error}</ErrorLine>
-
-      {candidates.length === 0 ? (
-        <div style={{ fontSize: 13, color: T.textMut, lineHeight: 1.6 }}>{t("firms.attachNone")}</div>
-      ) : (
-        <>
-          {/* La recherche n'apparaît que quand la liste cesse d'être lisible d'un
-              coup d'œil — même seuil que les autres sélecteurs de l'app. */}
-          {candidates.length > 6 && (
-            <TextInput value={query} onChange={setQuery} placeholder={t("firms.attachSearch")} autoFocus />
-          )}
-
-          <Field label={`${t("firms.accountsTitle")} (${picked.size}/${candidates.length})`} hint={t("firms.attachHint")}>
-            {shown.length === 0 ? (
-              <div style={{ fontSize: 12, color: T.textMut }}>{t("firms.attachNoMatch")}</div>
-            ) : (
-              /* Une seule surface encadrée, des lignes séparées par un filet —
-                 la même présentation que la liste des comptes de la modale
-                 firme, pour que les deux se lisent pareil. */
-              <div
-                className="scroll-thin"
-                style={{
-                  border: `1px solid ${T.border}`, borderRadius: "var(--radius-field)",
-                  overflow: "hidden", background: T.white,
-                  maxHeight: 280, overflowY: "auto",
-                }}
-              >
-                {shown.map((acc, i) => {
-                  const on = picked.has(acc.id);
-                  const from = acc.firm_id ? firmNameOf(acc.firm_id) : "";
-                  return (
-                    /* La ligne ENTIÈRE est le bouton : pas de zone cliquable
-                       contenant un autre bouton — cette imbrication déplace la
-                       cible sous le curseur à l'appui et le clic se perd. */
-                    <button
-                      key={acc.id}
-                      type="button"
-                      role="checkbox"
-                      aria-checked={on}
-                      data-no-press
-                      onClick={() => toggle(acc.id)}
-                      style={{
-                        width: "100%", display: "flex", alignItems: "center", gap: 10,
-                        padding: "8px 10px", minHeight:44, textAlign: "left",
-                        border: "none", borderTop: i === 0 ? "none" : `1px solid ${T.border}`,
-                        /* `backgroundColor`, pas le raccourci `background` : on ne
-                           remplace qu'une couleur, et le raccourci réinitialise
-                           tout le reste du fond au passage. */
-                        backgroundColor: on ? T.accentBg : "transparent",
-                        fontFamily: "inherit", cursor: "pointer",
-                        transition: "background-color var(--dur-fast) var(--ease-out)",
-                      }}
-                      onMouseEnter={(e) => { if (!on) e.currentTarget.style.backgroundColor = T.rowHighlight; }}
-                      onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = on ? T.accentBg : "transparent"; }}
-                    >
-                      <span aria-hidden style={{
-                        width: 16, height: 16, borderRadius: 4, flexShrink: 0,
-                        display: "inline-flex", alignItems: "center", justifyContent: "center",
-                        border: `1px solid ${on ? T.text : T.border2}`,
-                        background: on ? T.text : T.white,
-                        color: T.textInverted,
-                      }}>
-                        {on && <Check size={11} strokeWidth={3} />}
-                      </span>
-                      {/* Même pastille de type que partout ailleurs. */}
-                      <span aria-hidden style={{
-                        width: 8, height: 8, borderRadius: 999, flexShrink: 0,
-                        background: accountColor(acc),
-                      }} />
-                      <span style={{ flex: "1 1 auto", minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
-                        <span style={{
-                          fontSize: 13, fontWeight: 500, color: T.text,
-                          overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-                        }}>
-                          {acc.name || acc.eval_account_size || t("accountsPage.account")}
-                        </span>
-                        <span style={{
-                          fontSize: 11, color: T.textMut, whiteSpace: "nowrap",
-                          overflow: "hidden", textOverflow: "ellipsis",
-                        }}>
-                          {accountTypeSizeLabel(acc)}
-                          {" · "}
-                          {from ? t("firms.attachMoveFrom").replace("{name}", from) : t("firms.attachFree")}
-                        </span>
-                      </span>
-                      {/* Un compte qui change de firme le dit sur sa ligne : la
-                          flèche rend le déplacement lisible avant validation. */}
-                      {on && from && (
-                        <span style={{
-                          display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0,
-                          fontSize: 11, color: T.textSub, whiteSpace: "nowrap",
-                        }}>
-                          <ArrowRight size={11} strokeWidth={2} />
-                          {firm.name}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </Field>
-
-          {movedCount > 0 && (
-            <div style={{
-              display: "flex", alignItems: "flex-start", gap: 8,
-              padding: "10px 12px", borderRadius: "var(--radius-field)",
-              border: `1px solid ${T.border}`, background: T.bg,
-              fontSize: 12, color: T.textSub, lineHeight: 1.5,
-            }}>
-              <ArrowRight size={13} strokeWidth={1.75} style={{ flexShrink: 0, marginTop: 2 }} />
-              <span>{t("firms.attachMoveWarn").replace("{n}", String(movedCount))}</span>
-            </div>
-          )}
-        </>
-      )}
-    </ModalShell>
-  );
-}
-
 /* ─────────────────────── Modale compte ─────────────────────── */
 
 /**
@@ -979,6 +711,29 @@ export function PreviewSheet({ title, subtitle, onClose, footer, preview, childr
    réexportée ici pour les appelants qui la prenaient de ce fichier. */
 export { PreviewLine };
 
+/**
+ * Création d'un compte PERSONNEL, ou modification de n'importe quel compte.
+ *
+ * ── Deux comptes, deux formulaires ───────────────────────────────────────
+ * Depuis l'assistant d'ajout, un compte de prop firm naît d'une OFFRE du
+ * catalogue : une firme (sa marque), un programme, une taille de ce
+ * programme, une phase. La version d'avant proposait encore le formulaire
+ * d'avant l'assistant — firme choisie dans une liste libre, éval / financé /
+ * live / démo pour tout le monde, les tailles génériques — et laissait ainsi
+ * régler un compte Apex en « démo » à une taille qu'Apex ne vend pas, sans
+ * jamais parler du programme, qui est pourtant ce qui donne au compte ses
+ * règles. Ici le compte de prop firm se règle avec les mots de l'assistant ;
+ * le compte personnel garde les siens (type, solde, plateforme).
+ *
+ * ── Ce qu'on ne change plus ──────────────────────────────────────────────
+ * La firme d'un compte de prop firm ne se change pas : un compte FTMO ne
+ * devient pas un compte Apex, on en achète un autre. Elle n'est choisie ici
+ * que pour un compte d'avant les firmes qui n'en a aucune. La plateforme
+ * suit la firme, comme à la création.
+ *
+ * Le programme vit dans le contrat du compte (lib/accountContracts) et non
+ * dans sa ligne : la modale écrit donc aux deux endroits.
+ */
 export function AccountModal({
   account = null,
   firms = [],
@@ -987,18 +742,31 @@ export function AccountModal({
   onClose,
   onSaved,
   onDelete,
-  /* Compte PERSONNEL (live / démo), ouvert depuis l'assistant d'ajout : ni
-     firme ni éval/financé à proposer — ceux-là passent par le parcours prop
-     firm, qui seul connaît les programmes. */
+  /* Création d'un compte PERSONNEL (live / démo), depuis l'assistant d'ajout.
+     Les comptes de prop firm ne se créent que par l'assistant, qui seul
+     connaît les offres. */
   personal = false,
 }) {
   useLang();
   const isEdit = !!account;
+  const initialType = account?.account_type || (personal ? "live" : "eval");
+  /* Un compte de prop firm : rattaché à une firme, ou porteur d'une phase de
+     prop firm même sans firme (compte d'avant le rattachement). */
+  const isProp = !personal && (!!(account?.firm_id || defaultFirmId) || PROP_TYPES.includes(initialType));
+
+  const [contractStore, setContractStore] = useCloudState(CONTRACTS_KEY, CONTRACTS_CLOUD_KEY, {});
+  const contract = isEdit ? contractOf(normalizeStore(contractStore), account.id) : null;
+
   const [name, setName] = React.useState(account?.name || "");
   const [firmId, setFirmId] = React.useState(account?.firm_id || defaultFirmId || "");
-  const [type, setType] = React.useState(account?.account_type || (personal ? "live" : "eval"));
-  // Taille normalisée (eval/funded) et solde initial libre (live/démo) sont
-  // stockés dans la même colonne, mais saisis par deux champs distincts.
+  const [type, setType] = React.useState(initialType);
+  /* `program` : l'id DANS la firme, pas la clé `marque:id` — la marque vient
+     de la firme. Lu une fois : le magasin peut arriver du nuage après le
+     montage, d'où l'effet plus bas tant que l'utilisateur n'y a pas touché. */
+  const [programId, setProgramId] = React.useState(() => findProgram(contract?.program)?.program.id || "");
+  const programTouched = React.useRef(false);
+  /* Taille (prop firm) et solde initial (personnel) partagent la colonne
+     `eval_account_size`, mais se saisissent par deux champs distincts. */
   const isNumericSize = /^\d+(\.\d+)?$/.test(String(account?.eval_account_size || ""));
   const [size, setSize] = React.useState(
     account?.eval_account_size && !isNumericSize ? account.eval_account_size : "50k"
@@ -1013,22 +781,50 @@ export function AccountModal({
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
 
-  /* Un compte rattaché à une firme suit OBLIGATOIREMENT la plateforme de sa
-     firme : tous les comptes d'une même prop firm passent par le même broker.
-     Le champ n'est donc plus modifiable tant qu'une firme est choisie, et la
-     valeur est réalignée à chaque changement de firme (pas seulement quand elle
-     est vide, sinon un compte gardait l'ancienne plateforme en changeant de
-     firme). */
-  const linkedFirm = firms.find((f) => f.id === firmId) || null;
+  const storedProgramKey = contract?.program || null;
   React.useEffect(() => {
-    if (!linkedFirm) return;
-    setPlatform(linkedFirm.platform || "");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [firmId, linkedFirm?.platform]);
+    if (programTouched.current) return;
+    setProgramId(findProgram(storedProgramKey)?.program.id || "");
+  }, [storedProgramKey]);
 
-  /* Un compte en échec garde sa taille : la perdre ici, au simple
-     renommage d'un compte tombé, effacerait le capital de sa page. */
-  const isSized = type === "eval" || type === "funded" || type === "failed";
+  const linkedFirm = firms.find((f) => f.id === firmId) || null;
+  const brand = firmBrandId(linkedFirm);
+  const catalog = firmCatalog(brand);
+  const program = catalog?.programs.find((p) => p.id === programId) || null;
+  /* Les tailles et les phases sont celles du PROGRAMME quand il est connu :
+     ce sont les seules que la firme vend. */
+  const sizes = program ? program.sizes.map((s) => s.size) : ACCOUNT_SIZES;
+  const sizeInProgram = program ? programSize(program, size) : null;
+  const phases = program ? programPhases(program) : ["eval", "funded"];
+  const typeOptions = isProp
+    ? [
+        ...phases.map((ph) => ({ id: ph, label: ph === "funded" ? t("wizard.funded") : t("wizard.evaluation") })),
+        /* « Échec » n'est proposé qu'au compte qui l'est déjà : on n'y entre
+           pas à la main, c'est le plancher touché qui y mène. */
+        ...(account?.account_type === FAILED_TYPE ? [{ id: FAILED_TYPE, label: t("scaling.statusFailed") }] : []),
+      ]
+    : [
+        { id: "live", label: t("addTrade.live") },
+        { id: "demo", label: t("addTrade.demo") },
+      ];
+
+  /* Changer de programme recale la taille sur la sienne au même capital, et
+     la phase sur une qu'il propose (un direct n'a pas d'évaluation). */
+  const pickProgram = (id) => {
+    programTouched.current = true;
+    setProgramId(id);
+    const next = catalog?.programs.find((p) => p.id === id);
+    if (!next) return;
+    const same = programSize(next, size);
+    if (!same) setSize(next.sizes[0]?.size || size);
+    else if (same.size !== size) setSize(same.size);
+    const nextPhases = programPhases(next);
+    if (type !== FAILED_TYPE && !nextPhases.includes(type)) setType(nextPhases[0]);
+  };
+
+  /* La taille montrée comme choisie : celle du programme au même capital
+     (« 50K » stocké d'une ancienne saisie = « 50k » du catalogue). */
+  const shownSize = sizeInProgram?.size || size;
 
   const submit = async () => {
     const trimmed = name.trim();
@@ -1036,19 +832,32 @@ export function AccountModal({
     setBusy(true);
     setError("");
     try {
-      // Rattaché à une firme → la plateforme de la firme fait foi, quoi qu'il y
-      // ait dans l'état local.
+      // Rattaché à une firme → la plateforme de la firme fait foi.
       const effectivePlatform = linkedFirm ? (linkedFirm.platform || "") : platform;
       const brokerName = effectivePlatform ? platformName(effectivePlatform) || null : null;
       const patch = {
         name: trimmed,
         broker: brokerName,
         account_type: type,
-        eval_account_size: isSized ? size || null : balance || null,
-        firm_id: firmId || null,
+        eval_account_size: isProp ? shownSize || null : balance || null,
+        firm_id: isProp ? firmId || null : null,
       };
       if (isEdit) {
         await updateTradingAccount(account.id, patch);
+        if (isProp) {
+          /* Le contrat suit : programme choisi, et un compte passé financé à
+             la main part du jour même — ses compteurs de retrait ne doivent
+             rien à un passé qu'il n'a pas. Rien n'est écrit si rien ne
+             change, pour ne pas créer de contrat vide. */
+          const nextKey = program && brand ? programKey(brand, program.id) : storedProgramKey;
+          const becameFunded = type === "funded" && initialType !== "funded" && !contract?.fundedAt;
+          if (nextKey !== storedProgramKey || becameFunded) {
+            setContractStore((prev) => withContract(normalizeStore(prev), account.id, {
+              program: nextKey,
+              ...(becameFunded ? { fundedAt: getLocalDateString(new Date()) } : {}),
+            }));
+          }
+        }
         onSaved?.({ ...account, ...patch });
       } else {
         onSaved?.(await createTradingAccount(userId, patch));
@@ -1061,12 +870,17 @@ export function AccountModal({
     }
   };
 
-  /* L'aperçu suit la saisie : ce qu'on tape est ce qu'on verra dans la liste. */
-  const typeLabel = { eval: t("addTrade.eval"), funded: t("addTrade.funded"), live: t("addTrade.live"), demo: t("addTrade.demo"), failed: "Échec" }[type] || type;
+  /* L'aperçu suit la saisie : ce qu'on tape est ce qu'on verra dans la liste.
+     Pour un compte de prop firm, il ajoute ce que le programme impose — la
+     raison d'être du choix du programme. */
+  const typeLabel = typeOptions.find((o) => o.id === type)?.label || type;
   const effectivePlatform = linkedFirm ? (linkedFirm.platform || "") : platform;
   const previewLogo = (linkedFirm && firmLogo(linkedFirm)) || resolvePlatformIcon(effectivePlatform) || null;
   const previewName = name.trim() || t("accountModal.namePh");
-  const previewSize = isSized ? (size ? `${String(size).toUpperCase()}` : null) : (balance ? `${balance}` : null);
+  const previewSize = isProp ? (shownSize ? String(shownSize).toUpperCase() : null) : (balance || null);
+  const rulesPhase = type === FAILED_TYPE ? (contract?.failedFrom || "eval") : type;
+  const rules = program && sizeInProgram ? programPhase(program, sizeInProgram, rulesPhase) : null;
+  const money = (n) => `${getCurrencySymbol()}${Math.round(Number(n) || 0).toLocaleString("en-US")}`;
   const preview = (
     <>
       <LogoTile src={previewLogo} size={48} name={previewName} />
@@ -1081,9 +895,23 @@ export function AccountModal({
         </div>
       </div>
       <div style={{ height: 1, background: HAIRLINE }} />
-      <PreviewLine label={t("accountModal.firm")}>
-        {linkedFirm ? linkedFirm.name : t("accountModal.noFirm")}
-      </PreviewLine>
+      {isProp && (
+        <PreviewLine label={t("accountModal.firm")}>
+          {linkedFirm ? linkedFirm.name : t("accountModal.noFirm")}
+        </PreviewLine>
+      )}
+      {isProp && catalog && (
+        <PreviewLine label={t("propRules.program")}>
+          {program ? program.name : <span style={{ color: T.textMut, fontWeight: 400 }}>{t("propRules.noProgram")}</span>}
+        </PreviewLine>
+      )}
+      {rules?.target != null && <PreviewLine label={t("propRules.target")}>{money(rules.target)}</PreviewLine>}
+      {rules?.maxDD != null && <PreviewLine label={t("propRules.maxDD")}>{money(rules.maxDD)}</PreviewLine>}
+      {rules && rules.dailyLoss !== undefined && (
+        <PreviewLine label={t("propRules.dailyLoss")}>
+          {rules.dailyLoss === null ? t("propRules.none") : money(rules.dailyLoss)}
+        </PreviewLine>
+      )}
       <PreviewLine label={t("accountModal.platform")}>
         {effectivePlatform ? platformName(effectivePlatform) : t("firms.noPlatform")}
       </PreviewLine>
@@ -1093,14 +921,15 @@ export function AccountModal({
   return (
     <PreviewSheet
       title={isEdit ? t("accountModal.editTitle") : t("accountModal.createTitle")}
-      subtitle={isEdit ? t("accountModal.editSub") : t("accountModal.createSub")}
+      subtitle={isEdit
+        ? (isProp ? t("accountModal.editPropSub") : t("accountModal.editPersonalSub"))
+        : t("accountModal.createSub")}
       onClose={onClose}
       preview={preview}
       footer={
         <>
           {/* Le destructif en texte rouge, à l'opposé des deux autres : il se
-              trouve sans rivaliser avec l'enregistrement. Le bouton commun,
-              pour suivre le style de contrôles du site. */}
+              trouve sans rivaliser avec l'enregistrement. */}
           {isEdit && onDelete && (
             <PillButton variant="ghost" onClick={() => onDelete(account)} style={{ marginRight: "auto", color: T.red }}>
               <Trash2 size={13} strokeWidth={1.75} /> {t("common.delete")}
@@ -1119,97 +948,108 @@ export function AccountModal({
         <TextInput value={name} onChange={setName} placeholder={t("accountModal.namePh")} autoFocus />
       </Field>
 
-      {!personal && <Field label={t("accountModal.firm")} hint={t("accountModal.firmHint")}>
-        <SearchableSelect
-          value={firmId}
-          onChange={setFirmId}
-          options={[
-            { id: "", label: t("accountModal.noFirm") },
-            ...firms.map((f) => ({
-              id: f.id,
-              label: f.name,
-              // Logo de la firme (son nom), pas de sa plateforme d'exécution.
-              iconUrl: firmLogo(f) || undefined,
-            })),
-          ]}
-          searchable={firms.length > 6}
-          searchPlaceholder={t("firms.searchFirm")}
-          placeholder={t("accountModal.noFirm")}
-        />
-      </Field>}
+      {isProp ? (
+        <>
+          {/* La phase et la taille d'abord, juste sous le nom : c'est ce qu'on
+              lit du compte partout ailleurs (« Financé · 50K »). La firme et le
+              programme, qui changent rarement, viennent ensuite. */}
+          <Field label={t("propRules.phase")}>
+            <PillGroup ariaLabel={t("propRules.phase")} value={type} onChange={setType} options={typeOptions} />
+          </Field>
 
-      <Field label={t("accountModal.type")}>
-        <PillGroup
-          ariaLabel={t("accountModal.type")}
-          value={type}
-          onChange={setType}
-          options={[
-            ...(personal ? [] : [
-              { id: "eval", label: t("addTrade.eval") },
-              { id: "funded", label: t("addTrade.funded") },
-            ]),
-            { id: "live", label: t("addTrade.live") },
-            { id: "demo", label: t("addTrade.demo") },
-            /* « Échec » n'est proposé qu'au compte qui l'est déjà : on n'y
-               entre pas à la main, c'est le plancher touché qui y mène. */
-            ...(account?.account_type === "failed" ? [{ id: "failed", label: "Échec" }] : []),
-          ]}
-        />
-      </Field>
+          <Field
+            label={t("accountModal.size")}
+            hint={program && !sizeInProgram ? t("propRules.sizeMissing") : undefined}
+          >
+            <SizePicker value={shownSize} onChange={setSize} sizes={sizes} />
+          </Field>
 
-      {isSized ? (
-        <Field label={t("accountModal.size")}>
-          <SizePicker value={size} onChange={setSize} />
-        </Field>
-      ) : (
-        <Field label={t("accountModal.balance")}>
-          <TextInput type="number" value={balance} onChange={setBalance} placeholder="10000" min="0" step="any" />
-        </Field>
-      )}
-
-      {/* Plateforme : héritée et verrouillée dès qu'une firme est choisie —
-          tous les comptes d'une prop firm partagent le même broker. Elle reste
-          affichée (pas masquée) pour que l'information soit lisible, avec la
-          raison du verrou. */}
-      <Field
-        label={t("accountModal.platform")}
-        hint={linkedFirm ? t("accountModal.platformLockedHint") : t("accountModal.platformHint")}
-      >
-        {linkedFirm ? (
-          <div style={{
-            display: "flex", alignItems: "center", gap: 8,
-            padding: "10px 14px", minHeight: 40, borderRadius: "var(--radius-field)",
-            background: FIELD_BG, ...TYPE.body, color: T.textSub,
-          }}>
-            {/* Ce champ parle de la plateforme d'EXÉCUTION : son icône est celle
-                de la plateforme, pas celle de la firme — sans plateforme
-                réglée, aucune icône plutôt que le logo de la firme. */}
-            {resolvePlatformIcon(linkedFirm.platform) && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={resolvePlatformIcon(linkedFirm.platform)}
-                alt=""
-                width={16}
-                height={16}
-                style={{ borderRadius: 4, objectFit: "contain", flexShrink: 0 }}
+          {/* La firme d'un compte rattaché se lit, elle ne se choisit pas. Seul
+              un compte d'avant les firmes, qui n'en a aucune, peut en prendre
+              une — parmi celles que l'utilisateur a déjà. */}
+          {linkedFirm && account?.firm_id ? (
+            <Field label={t("accountModal.firm")} hint={t("accountModal.firmLockedHint")}>
+              <LockedValue icon={firmLogo(linkedFirm)}>{linkedFirm.name}</LockedValue>
+            </Field>
+          ) : (
+            <Field label={t("accountModal.firm")} hint={t("accountModal.firmAttachHint")}>
+              <SearchableSelect
+                value={firmId}
+                onChange={(id) => { setFirmId(id); programTouched.current = true; setProgramId(""); }}
+                options={[
+                  { id: "", label: t("accountModal.noFirm") },
+                  ...firms.map((f) => ({ id: f.id, label: f.name, iconUrl: firmLogo(f) || undefined })),
+                ]}
+                searchable={firms.length > 6}
+                searchPlaceholder={t("firms.searchFirm")}
+                placeholder={t("accountModal.noFirm")}
               />
-            )}
-            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {linkedFirm.platform ? platformName(linkedFirm.platform) : t("firms.noPlatform")}
-            </span>
-            <Lock size={13} strokeWidth={1.75} style={{ marginLeft: "auto", flexShrink: 0, color: T.textMut }} />
-          </div>
-        ) : (
-          <SearchableSelect
-            value={platform}
-            onChange={setPlatform}
-            options={[{ id: "", label: t("firms.noPlatform") }, ...platformOptions(null)]}
-            searchPlaceholder={t("firms.searchPlatform")}
-            placeholder={t("firms.noPlatform")}
-          />
-        )}
-      </Field>
+            </Field>
+          )}
+
+          {catalog && (
+            <Field label={t("propRules.program")} hint={t("propRules.pickHint")}>
+              <SearchableSelect
+                value={programId}
+                onChange={pickProgram}
+                options={[
+                  { id: "", label: t("propRules.noProgram") },
+                  ...catalog.programs.map((p) => ({ id: p.id, label: p.name })),
+                ]}
+                searchable={catalog.programs.length > 8}
+                placeholder={t("propRules.noProgram")}
+              />
+            </Field>
+          )}
+
+        </>
+      ) : (
+        <>
+          <Field label={t("accountModal.type")}>
+            <PillGroup ariaLabel={t("accountModal.type")} value={type} onChange={setType} options={typeOptions} />
+          </Field>
+
+          <Field label={t("accountModal.balance")}>
+            <TextInput type="number" value={balance} onChange={setBalance} placeholder="10000" min="0" step="any" />
+          </Field>
+
+          <Field label={t("accountModal.platform")} hint={t("accountModal.platformHint")}>
+            <SearchableSelect
+              value={platform}
+              onChange={setPlatform}
+              options={[{ id: "", label: t("firms.noPlatform") }, ...platformOptions(null)]}
+              searchPlaceholder={t("firms.searchPlatform")}
+              placeholder={t("firms.noPlatform")}
+            />
+          </Field>
+        </>
+      )}
     </PreviewSheet>
+  );
+}
+
+/** Types d'un compte de prop firm — tout le reste est personnel. */
+const PROP_TYPES = ["eval", "funded", FAILED_TYPE];
+
+/**
+ * Une valeur imposée, montrée dans la forme d'un champ mais verrouillée : on
+ * la lit au même endroit qu'à la saisie, avec le cadenas qui dit pourquoi on
+ * ne peut pas la changer.
+ */
+function LockedValue({ icon, children }) {
+  return (
+    <div style={{
+      display: "flex", alignItems: "center", gap: 8,
+      padding: "10px 14px", minHeight: 40, borderRadius: "var(--radius-field)",
+      background: FIELD_BG, ...TYPE.body, color: T.textSub,
+    }}>
+      {icon && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={icon} alt="" width={16} height={16} style={{ borderRadius: 4, objectFit: "contain", flexShrink: 0 }} />
+      )}
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{children}</span>
+      <Lock size={13} strokeWidth={1.75} style={{ marginLeft: "auto", flexShrink: 0, color: T.textMut }} />
+    </div>
   );
 }
 

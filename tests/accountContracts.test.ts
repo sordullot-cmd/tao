@@ -99,22 +99,46 @@ describe("règle de consistency", () => {
     expect(régulier.passed).toBe(true);
   });
 
-  it("vérifie la consistency funded depuis le passage et sans déduire les retraits", () => {
+  it("remet la consistency à zéro à chaque retrait, sans déduire les retraits du profit", () => {
     const contract = normalizeContract({
       fundedAt: "2026-09-01", consistencyPct: 40, payoutDays: 0, payoutBuffer: 0, payoutMin: 0,
       payouts: [{ id: "p1", date: "2026-09-04", amount: 500 }],
     });
     const obj = resolveObjectives(contract, resolveAccountRules(null, 50_000), { funded: true });
     const trades = [
-      tr("2026-08-20", 10_000),
+      tr("2026-08-20", 10_000), // avant le passage : hors période
       tr("2026-09-02", 900),
-      tr("2026-09-03", 1_000),
+      tr("2026-09-03", 1_000), // cycle d'avant le retrait : ne compte plus
+      tr("2026-09-05", 1_000),
     ];
+    // Seul le 05/09 compte : 1 000 sur 1 000, soit 100 %.
     const état = payoutState(trades, contract, obj);
     expect(état.blocker).toBe("Limite de consistency dépassée");
 
-    const conforme = payoutState([...trades, tr("2026-09-05", 1_000)], contract, obj);
+    // 1 000 sur 2 700 : 37 %, sous la limite — le profit n'est pas amputé du retrait.
+    const conforme = payoutState([...trades, tr("2026-09-06", 800), tr("2026-09-07", 900)], contract, obj);
     expect(conforme.eligible).toBe(true);
+
+    const p = evalProgress(trades, obj, { from: contract.fundedAt, payouts: contract.payouts, today: "2026-09-10" });
+    expect(p.bestDay).toBe(1_000);
+    expect(p.tradingPnl).toBe(1_000);
+  });
+
+  it("compte les jours qualifiants depuis le dernier retrait", () => {
+    const contract = normalizeContract({
+      fundedAt: "2026-09-01", payoutDays: 3, payoutBuffer: 0, payoutMin: 0, consistencyPct: 0,
+      payouts: [{ id: "p1", date: "2026-09-04", amount: 500 }],
+    });
+    const obj = resolveObjectives(contract, resolveAccountRules(null, 50_000), { funded: true });
+    const trades = [tr("2026-09-02", 400), tr("2026-09-03", 400), tr("2026-09-04", 400), tr("2026-09-05", 400)];
+    expect(payoutState(trades, contract, obj).daysTraded).toBe(1);
+  });
+
+  it("prend la journée en cours dans la consistency sans attendre la clôture", () => {
+    const obj = plain({ consistencyPct: 40 });
+    const p = evalProgress([tr("2026-09-01", 500), tr("2026-09-02", 2_000)], obj, { today: "2026-09-02" });
+    expect(p.bestDay).toBe(2_000);
+    expect(p.tradingPnl).toBe(2_500);
   });
 
   it("arrondit le complément au centime supérieur pour ne pas rester juste au-dessus du seuil", () => {
@@ -123,6 +147,54 @@ describe("règle de consistency", () => {
       tr("2026-09-01", 100), tr("2026-09-02", 50.003), tr("2026-09-03", 50.003),
     ], obj);
     expect(état.consistencyRemaining).toBe(50);
+  });
+});
+
+describe("cible d'une évaluation à consistency", () => {
+  it("relève la cible quand le meilleur jour l'exige", () => {
+    // 50 % de consistency, cible 3 000 : un jour à 2 000 impose plus de 4 000.
+    const obj = plain({ consistencyPct: 50 });
+    const p = evalProgress([tr("2026-09-01", 2_000), tr("2026-09-02", 1_000)], obj, { today: "2026-09-10" });
+    expect(obj.targetFollowsConsistency).toBe(true);
+    expect(p.target).toBeCloseTo(4_000.01, 2);
+    expect(p.targetRaised).toBe(true);
+    expect(p.passed).toBe(false);
+  });
+
+  it("ne descend jamais sous la cible de la firme", () => {
+    const obj = plain({ consistencyPct: 50 });
+    const p = evalProgress([tr("2026-09-01", 500)], obj, { today: "2026-09-10" });
+    expect(p.target).toBe(obj.target);
+    expect(p.targetRaised).toBe(false);
+  });
+
+  it("garde 3 000 jusqu'à ce que la consistency exige plus, puis monte un peu", () => {
+    const obj = plain({ consistencyPct: 50 });
+    const sous = evalProgress([tr("2026-09-01", 1_400), tr("2026-09-02", 500)], obj, { today: "2026-09-10" });
+    expect(sous.target).toBe(3_000);
+    const dessus = evalProgress([tr("2026-09-01", 1_560), tr("2026-09-02", 500)], obj, { today: "2026-09-10" });
+    expect(dessus.target).toBeCloseTo(3_120.01, 2);
+  });
+
+  it("n'ajoute rien tant qu'il n'y a pas de trade", () => {
+    const obj = plain({ consistencyPct: 50 });
+    expect(evalProgress([], obj).target).toBe(3_000);
+  });
+
+  it("donne au financé sans cible celle de sa consistency, dès qu'il a des trades", () => {
+    const contract = normalizeContract({ fundedAt: "2026-09-01", consistencyPct: 40 });
+    const sansCible = { ...resolveAccountRules(null, 50_000), target: 0 };
+    const obj = resolveObjectives(contract, sansCible, { funded: true });
+    expect(evalProgress([], obj, { from: contract.fundedAt }).target).toBe(0);
+    const p = evalProgress([tr("2026-09-02", 900), tr("2026-09-03", 300)], obj, { from: contract.fundedAt, today: "2026-09-10" });
+    expect(p.target).toBeCloseTo(2_250.01, 2);
+  });
+
+  it("laisse intacte une cible saisie à la main", () => {
+    const obj = plain({ target: 3_000, consistencyPct: 50 });
+    const p = evalProgress([tr("2026-09-01", 2_000)], obj, { today: "2026-09-10" });
+    expect(obj.targetFollowsConsistency).toBe(false);
+    expect(p.target).toBe(3_000);
   });
 });
 

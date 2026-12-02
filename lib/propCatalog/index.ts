@@ -23,13 +23,26 @@ import { TRADEIFY } from "./tradeify";
 import { LUCID } from "./lucid";
 import { TRADEDAY } from "./tradeday";
 import { MYFUNDEDFUTURES } from "./myfundedfutures";
+import { ALPHACAPITAL } from "./alphacapital";
+import { TAKEPROFITTRADER } from "./takeprofittrader";
+import { FUNDEDNEXT } from "./fundednext";
+import { THE5ERS } from "./the5ers";
+import { UPCOMERS } from "./upcomers";
+import { EARN2TRADE } from "./earn2trade";
 
 export type { FirmCatalog, PhaseRules, ProgramSize, PropProgram, DrawdownKind, ProgramVariant } from "./types";
 
 /* Les grilles telles qu'écrites, options comprises ; le reste de l'app ne
-   voit que la version dédoublée. */
+   voit que la version dédoublée.
+
+   L'ordre est celui de la notoriété, futures et forex confondus, et non
+   l'alphabet : c'est l'ordre d'affichage du choix de la firme (grille de la
+   page vide, colonne de l'assistant), et la plupart des comptes se prennent
+   chez les premières — autant qu'elles soient sous la main. Le premier sert
+   aussi de firme par défaut de l'assistant. */
 const RAW_CATALOGS: FirmCatalog[] = [
-  ALPHAFUTURES, APEX, LUCID, MYFUNDEDFUTURES, TOPSTEP, TRADEDAY, TRADEIFY, FTMO,
+  APEX, LUCID, TRADEIFY, ALPHAFUTURES, MYFUNDEDFUTURES, FTMO, TOPSTEP,
+  FUNDEDNEXT, TAKEPROFITTRADER, THE5ERS, EARN2TRADE, ALPHACAPITAL, TRADEDAY, UPCOMERS,
 ];
 
 export const FIRM_CATALOGS: FirmCatalog[] = RAW_CATALOGS.map((c) => ({
@@ -180,6 +193,10 @@ export function expandOptions(p: PropProgram): PropProgram[] {
       if (otherDd || noDll) {
         q.id = [p.id, otherDd, noDll ? "no-dll" : null].filter(Boolean).join("-");
         q.name = `${p.name} — ${[otherDd ? `drawdown ${ddName(otherDd)}` : null, noDll ? "sans perte journalière" : null].filter(Boolean).join(", ")}`;
+        /* Une option change souvent le prix : la variante prend celui que la
+           taille déclare pour elle, et garde celui de base sinon. */
+        const optKey = [otherDd, noDll ? "no-dll" : null].filter(Boolean).join("-");
+        q = { ...q, sizes: q.sizes.map((s) => (s.optionPrices?.[optKey] != null ? { ...s, price: s.optionPrices[optKey] } : s)) };
       }
       for (const ph of programPhases(p)) {
         if (otherDd) {

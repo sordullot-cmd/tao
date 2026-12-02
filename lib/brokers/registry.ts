@@ -108,8 +108,14 @@ export const BROKERS: Record<BrokerId, BrokerAdapter> = {
   tradeday: propFirm("tradeday", "TradeDay", "Prop firm futures. Export CSV depuis le dashboard (plateforme ProjectX).", "#48C3C8", "TD", "/brokers/tradeday_logo.jpeg"),
   myfundedfutures: propFirm("myfundedfutures", "MyFundedFutures", "Prop firm futures. Export CSV depuis la plateforme (Tradovate / Rithmic / ProjectX).", "#D8AE5E", "MF", "/brokers/myfundedfuture.svg"),
 
+  earn2trade: propFirm("earn2trade", "Earn2Trade", "Prop firm futures. Export CSV depuis la plateforme.", "#FC8400", "E2", "/brokers/earn2trade.png"),
+  upcomers: propFirm("upcomers", "Upcomers", "Prop firm futures. Export CSV depuis la plateforme.", "#7329F3", "U", "/brokers/upcomers.png"),
+  fundednext: propFirm("fundednext", "FundedNext Futures", "Prop firm futures. Export CSV depuis la plateforme.", "#635BFF", "FN", "/brokers/fundednext.png"),
+  takeprofittrader: propFirm("takeprofittrader", "Take Profit Trader", "Prop firm futures. Export CSV depuis la plateforme.", "#25BF7A", "TP", "/brokers/takeprofittrader.svg"),
   // ── Prop firms forex / CFD ──
   ftmo: propFirm("ftmo", "FTMO", "Prop firm forex/CFD. Export CSV ou rapport HTML MetaTrader.", "#2563EB", "F", "/brokers/ftmo.png", "generic"),
+  the5ers: propFirm("the5ers", "The5ers", "Prop firm forex/CFD. Export CSV ou rapport HTML MetaTrader.", "#DDFD6C", "5", "/brokers/the5ers.png", "generic"),
+  alphacapital: propFirm("alphacapital", "Alpha Capital Group", "Prop firm forex/CFD. Export CSV ou rapport HTML MetaTrader.", "#1F6BFF", "AC", "/brokers/alphacapital.png", "generic"),
 };
 
 export function getBroker(id: string): BrokerAdapter | null {

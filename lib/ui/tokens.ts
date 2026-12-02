@@ -154,6 +154,11 @@ export const HAIRLINE = "color-mix(in srgb, var(--color-text) 8%, transparent)";
  *  délimiter une petite surface, trop peu pour faire un bloc dans le bloc. */
 export const FIELD_BG = "color-mix(in srgb, var(--color-text) 4%, transparent)";
 
+/** Aplat d'un champ de saisie posé en série dans un tableau (une colonne de
+ *  montants). À 4 %, dix champs l'un sous l'autre faisaient une bande grise ;
+ *  celui-ci délimite la cible sans assombrir la carte. */
+export const FIELD_BG_SOFT = "color-mix(in srgb, var(--color-text) 2.5%, transparent)";
+
 /** Aplat d'une zone d'écriture. Plus dilué que `FIELD_BG` : sur cent pixels de
  *  haut, le même gris ferait un pavé. */
 export const WRITING_BG = "color-mix(in srgb, var(--color-text) 1.2%, transparent)";

@@ -24,6 +24,7 @@ import { Plus, Trophy, Wallet, Users, Target as TargetIcon, Pencil, Trash2, Chec
 import { isPlaceholderAccount } from "@/lib/utils/placeholderAccount";
 import { isArchivedAccount, ARCHIVED_VIEW_ID } from "@/lib/utils/archivedAccounts";
 import { useCloudState } from "@/lib/hooks/useCloudState";
+import { useBreakpoint } from "@/lib/hooks/useBreakpoint";
 import { RoadmapSection } from "@/components/pages/ScalingPage";
 import { AccountModal, ConfirmModal, firmErrorLabel } from "@/components/modals/AccountModals";
 import AddAccountWizard from "@/components/modals/AddAccountWizard";
@@ -87,10 +88,6 @@ export default function AccountsPage({ accountsLoading = false, accounts = [], t
      compte se modifiait jusqu'ici depuis la page de sa firme uniquement — et
      un compte hors firme, nulle part. */
   const [editingAccount, setEditingAccount] = React.useState(null);
-  /* Rattachement d'un compte qui EXISTE déjà à une firme existante : `null` =
-     fermée, sinon la firme d'accueil. Le geste part de la firme (sa ligne
-     dépliée), là où la question se pose — la modale du compte reste le chemin
-     inverse, un compte à la fois. */
   // Comptes actifs (grille principale + KPI) vs comptes eval archivés (section
   // dédiée en bas). Un compte archivé garde ses trades mais son P&L ne compte
   // plus dans les totaux du site.
@@ -635,13 +632,7 @@ export default function AccountsPage({ accountsLoading = false, accounts = [], t
                 <span style={{ ...TYPE.body, color: T.textMut }}>{t("wizard.emptyLead")}</span>
                 {/* Même grille et même carré que les cartes de comptes : la page
                     vide annonce la forme qu'elle aura une fois remplie. */}
-                {/* La grille des cartes de comptes, à gauche et sur toute la
-                    largeur : autant de carrés par ligne que la place en tient. */}
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 16 }}>
-                  {FIRM_CATALOGS.map((c) => (
-                    <FirmPickCard key={c.brand} catalog={c} onOpen={() => setCreatingAccount({ brand: c.brand })} />
-                  ))}
-                </div>
+                <FirmPickGrid onPick={(brand) => setCreatingAccount({ brand })} />
                 <button
                   type="button"
                   onClick={() => setCreatingAccount({ brand: "", personal: true })}
@@ -961,6 +952,25 @@ function LiveAccountCard({ account, firm, firmName, view, series, canPass, passi
 }
 
 /**
+ * Les firmes du catalogue en lignes de SEPT sur ordinateur : le catalogue en
+ * compte quatorze, deux lignes pleines. Une grille `auto-fill` laissait la
+ * dernière ligne à moitié vide selon la largeur. En dessous, la ligne de sept
+ * donnerait des carrés trop petits pour leur texte : 4 sur tablette, 2 sur
+ * téléphone.
+ */
+function FirmPickGrid({ onPick }) {
+  const bp = useBreakpoint();
+  const cols = bp === "mobile" ? 2 : bp === "tablet" ? 4 : 7;
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: 12 }}>
+      {FIRM_CATALOGS.map((c) => (
+        <FirmPickCard key={c.brand} catalog={c} onOpen={() => onPick(c.brand)} />
+      ))}
+    </div>
+  );
+}
+
+/**
  * Une prop firm du catalogue, proposée quand la page n'a encore aucun compte :
  * logo, nom, nombre de programmes et écart de tailles — le détail vit dans
  * l'assistant. Carrée
@@ -977,8 +987,10 @@ function FirmPickCard({ catalog, onOpen }) {
       type="button"
       onClick={onOpen}
       style={{
-        ...CARD, aspectRatio: "1 / 1", minHeight: 180, padding: 16,
-        display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10,
+        /* Pas de plancher de hauteur : à sept par ligne, il étirait le carré
+           en rectangle. */
+        ...CARD, aspectRatio: "1 / 1", padding: 12,
+        display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8,
         border: "none", cursor: "pointer", fontFamily: "inherit", textAlign: "center", minWidth: 0,
       }}
     >

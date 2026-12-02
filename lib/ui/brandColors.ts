@@ -95,6 +95,47 @@ export const BRAND_COLORS: Record<string, BrandPalette> = {
     propFirm: true,
   },
 
+  earn2trade: {
+    aliases: ["earn 2 trade", "e2t"],
+    /* L'orange du monogramme E2T, puis le bleu marine du thème clair du site. */
+    primary: "#FC8400",
+    secondary: ["#0B4365", "#F67504"],
+    propFirm: true,
+  },
+  upcomers: {
+    /* Le violet du chevron du logo, puis les deux bouts de son dégradé. */
+    primary: "#7329F3",
+    secondary: ["#8F4DFA", "#E394FE"],
+    propFirm: true,
+  },
+  the5ers: {
+    aliases: ["the 5ers", "5ers", "the5%ers"],
+    /* Le vert citron d'accent du site, puis son aigue-marine et son bleu nuit. */
+    primary: "#DDFD6C",
+    secondary: ["#6CE5FD", "#1C1C42"],
+    propFirm: true,
+  },
+  fundednext: {
+    aliases: ["funded next", "fundednext"],
+    /* Le violet du coin du logo et de la palette du site, puis sa nuance soutenue et le fond sombre. */
+    primary: "#635BFF",
+    secondary: ["#4E36F5", "#10121B"],
+    propFirm: true,
+  },
+  takeprofittrader: {
+    aliases: ["take profit trader", "tpt"],
+    /* Les deux mèches du logo, vert puis rouge, et l'encre du « T ». */
+    primary: "#25BF7A",
+    secondary: ["#EF4E34", "#0A1118"],
+    propFirm: true,
+  },
+  alphacapital: {
+    aliases: ["alpha capital", "alpha capital group", "acg"],
+    /* Le bleu le plus répété du site, sa variante claire, puis son quasi-noir. */
+    primary: "#1F6BFF",
+    secondary: ["#2677FF", "#252525"],
+    propFirm: true,
+  },
   // ── Plateformes d'exécution ────────────────────────────────────────────
   // Chacune porte SA couleur, quitte à ce que deux marques se ressemblent
   // (Tradovate et ProjectX sont deux bleus) : mieux vaut une teinte juste

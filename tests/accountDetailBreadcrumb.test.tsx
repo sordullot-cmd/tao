@@ -104,10 +104,15 @@ describe("Fiche d'un compte — navigation", () => {
     expect(screen.getByText(/\$53,000/)).toBeTruthy();
   });
 
-  it("sépare le bloc des statistiques de l'identité du compte", () => {
+  it("sépare l'identité du compte du premier chiffre par le même filet que les chiffres entre eux", () => {
     renderPage("a1");
 
     const stats = screen.getByLabelText("Résumé du compte").querySelector("dl");
-    expect(stats?.style.borderLeft).toMatch(/^1px solid/);
+    const cells = Array.from(stats?.children || []) as HTMLElement[];
+    expect(cells.length).toBeGreaterThan(1);
+    for (const cell of cells) expect(cell.style.borderLeft).toBe(cells[0].style.borderLeft);
+    expect(cells[0].style.borderLeft).toMatch(/^1px solid/);
+    // La zone elle-même n'a plus de bordure : elle courait sur toute la hauteur.
+    expect(stats?.style.borderLeft).toBe("");
   });
 });

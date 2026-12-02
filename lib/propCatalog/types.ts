@@ -81,16 +81,19 @@ export interface ProgramSize {
   size: string;
   /** Capital en dollars. */
   capital: number;
-  /** Prix public de l'évaluation (ou du compte direct), en dollars, s'il est connu. */
+  /**
+   * Prix de l'évaluation (ou du compte direct), dans la devise du programme
+   * (`PropProgram.currency`, le dollar par défaut), s'il est connu —
+   * celui qu'on paie VRAIMENT, remise du code promo de la firme déjà
+   * appliquée. L'assistant n'affiche ni prix barré ni code : un seul prix.
+   */
   price?: number;
   /**
-   * Remise en cours sur `price`, en pourcentage (40 = −40 %). Le prix public
-   * reste dans `price` : la carte l'affiche barré à côté du prix remisé, et
-   * retirer la promo ne demande que d'effacer ce champ.
+   * Prix des variantes nées des options d'achat (`PropProgram.options`), par
+   * suffixe de variante : « no-dll », « eod », « eod-no-dll ». Une variante
+   * absente garde `price`.
    */
-  promoPct?: number;
-  /** Code à saisir chez la firme pour obtenir `promoPct`. */
-  promoCode?: string;
+  optionPrices?: Record<string, number>;
   /** Abonnement mensuel (vrai) ou paiement unique (faux). */
   monthly?: boolean;
   /** Frais d'activation du compte financé. */
@@ -105,13 +108,6 @@ export interface PropProgram {
   id: string;
   name: string;
   /**
-   * Promo valable pour toutes les tailles du programme ; celle d'une taille
-   * (`ProgramSize.promoPct`) l'emporte. Une promo de firme se pose presque
-   * toujours par programme, pas taille par taille.
-   */
-  promoPct?: number;
-  promoCode?: string;
-  /**
    * Deux à quatre mots pour l'onglet du programme (« Sans évaluation ») : la
    * `tagline` complète ne tient pas sous un nom d'onglet, elle s'affiche
    * dessous pour le programme actif. Tirés de la tagline, jamais d'ailleurs.
@@ -119,6 +115,12 @@ export interface PropProgram {
   short?: string;
   /** Une phrase qui dit ce qui distingue ce programme des autres de la firme. */
   tagline?: string;
+  /**
+   * Devise de facturation des prix du programme ; absente = dollar. FTMO
+   * facture ses produits CFD en euros : les convertir à la saisie figerait
+   * un taux de change dans la grille.
+   */
+  currency?: "EUR";
   /** Financement direct : pas d'évaluation, le compte part financé. */
   direct?: boolean;
   /**

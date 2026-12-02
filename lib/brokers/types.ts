@@ -23,8 +23,14 @@ export type BrokerId =
   | "lucid"
   | "tradeday"
   | "myfundedfutures"
+  | "earn2trade"
+  | "upcomers"
+  | "fundednext"
+  | "takeprofittrader"
   // Prop firms forex / CFD
-  | "ftmo";
+  | "ftmo"
+  | "alphacapital"
+  | "the5ers";
 
 export type ConnectionStatus = "disconnected" | "connecting" | "connected" | "error";
 

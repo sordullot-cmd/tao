@@ -37,20 +37,18 @@ export const ALPHAFUTURES: FirmCatalog = {
     "Le MLL est mesuré en continu, équité flottante comprise : le toucher liquide le compte (évaluation à réinitialiser, compte qualifié clôturé).",
   ],
   // Ordre des onglets : Standard d'abord, le programme qu'on achète le plus.
-  // Promos : −50 % avec le code TAO, −40 % seulement sur Zero.
+  // Prix remisés du code de la firme : −50 %, −40 % sur Zero.
   programs: [
     {
       id: "standard",
-      promoPct: 50,
-      promoCode: "TAO",
       name: "Standard",
       short: "Sans limite journalière en éval",
-      tagline: "Pas de limite journalière en évaluation, consistance 50 % puis 40 % en qualifié.",
+      tagline: "Pas de limite journalière en évaluation, consistance 50,5 % puis 40 % en qualifié.",
       common: {
         eval: {
           ddKind: "eod",
           dailyLoss: null,
-          consistencyPct: 50,
+          consistencyPct: 50.5,
           notes: ["Seule cause d'échec : toucher le MLL. La consistance non tenue empêche seulement de valider."],
         },
         funded: {
@@ -76,7 +74,7 @@ export const ALPHAFUTURES: FirmCatalog = {
         {
           size: "50k",
           capital: 50000,
-          price: 129,
+          price: 64.50,
           monthly: true,
           activationFee: 0,
           eval: { target: 3000, maxDD: 2000, ddLockAt: 50000, maxContracts: { minis: 5, micros: 50 } },
@@ -92,7 +90,7 @@ export const ALPHAFUTURES: FirmCatalog = {
         {
           size: "100k",
           capital: 100000,
-          price: 239,
+          price: 119.50,
           monthly: true,
           activationFee: 0,
           eval: { target: 6000, maxDD: 3000, ddLockAt: 100000, maxContracts: { minis: 10, micros: 100 } },
@@ -108,7 +106,7 @@ export const ALPHAFUTURES: FirmCatalog = {
         {
           size: "150k",
           capital: 150000,
-          price: 349,
+          price: 174.50,
           monthly: true,
           activationFee: 0,
           eval: { target: 9000, maxDD: 4500, ddLockAt: 150000, maxContracts: { minis: 15, micros: 150 } },
@@ -125,8 +123,6 @@ export const ALPHAFUTURES: FirmCatalog = {
     },
     {
       id: "advanced",
-      promoPct: 50,
-      promoCode: "TAO",
       name: "Advanced",
       short: "Payouts sans consistance",
       tagline: "Cible plus haute et drawdown plus serré, mais ni limite journalière, ni consistance en qualifié, ni scaling.",
@@ -134,7 +130,7 @@ export const ALPHAFUTURES: FirmCatalog = {
         eval: {
           ddKind: "eod",
           dailyLoss: null,
-          consistencyPct: 40,
+          consistencyPct: 50.5,
           notes: ["Seule cause d'échec : toucher le MLL. La consistance non tenue empêche seulement de valider."],
         },
         funded: {
@@ -159,7 +155,7 @@ export const ALPHAFUTURES: FirmCatalog = {
         {
           size: "50k",
           capital: 50000,
-          price: 209,
+          price: 104.50,
           monthly: true,
           activationFee: 0,
           eval: { target: 4000, maxDD: 1750, ddLockAt: 50000, maxContracts: { minis: 5, micros: 50 } },
@@ -173,7 +169,7 @@ export const ALPHAFUTURES: FirmCatalog = {
         {
           size: "100k",
           capital: 100000,
-          price: 349,
+          price: 174.50,
           monthly: true,
           activationFee: 0,
           eval: { target: 8000, maxDD: 3500, ddLockAt: 100000, maxContracts: { minis: 10, micros: 100 } },
@@ -187,7 +183,7 @@ export const ALPHAFUTURES: FirmCatalog = {
         {
           size: "150k",
           capital: 150000,
-          price: 489,
+          price: 244.50,
           monthly: true,
           activationFee: 0,
           eval: { target: 12000, maxDD: 5250, ddLockAt: 150000, maxContracts: { minis: 15, micros: 150 } },
@@ -202,8 +198,6 @@ export const ALPHAFUTURES: FirmCatalog = {
     },
     {
       id: "zero",
-      promoPct: 40,
-      promoCode: "TAO",
       name: "Zero",
       short: "Sans consistance",
       tagline: "Évaluation sans règle de consistance, mais avec Daily Loss Guard et des retraits plafonnés bas.",
@@ -243,7 +237,7 @@ export const ALPHAFUTURES: FirmCatalog = {
         {
           size: "25k",
           capital: 25000,
-          price: 89,
+          price: 53.40,
           monthly: true,
           activationFee: 0,
           eval: { target: 1500, maxDD: 1000, ddLockAt: 25000, dailyLoss: 500, maxContracts: { minis: 1, micros: 10 } },
@@ -259,7 +253,7 @@ export const ALPHAFUTURES: FirmCatalog = {
         {
           size: "50k",
           capital: 50000,
-          price: 169,
+          price: 101.40,
           monthly: true,
           activationFee: 0,
           eval: { target: 3000, maxDD: 2000, ddLockAt: 50000, dailyLoss: 1000, maxContracts: { minis: 3, micros: 30 } },
@@ -275,7 +269,7 @@ export const ALPHAFUTURES: FirmCatalog = {
         {
           size: "100k",
           capital: 100000,
-          price: 279,
+          price: 167.40,
           monthly: true,
           activationFee: 0,
           eval: { target: 6000, maxDD: 3000, ddLockAt: 100000, dailyLoss: 2000, maxContracts: { minis: 6, micros: 60 } },
@@ -292,8 +286,6 @@ export const ALPHAFUTURES: FirmCatalog = {
     },
     {
       id: "direct",
-      promoPct: 50,
-      promoCode: "TAO",
       name: "Direct",
       short: "Sans évaluation",
       tagline: "Compte qualifié immédiat contre un paiement unique, retraits soumis à une cible et à une consistance de 20 %.",
@@ -319,7 +311,7 @@ export const ALPHAFUTURES: FirmCatalog = {
         {
           size: "25k",
           capital: 25000,
-          price: 349,
+          price: 174.50,
           monthly: false,
           funded: {
             maxDD: 1000,
@@ -333,7 +325,7 @@ export const ALPHAFUTURES: FirmCatalog = {
         {
           size: "50k",
           capital: 50000,
-          price: 519,
+          price: 259.50,
           monthly: false,
           funded: {
             maxDD: 2000,
@@ -347,7 +339,7 @@ export const ALPHAFUTURES: FirmCatalog = {
         {
           size: "100k",
           capital: 100000,
-          price: 689,
+          price: 344.50,
           monthly: false,
           funded: {
             maxDD: 3000,
@@ -361,7 +353,7 @@ export const ALPHAFUTURES: FirmCatalog = {
         {
           size: "150k",
           capital: 150000,
-          price: 859,
+          price: 429.50,
           monthly: false,
           funded: {
             maxDD: 4500,

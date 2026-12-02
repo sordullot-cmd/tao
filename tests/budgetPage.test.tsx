@@ -183,4 +183,42 @@ describe("Page Budget", () => {
     fireEvent.click(screen.getByRole("button", { name: "My budget" }));
     expect(pctField("Savings & investing").value).toBe("20");
   });
+
+  /* Le dernier plan créé arrive en fin de liste : on le glisse sur le premier
+     pour le mettre en tête — c'est la tête que reprend la synthèse Patrimoine. */
+  it("remonte un budget en tête quand on le glisse sur le premier", () => {
+    cloudStore.clear();
+    render(<BudgetPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "New" }));
+
+    const first = screen.getByRole("button", { name: "My budget" });
+    const last = (screen.getByLabelText("Budget name (editable)") as HTMLElement).parentElement!;
+    fireEvent.dragStart(last);
+    fireEvent.dragOver(first);
+    fireEvent.drop(first);
+
+    const plans = [...cloudStore.values()].find((v) => Array.isArray((v as { plans?: unknown })?.plans)) as { plans: { name: string }[] };
+    expect(plans.plans.map((p) => p.name)).toEqual(["New budget", "My budget"]);
+  });
+
+  /* Plus grosse part en haut, comme la figure — mais pas pendant la frappe :
+     une ligne qui saute sous les doigts emporte le focus avec elle. */
+  it("range les catégories par part décroissante, sans les bouger pendant la saisie", () => {
+    cloudStore.clear();
+    render(<BudgetPage />);
+    const names = () => (screen.getAllByLabelText("Category name") as HTMLInputElement[]).map((i) => i.value);
+
+    // 30 / 20 / 15 / 10 / 8 / 5.
+    expect(names()[0]).toBe("Housing & bills");
+    expect(names()[1]).toBe("Savings & investing");
+
+    const transport = pctField("Transport");
+    fireEvent.focus(transport);
+    fireEvent.change(transport, { target: { value: "50" } });
+    expect(names()[0]).toBe("Housing & bills");
+
+    fireEvent.blur(transport);
+    expect(names()[0]).toBe("Transport");
+  });
 });

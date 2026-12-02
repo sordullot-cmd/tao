@@ -5,11 +5,11 @@ import { T, HAIRLINE } from "@/lib/ui/tokens";
 import { TYPE, TABULAR } from "@/lib/ui/type";
 import { fmt } from "@/lib/ui/format";
 import { getCurrencySymbol } from "@/lib/userPrefs";
-import { Pencil, Link2, Check, Plus, Trash2, Info } from "lucide-react";
+import { Pencil, Trash2, Info } from "lucide-react";
 import { t, useLang } from "@/lib/i18n";
 import { ARCHIVED_VIEW_ID } from "@/lib/utils/archivedAccounts";
-import { parseAccountSize, updateTradingAccount, deleteTradingAccount, passAccountToFunded } from "@/lib/propFirms";
-import { platformName, resolvePlatformIcon } from "@/lib/brokers/platforms";
+import { parseAccountSize, deleteTradingAccount, passAccountToFunded } from "@/lib/propFirms";
+import { resolvePlatformIcon } from "@/lib/brokers/platforms";
 import {
   CARD, BackLink,
   PeriodPills, windowSeries,
@@ -32,8 +32,7 @@ import AccountSwitcher from "@/components/ui/accountSwitcher";
 import { isPlaceholderAccount } from "@/lib/utils/placeholderAccount";
 import { isArchivedAccount } from "@/lib/utils/archivedAccounts";
 import { LogoTile } from "@/components/ui/accountRows";
-import Popover from "@/components/ui/Popover";
-import { accountBrand, firmLogo } from "@/lib/accountBrand";
+import { accountBrand } from "@/lib/accountBrand";
 import { AccountModal, ConfirmModal, firmErrorLabel } from "@/components/modals/AccountModals";
 import { useAuth } from "@/lib/auth/supabaseAuthProvider";
 import { refreshTradesCache } from "@/lib/tradesCache";
@@ -443,15 +442,6 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
           : "Live";
 
   const showContract = !isArchivedView && !!account && (type === "eval" || type === "funded");
-  /* Point de départ des règles : le passage pour un financé (son plancher
-     repart de là), le premier trade pour une évaluation. */
-  const contractSince = type === "funded"
-    ? (contract.fundedAt || null)
-    : accountTrades.reduce((min, tr) => {
-        const d = String(tr?.date || "").split("T")[0];
-        return d && (!min || d < min) ? d : min;
-      }, null);
-
   // Capital : agrégat (somme des tailles) en vue « tous », sinon celui du compte.
   const capitalAgg = archivedAccts.reduce((s, a) => s + (parseAccountSize(a.eval_account_size) || 0), 0);
   const capital = aggregatedAll ? (capitalAgg > 0 ? capitalAgg : null) : parseAccountSize(account?.eval_account_size);
@@ -616,25 +606,9 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
             </button>
           )}
 
-          {/* Rattachement à une prop firm. Le réglage existait déjà dans la
-              modale « Modifier », noyé sous quatre autres champs : ici c'est une
-              action à part entière, à un clic du compte qu'elle concerne. */}
-          {!isArchivedView && account && (
-            <LinkFirmMenu
-              account={account}
-              firms={firms}
-              onLinked={(next) =>
-                setAccounts?.((prev) => (prev || []).map((a) => (a.id === next.id ? { ...a, ...next } : a)))
-              }
-              onCreateFirm={() => setPage?.("accounts")}
-            />
-          )}
-
           {/* Modification du compte — même modale que la page Comptes et la page
               d'une firme. Absente en vue archivée : un eval passé n'existe plus
-              en base, il n'y a rien à modifier.
-
-              Même sobriété que le rattachement : texte simple, fond au survol. */}
+              en base, il n'y a rien à modifier. */}
           {!isArchivedView && account && (
             <button
               type="button"
@@ -729,14 +703,17 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
             de leur encre — une seule pièce, pas trois tuiles. */}
         <dl style={{
           flex: "2 1 480px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-          rowGap: 14, margin: 0, minWidth: 0, padding: "20px 24px", boxSizing: "border-box",
+          /* Pas de bordure sur la zone : elle courait sur toute la hauteur de
+             la carte, quand les filets entre chiffres s'arrêtent aux marges.
+             Chaque chiffre porte son filet, le premier compris, et la zone
+             n'a pas de marge à gauche pour que ce filet tombe à la jonction. */
+          rowGap: 14, margin: 0, minWidth: 0, padding: "20px 24px 20px 0", boxSizing: "border-box",
           background: heroBg, color: heroInk,
-          borderLeft: `1px solid color-mix(in srgb, ${heroInk} 22%, transparent)`,
         }}>
-          {kpiCards.map((k, i) => (
+          {kpiCards.map((k) => (
             <div key={k.label} style={{
-              borderLeft: i > 0 ? `1px solid color-mix(in srgb, ${heroInk} 22%, transparent)` : "none",
-              paddingLeft: i > 0 ? 20 : 0, paddingRight: 20,
+              borderLeft: `1px solid color-mix(in srgb, ${heroInk} 22%, transparent)`,
+              paddingLeft: 20, paddingRight: 20,
               display: "flex", flexDirection: "column", justifyContent: "flex-end", gap: 3, minWidth: 0,
             }}>
               <dt style={{ ...TYPE.caption2, textTransform: "uppercase", opacity: 0.72 }}>{k.label}</dt>
@@ -799,7 +776,6 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
           <ContractCard
             funded={type === "funded"}
             firmName={firmById.get(account.firm_id)?.name}
-            since={contractSince}
             capital={capital}
             contract={contract}
             objectives={objectives}
@@ -864,6 +840,8 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
           firm={firmById.get(account.firm_id) || null}
           contract={contract}
           objectives={objectives}
+          progress={evalState}
+          payout={payout}
           phase={isFunded ? "funded" : "eval"}
           onSetProgram={(key) => patchContract({ program: key })}
           onClose={() => setShowRules(false)}
@@ -911,150 +889,6 @@ const hoverGhost = {
   onMouseEnter: (e) => { e.currentTarget.style.color = T.text; },
   onMouseLeave: (e) => { e.currentTarget.style.color = T.textMut; },
 };
-
-/* ---------------------------------------------------------------------------
-   Rattachement du compte à une prop firm.
-
-   Le lien est une simple colonne `firm_id` sur le compte. Deux règles métier
-   l'accompagnent, reprises de la modale de compte :
-     - tous les comptes d'une même firme passent par la MÊME plateforme, donc
-       rattacher réaligne le broker du compte sur celui de la firme ;
-     - un compte peut redevenir isolé (`firm_id = null`), d'où l'entrée
-       « Compte isolé » quand une firme est déjà liée.
-   ------------------------------------------------------------------------- */
-function LinkFirmMenu({ account, firms = [], onLinked, onCreateFirm }) {
-  const [open, setOpen] = React.useState(false);
-  const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState("");
-  const ref = React.useRef(null);
-
-  // Clic extérieur et Échap : gérés par le Popover, qui rend la liste hors de `ref`.
-  const close = React.useCallback(() => setOpen(false), []);
-
-  const linked = firms.find((f) => f.id === account?.firm_id) || null;
-
-  const link = async (firmId) => {
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      const firm = firms.find((f) => f.id === firmId) || null;
-      const patch = { firm_id: firmId || null };
-      // Rattaché : le broker suit la plateforme de la firme. Détaché : le compte
-      // garde le sien, il n'y a plus de firme pour l'imposer.
-      if (firm) patch.broker = platformName(firm.platform) || null;
-      await updateTradingAccount(account.id, patch);
-      onLinked?.({ ...account, ...patch });
-      setOpen(false);
-    } catch (e) {
-      setError(firmErrorLabel(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div ref={ref} style={{ position: "relative" }}>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label={linked ? "Changer de prop firm" : "Relier à une prop firm"}
-        title={linked ? "Changer de prop firm" : "Relier à une prop firm"}
-        style={pillActionStyle()}
-        {...hoverGhost}
-      >
-        <Link2 size={14} strokeWidth={1.75} />
-      </button>
-
-      <Popover
-        anchorRef={ref}
-        open={open}
-        onClose={close}
-        align="end"
-        minWidth={240}
-        maxHeight={300}
-        role="listbox"
-        className="anim-pop"
-        style={{
-          background: T.white, border: "none", borderRadius: 12,
-          boxShadow: "var(--elev-overlay)", padding: 6,
-        }}
-      >
-        <>
-          {error && (
-            <div style={{ padding: "6px 8px", fontSize: 11, color: T.red, lineHeight: 1.4 }}>{error}</div>
-          )}
-
-          {firms.length === 0 ? (
-            <>
-              <div style={{ padding: "8px 10px", fontSize: 12, color: T.textSub, lineHeight: 1.45 }}>
-                Aucune prop firm enregistrée pour l&apos;instant.
-              </div>
-              <button type="button" onClick={() => { setOpen(false); onCreateFirm?.(); }} style={firmOptionStyle(false)}>
-                <span style={{
-                  width: 20, height: 20, borderRadius: "50%", flexShrink: 0,
-                  display: "inline-flex", alignItems: "center", justifyContent: "center",
-                  background: T.accentBg, color: T.textSub,
-                }}>
-                  <Plus size={12} strokeWidth={2} />
-                </span>
-                <span style={{ flex: 1, minWidth: 0 }}>Créer une prop firm</span>
-              </button>
-            </>
-          ) : (
-            firms.map((f) => {
-              const active = f.id === account?.firm_id;
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  role="option"
-                  aria-selected={active}
-                  disabled={busy}
-                  onClick={() => link(f.id)}
-                  style={firmOptionStyle(active)}
-                  onMouseEnter={(e) => { if (!active) e.currentTarget.style.background = T.accentBg; }}
-                  onMouseLeave={(e) => { if (!active) e.currentTarget.style.background = "transparent"; }}
-                >
-                  <LogoTile src={firmLogo(f)} size={20} name={f.name} />
-                  <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {f.name}
-                  </span>
-                  {active && <Check size={14} strokeWidth={2} style={{ flexShrink: 0, color: T.textSub }} />}
-                </button>
-              );
-            })
-          )}
-
-          {linked && (
-            <>
-              <div style={{ height: 1, background: T.border, margin: "6px 4px" }} />
-              <button type="button" disabled={busy} onClick={() => link("")} style={firmOptionStyle(false)}
-                onMouseEnter={(e) => { e.currentTarget.style.background = T.accentBg; }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
-                <span style={{ width: 20, flexShrink: 0 }} />
-                <span style={{ flex: 1, minWidth: 0, color: T.textSub }}>Compte isolé (aucune firme)</span>
-              </button>
-            </>
-          )}
-        </>
-      </Popover>
-    </div>
-  );
-}
-
-function firmOptionStyle(active) {
-  return {
-    width: "100%", display: "flex", alignItems: "center", gap: 8,
-    padding: "8px 10px", borderRadius: 8, border: "none",
-    background: active ? T.accentBg : "transparent",
-    color: T.text, fontSize: 13, fontWeight: 500,
-    cursor: "pointer", fontFamily: "inherit", textAlign: "left",
-    transition: "background 120ms var(--ease-out, ease)",
-  };
-}
 
 /* ---------------------------------------------------------------------------
    Statistiques : 4 cartes de listes « libellé → valeur » (volume d'activité,

@@ -11,8 +11,11 @@ import type { FirmCatalog } from "./types";
  * - `payoutBuffer` = matelas au-dessus du capital (« Required Buffer
  *   Balance » − capital).
  * - `payoutMax` = plafond du PREMIER retrait quand il évolue ; échelle en note.
- * - Aucun prix : le help center n'en publie pas, et les sites tiers en citent
- *   trois grilles différentes selon les coupons.
+ * - Prix = grille embarquée par la page d'accueil officielle (relevée le
+ *   2026-12-02), moins 30 % : le code VAULT que le site affiche lui-même,
+ *   stable depuis août 2026. Paiement unique, activation gratuite. Le prix de
+ *   base est celui AVEC perte journalière ; la retirer, ou prendre l'EOD sur
+ *   LucidDaily, coûte plus cher (`optionPrices`, remisés eux aussi).
  * - Toutes les pertes journalières Lucid sont « soft » : la séance est coupée,
  *   le compte ne tombe que sur le drawdown.
  *
@@ -71,10 +74,10 @@ export const LUCID: FirmCatalog = {
         },
       },
       sizes: [
-        { size: "25k", capital: 25000, eval: { target: 1250, maxDD: 1000, ddLockAt: 25100, maxContracts: { minis: 2, micros: 20 } }, funded: { maxDD: 1000, ddLockAt: 25100, maxContracts: { minis: 2, micros: 20 }, qualifyingDayMin: 100, payoutMax: 1000, notes: ["Paliers : 1 mini jusqu'à 999 $ de profit, 2 au-delà."] } },
-        { size: "50k", capital: 50000, eval: { target: 3000, maxDD: 2000, ddLockAt: 50100, maxContracts: { minis: 4, micros: 40 } }, funded: { maxDD: 2000, ddLockAt: 50100, maxContracts: { minis: 4, micros: 40 }, qualifyingDayMin: 150, payoutMax: 2000, notes: ["Paliers : 2 minis jusqu'à 999 $, 3 jusqu'à 1 999 $, 4 au-delà."] } },
-        { size: "100k", capital: 100000, eval: { target: 6000, maxDD: 3000, ddLockAt: 100100, maxContracts: { minis: 6, micros: 60 } }, funded: { maxDD: 3000, ddLockAt: 100100, maxContracts: { minis: 6, micros: 60 }, qualifyingDayMin: 200, payoutMax: 2500, notes: ["Paliers : 3 minis jusqu'à 999 $, 4 jusqu'à 1 999 $, 5 jusqu'à 2 999 $, 6 au-delà."] } },
-        { size: "150k", capital: 150000, eval: { target: 9000, maxDD: 4500, ddLockAt: 150100, maxContracts: { minis: 10, micros: 100 } }, funded: { maxDD: 4500, ddLockAt: 150100, maxContracts: { minis: 10, micros: 100 }, qualifyingDayMin: 250, payoutMax: 3000, notes: ["Paliers : 4 minis jusqu'à 999 $, 5 jusqu'à 1 999 $, 6 jusqu'à 2 999 $, 8 jusqu'à 4 499 $, 10 au-delà."] } },
+        { size: "25k", capital: 25000, price: 53.20, monthly: false, optionPrices: { "no-dll": 67.90 }, eval: { target: 1250, maxDD: 1000, ddLockAt: 25100, maxContracts: { minis: 2, micros: 20 } }, funded: { maxDD: 1000, ddLockAt: 25100, maxContracts: { minis: 2, micros: 20 }, qualifyingDayMin: 100, payoutMax: 1000, notes: ["Paliers : 1 mini jusqu'à 999 $ de profit, 2 au-delà."] } },
+        { size: "50k", capital: 50000, price: 88.90, monthly: false, optionPrices: { "no-dll": 123.90 }, eval: { target: 3000, maxDD: 2000, ddLockAt: 50100, maxContracts: { minis: 4, micros: 40 } }, funded: { maxDD: 2000, ddLockAt: 50100, maxContracts: { minis: 4, micros: 40 }, qualifyingDayMin: 150, payoutMax: 2000, notes: ["Paliers : 2 minis jusqu'à 999 $, 3 jusqu'à 1 999 $, 4 au-delà."] } },
+        { size: "100k", capital: 100000, price: 150.50, monthly: false, optionPrices: { "no-dll": 195.30 }, eval: { target: 6000, maxDD: 3000, ddLockAt: 100100, maxContracts: { minis: 6, micros: 60 } }, funded: { maxDD: 3000, ddLockAt: 100100, maxContracts: { minis: 6, micros: 60 }, qualifyingDayMin: 200, payoutMax: 2500, notes: ["Paliers : 3 minis jusqu'à 999 $, 4 jusqu'à 1 999 $, 5 jusqu'à 2 999 $, 6 au-delà."] } },
+        { size: "150k", capital: 150000, price: 226.10, monthly: false, optionPrices: { "no-dll": 265.30 }, eval: { target: 9000, maxDD: 4500, ddLockAt: 150100, maxContracts: { minis: 10, micros: 100 } }, funded: { maxDD: 4500, ddLockAt: 150100, maxContracts: { minis: 10, micros: 100 }, qualifyingDayMin: 250, payoutMax: 3000, notes: ["Paliers : 4 minis jusqu'à 999 $, 5 jusqu'à 1 999 $, 6 jusqu'à 2 999 $, 8 jusqu'à 4 499 $, 10 au-delà."] } },
       ],
     },
     {
@@ -109,10 +112,10 @@ export const LUCID: FirmCatalog = {
         },
       },
       sizes: [
-        { size: "25k", capital: 25000, eval: { target: 1250, maxDD: 1000, ddLockAt: 25100, dailyLoss: null, maxContracts: { minis: 2, micros: 20 } }, funded: { maxDD: 1000, ddLockAt: 25100, dailyLoss: null, maxContracts: { minis: 2, micros: 20 }, payoutMax: 1000, payoutBuffer: 1100, notes: ["Objectif de profit par cycle : 250 $.", "Plafond de 1 000 $ au 1er retrait, puis 1 500 $.", "L'article financé cite une perte journalière fixe optionnelle de 600 $, celui dédié à la perte journalière n'en mentionne aucune en 25k."] } },
-        { size: "50k", capital: 50000, eval: { target: 3000, maxDD: 2000, ddLockAt: 50100, dailyLoss: 1200, maxContracts: { minis: 4, micros: 40 } }, funded: { maxDD: 2000, ddLockAt: 50100, dailyLoss: 1200, maxContracts: { minis: 4, micros: 40 }, payoutMax: 2000, payoutBuffer: 2100, notes: ["Objectif de profit par cycle : 500 $.", "Plafond de 2 000 $ au 1er retrait, puis 2 500 $."] } },
-        { size: "100k", capital: 100000, eval: { target: 6000, maxDD: 3000, ddLockAt: 100100, dailyLoss: 1800, maxContracts: { minis: 6, micros: 60 } }, funded: { maxDD: 3000, ddLockAt: 100100, dailyLoss: 1800, maxContracts: { minis: 6, micros: 60 }, payoutMax: 2500, payoutBuffer: 3100, notes: ["Objectif de profit par cycle : 750 $.", "Plafond de 2 500 $ au 1er retrait, puis 3 000 $."] } },
-        { size: "150k", capital: 150000, eval: { target: 9000, maxDD: 4500, ddLockAt: 150100, dailyLoss: 2700, maxContracts: { minis: 10, micros: 100 } }, funded: { maxDD: 4500, ddLockAt: 150100, dailyLoss: 2700, maxContracts: { minis: 10, micros: 100 }, payoutMax: 3000, payoutBuffer: 4600, notes: ["Objectif de profit par cycle : 1 000 $.", "Plafond de 3 000 $ au 1er retrait, puis 3 500 $."] } },
+        { size: "25k", capital: 25000, price: 81.20, monthly: false, optionPrices: { "no-dll": 95.90 }, eval: { target: 1250, maxDD: 1000, ddLockAt: 25100, dailyLoss: null, maxContracts: { minis: 2, micros: 20 } }, funded: { maxDD: 1000, ddLockAt: 25100, dailyLoss: null, maxContracts: { minis: 2, micros: 20 }, payoutMax: 1000, payoutBuffer: 1100, notes: ["Objectif de profit par cycle : 250 $.", "Plafond de 1 000 $ au 1er retrait, puis 1 500 $.", "L'article financé cite une perte journalière fixe optionnelle de 600 $, celui dédié à la perte journalière n'en mentionne aucune en 25k."] } },
+        { size: "50k", capital: 50000, price: 126, monthly: false, optionPrices: { "no-dll": 156.10 }, eval: { target: 3000, maxDD: 2000, ddLockAt: 50100, dailyLoss: 1200, maxContracts: { minis: 4, micros: 40 } }, funded: { maxDD: 2000, ddLockAt: 50100, dailyLoss: 1200, maxContracts: { minis: 4, micros: 40 }, payoutMax: 2000, payoutBuffer: 2100, notes: ["Objectif de profit par cycle : 500 $.", "Plafond de 2 000 $ au 1er retrait, puis 2 500 $."] } },
+        { size: "100k", capital: 100000, price: 190.40, monthly: false, optionPrices: { "no-dll": 225.40 }, eval: { target: 6000, maxDD: 3000, ddLockAt: 100100, dailyLoss: 1800, maxContracts: { minis: 6, micros: 60 } }, funded: { maxDD: 3000, ddLockAt: 100100, dailyLoss: 1800, maxContracts: { minis: 6, micros: 60 }, payoutMax: 2500, payoutBuffer: 3100, notes: ["Objectif de profit par cycle : 750 $.", "Plafond de 2 500 $ au 1er retrait, puis 3 000 $."] } },
+        { size: "150k", capital: 150000, price: 255.50, monthly: false, optionPrices: { "no-dll": 300.30 }, eval: { target: 9000, maxDD: 4500, ddLockAt: 150100, dailyLoss: 2700, maxContracts: { minis: 10, micros: 100 } }, funded: { maxDD: 4500, ddLockAt: 150100, dailyLoss: 2700, maxContracts: { minis: 10, micros: 100 }, payoutMax: 3000, payoutBuffer: 4600, notes: ["Objectif de profit par cycle : 1 000 $.", "Plafond de 3 000 $ au 1er retrait, puis 3 500 $."] } },
       ],
     },
     {
@@ -150,10 +153,10 @@ export const LUCID: FirmCatalog = {
         },
       },
       sizes: [
-        { size: "25k", capital: 25000, eval: { target: 1250, maxDD: 1000, ddLockAt: 25100, dailyLoss: 600, maxContracts: { minis: 2, micros: 20 } }, funded: { maxDD: 1000, ddLockAt: 25100, dailyLoss: 600, maxContracts: { minis: 2, micros: 20 }, payoutBuffer: 1100, notes: ["Passage en live à 6 000 $ de profit journalier."] } },
-        { size: "50k", capital: 50000, eval: { target: 3000, maxDD: 2000, ddLockAt: 50100, dailyLoss: 1200, maxContracts: { minis: 4, micros: 40 } }, funded: { maxDD: 2000, ddLockAt: 50100, dailyLoss: 1200, maxContracts: { minis: 4, micros: 40 }, payoutBuffer: 2100, notes: ["Passage en live à 8 000 $ de profit journalier."] } },
-        { size: "100k", capital: 100000, eval: { target: 6000, maxDD: 3000, ddLockAt: 100100, dailyLoss: 1800, maxContracts: { minis: 6, micros: 60 } }, funded: { maxDD: 3000, ddLockAt: 100100, dailyLoss: 1800, maxContracts: { minis: 6, micros: 60 }, payoutBuffer: 3100, notes: ["Passage en live à 10 000 $ de profit journalier."] } },
-        { size: "150k", capital: 150000, eval: { target: 9000, maxDD: 4500, ddLockAt: 150100, dailyLoss: 2700, maxContracts: { minis: 10, micros: 100 } }, funded: { maxDD: 4500, ddLockAt: 150100, dailyLoss: 2700, maxContracts: { minis: 10, micros: 100 }, payoutBuffer: 4600, notes: ["Passage en live à 12 000 $ de profit journalier."] } },
+        { size: "25k", capital: 25000, price: 50.40, monthly: false, optionPrices: { "no-dll": 65.10, "eod": 60.20, "eod-no-dll": 80.50 }, eval: { target: 1250, maxDD: 1000, ddLockAt: 25100, dailyLoss: 600, maxContracts: { minis: 2, micros: 20 } }, funded: { maxDD: 1000, ddLockAt: 25100, dailyLoss: 600, maxContracts: { minis: 2, micros: 20 }, payoutBuffer: 1100, notes: ["Passage en live à 6 000 $ de profit journalier."] } },
+        { size: "50k", capital: 50000, price: 65.80, monthly: false, optionPrices: { "no-dll": 90.30, "eod": 85.40, "eod-no-dll": 115.50 }, eval: { target: 3000, maxDD: 2000, ddLockAt: 50100, dailyLoss: 1200, maxContracts: { minis: 4, micros: 40 } }, funded: { maxDD: 2000, ddLockAt: 50100, dailyLoss: 1200, maxContracts: { minis: 4, micros: 40 }, payoutBuffer: 2100, notes: ["Passage en live à 8 000 $ de profit journalier."] } },
+        { size: "100k", capital: 100000, price: 110.60, monthly: false, optionPrices: { "no-dll": 150.50, "eod": 140, "eod-no-dll": 180.60 }, eval: { target: 6000, maxDD: 3000, ddLockAt: 100100, dailyLoss: 1800, maxContracts: { minis: 6, micros: 60 } }, funded: { maxDD: 3000, ddLockAt: 100100, dailyLoss: 1800, maxContracts: { minis: 6, micros: 60 }, payoutBuffer: 3100, notes: ["Passage en live à 10 000 $ de profit journalier."] } },
+        { size: "150k", capital: 150000, price: 160.30, monthly: false, optionPrices: { "no-dll": 210, "eod": 200.20, "eod-no-dll": 250.60 }, eval: { target: 9000, maxDD: 4500, ddLockAt: 150100, dailyLoss: 2700, maxContracts: { minis: 10, micros: 100 } }, funded: { maxDD: 4500, ddLockAt: 150100, dailyLoss: 2700, maxContracts: { minis: 10, micros: 100 }, payoutBuffer: 4600, notes: ["Passage en live à 12 000 $ de profit journalier."] } },
       ],
     },
     {
@@ -178,10 +181,10 @@ export const LUCID: FirmCatalog = {
         },
       },
       sizes: [
-        { size: "25k", capital: 25000, funded: { maxDD: 1000, ddLockAt: 25100, dailyLoss: null, maxContracts: { minis: 2, micros: 20 }, payoutMax: 1000, notes: ["Objectif de profit : 1 500 $ avant le 1er retrait, 1 250 $ ensuite.", "Plafond de 1 000 $ à chaque retrait."] } },
-        { size: "50k", capital: 50000, funded: { maxDD: 2000, ddLockAt: 50100, dailyLoss: 1200, maxContracts: { minis: 4, micros: 40 }, payoutMax: 2000, notes: ["Objectif de profit : 3 000 $ avant le 1er retrait, 2 500 $ ensuite.", "Plafond de 2 000 $ aux retraits 1 à 3, puis 2 500 $ aux retraits 4 et 5."] } },
-        { size: "100k", capital: 100000, funded: { maxDD: 3500, ddLockAt: 100100, dailyLoss: 2100, maxContracts: { minis: 6, micros: 60 }, payoutMax: 2500, notes: ["Objectif de profit : 6 000 $ avant le 1er retrait, 3 500 $ ensuite.", "Plafond de 2 500 $ aux retraits 1 à 3, puis 3 000 $ aux retraits 4 et 5."] } },
-        { size: "150k", capital: 150000, funded: { maxDD: 5000, ddLockAt: 150100, dailyLoss: 3000, maxContracts: { minis: 10, micros: 100 }, payoutMax: 3000, notes: ["Objectif de profit : 9 000 $ avant le 1er retrait, 4 500 $ ensuite.", "Plafond de 3 000 $ aux retraits 1 à 3, puis 3 500 $ aux retraits 4 et 5."] } },
+        { size: "25k", capital: 25000, price: 230.30, monthly: false, funded: { maxDD: 1000, ddLockAt: 25100, dailyLoss: null, maxContracts: { minis: 2, micros: 20 }, payoutMax: 1000, notes: ["Objectif de profit : 1 500 $ avant le 1er retrait, 1 250 $ ensuite.", "Plafond de 1 000 $ à chaque retrait."] } },
+        { size: "50k", capital: 50000, price: 360.50, monthly: false, funded: { maxDD: 2000, ddLockAt: 50100, dailyLoss: 1200, maxContracts: { minis: 4, micros: 40 }, payoutMax: 2000, notes: ["Objectif de profit : 3 000 $ avant le 1er retrait, 2 500 $ ensuite.", "Plafond de 2 000 $ aux retraits 1 à 3, puis 2 500 $ aux retraits 4 et 5."] } },
+        { size: "100k", capital: 100000, price: 490, monthly: false, funded: { maxDD: 3500, ddLockAt: 100100, dailyLoss: 2100, maxContracts: { minis: 6, micros: 60 }, payoutMax: 2500, notes: ["Objectif de profit : 6 000 $ avant le 1er retrait, 3 500 $ ensuite.", "Plafond de 2 500 $ aux retraits 1 à 3, puis 3 000 $ aux retraits 4 et 5."] } },
+        { size: "150k", capital: 150000, price: 585.20, monthly: false, funded: { maxDD: 5000, ddLockAt: 150100, dailyLoss: 3000, maxContracts: { minis: 10, micros: 100 }, payoutMax: 3000, notes: ["Objectif de profit : 9 000 $ avant le 1er retrait, 4 500 $ ensuite.", "Plafond de 3 000 $ aux retraits 1 à 3, puis 3 500 $ aux retraits 4 et 5."] } },
       ],
     },
   ],

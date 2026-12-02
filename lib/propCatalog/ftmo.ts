@@ -12,8 +12,9 @@ import type { FirmCatalog, PhaseRules, ProgramSize } from "./types";
  * Les règles CFD sont publiées en POURCENTAGES du capital ; les montants
  * ci-dessous en sont la conversion sur les tailles du compte en USD
  * (10k → 200k, 5k → 100k pour l'Instant). Les frais, eux, sont facturés en
- * EUROS quelle que soit la devise du compte : `price` (en dollars) reste donc
- * absent et le montant en euros passe en note, hors promotion.
+ * EUROS quelle que soit la devise du compte : `price` est donc en euros sur
+ * ces programmes (`currency: "EUR"`), au prix public — FTMO n'a pas de code
+ * promo permanent, seulement des remises de quelques jours.
  *
  * ── Ce que le schéma ne sait pas dire ────────────────────────────────────
  * Le 2-Step a DEUX phases d'évaluation (Challenge à 10 %, Verification à
@@ -39,6 +40,7 @@ function twoStep(capital: number, eur: number): ProgramSize {
   return {
     size: `${capital / 1000}k`,
     capital,
+    price: eur,
     monthly: false,
     eval: eval_,
     funded: { maxDD: pct(capital, 10), dailyLoss: pct(capital, 5) },
@@ -49,6 +51,7 @@ function oneStep(capital: number, eur: number): ProgramSize {
   return {
     size: `${capital / 1000}k`,
     capital,
+    price: eur,
     monthly: false,
     eval: {
       target: pct(capital, 10),
@@ -64,6 +67,7 @@ function instant(capital: number, eur: number): ProgramSize {
   return {
     size: `${capital / 1000}k`,
     capital,
+    price: eur,
     monthly: false,
     funded: {
       maxDD: pct(capital, 10),
@@ -116,6 +120,7 @@ export const FTMO: FirmCatalog = {
   programs: [
     {
       id: "2-step",
+      currency: "EUR",
       family: "challenge",
       variant: { track: "2-Step" },
       name: "FTMO Challenge 2-Step (CFD)",
@@ -150,6 +155,7 @@ export const FTMO: FirmCatalog = {
     },
     {
       id: "1-step",
+      currency: "EUR",
       family: "challenge",
       variant: { track: "1-Step" },
       name: "FTMO Challenge 1-Step (CFD)",
@@ -191,6 +197,7 @@ export const FTMO: FirmCatalog = {
     },
     {
       id: "instant",
+      currency: "EUR",
       name: "Instant CFD",
       short: "Sans évaluation",
       tagline: "Compte financé dès l'achat, sans évaluation ; drawdown trailing en séance et consistance de 30 %.",

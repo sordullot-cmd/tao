@@ -87,8 +87,14 @@ export const PLATFORMS: Platform[] = [
   { id: "tradeday",     name: "TradeDay",            kind: "propfirm", format: "csv", iconPath: "/brokers/tradeday_logo.jpeg", platformIds: ["rithmic", "ninjatrader", "tradovate"], aliases: ["trade day"] },
   { id: "myfundedfutures", name: "MyFundedFutures",  kind: "propfirm", format: "csv", iconPath: "/brokers/myfundedfuture.svg", platformIds: ["tradovate", "rithmic", "tradingview"], aliases: ["my funded futures", "mffu"] },
 
+  { id: "earn2trade", name: "Earn2Trade", kind: "propfirm", format: "csv", iconPath: "/brokers/earn2trade.png", platformIds: ["ninjatrader", "tradovate", "tradingview", "rithmic", "deepchart"], aliases: ["earn 2 trade", "e2t"] },
+  { id: "upcomers", name: "Upcomers", kind: "propfirm", format: "csv", iconPath: "/brokers/upcomers.png", platformIds: ["tradingview", "deepchart"] },
+  { id: "fundednext", name: "FundedNext Futures", kind: "propfirm", format: "csv", iconPath: "/brokers/fundednext.png", platformIds: ["tradovate", "ninjatrader", "tradingview"], aliases: ["funded next", "fundednext"] },
+  { id: "takeprofittrader", name: "Take Profit Trader", kind: "propfirm", format: "csv", iconPath: "/brokers/takeprofittrader.svg", platformIds: ["tradovate", "ninjatrader", "tradingview", "rithmic", "quantower"], aliases: ["take profit trader", "tpt"] },
   // ── Prop firms forex / CFD ─────────────────────────────────────────────
   { id: "ftmo",         name: "FTMO",                kind: "propfirm", format: "csv", iconPath: "/brokers/ftmo.png",          platformIds: ["mt5", "mt4"] },
+  { id: "the5ers", name: "The5ers", kind: "propfirm", format: "csv", iconPath: "/brokers/the5ers.png", platformIds: ["mt5"], aliases: ["the 5ers", "5ers", "the5%ers"] },
+  { id: "alphacapital", name: "Alpha Capital Group", kind: "propfirm", format: "csv", iconPath: "/brokers/alphacapital.png", platformIds: ["mt5"], aliases: ["alpha capital", "alpha capital group", "acg"] },
 ];
 
 /* Les deux listes sont triées par NOM, pas dans l'ordre de déclaration : un

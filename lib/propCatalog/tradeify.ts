@@ -9,7 +9,13 @@ import type { FirmCatalog, PhaseRules, ProgramSize } from "./types";
  * tableaux ont été recoupés avec deux sites tiers concordants (copilink.com,
  * vérifié le 2026-11-04 ; tradervana.com, vérifié le 2026-10-26) et la page
  * officielle tradeify.co/select-plan. Une valeur vue à un seul endroit est
- * restée dehors (ex. retrait minimum du Growth, prix du Select 300K).
+ * restée dehors (ex. retrait minimum du Growth).
+ *
+ * Prix : grille embarquée par la page d'accueil officielle (relevée le
+ * 2026-12-02), moins 30 % : le code mensuel du site (DEC en décembre, SEP
+ * en septembre…) change de nom mais revient à ce taux. Les −45 % de
+ * décembre sur les 25K sont une vente, écartés. Paiement unique, sans
+ * activation. Le Select est au prix de sa consistance par défaut (40 %).
  *
  * ── Conventions de lecture ───────────────────────────────────────────────
  * - `ddLockAt` = niveau où le PLANCHER se fige (capital + 100 $). Tradeify
@@ -63,6 +69,7 @@ const SELECT_300K_EVAL: PhaseRules = {
 const SELECT_300K_FLEX: ProgramSize = {
   size: "300k",
   capital: 300000,
+  price: 367.5,
   monthly: false,
   eval: SELECT_300K_EVAL,
   funded: { maxDD: 8000, dailyLoss: 4000, dailyLossKind: "soft", qualifyingDayMin: 750, payoutMax: 10000, notes: ["300K : chaque retrait est plafonné à 10 000 $."] },
@@ -71,6 +78,7 @@ const SELECT_300K_FLEX: ProgramSize = {
 const SELECT_300K_DAILY: ProgramSize = {
   size: "300k",
   capital: 300000,
+  price: 367.5,
   monthly: false,
   eval: SELECT_300K_EVAL,
   funded: { maxDD: 6000, dailyLoss: 3000, payoutMax: 4000, payoutBuffer: 6100, notes: ["300K : la moitié de chaque retrait doit être du profit neuf depuis le précédent ; 4 000 $ au plus par jour."] },
@@ -135,7 +143,7 @@ export const TRADEIFY: FirmCatalog = {
         {
           size: "25k",
           capital: 25000,
-          price: 99,
+          price: 69.30,
           monthly: false,
           eval: { target: 1500, maxDD: 1000, dailyLoss: 600, maxContracts: { minis: 1, micros: 10 } },
           funded: { maxDD: 1000, ddLockAt: 25100, dailyLoss: 600, maxContracts: { minis: 1, micros: 10 }, qualifyingDayMin: 100, payoutMax: 1000, notes: ["Plafond de 1 000 $ à chaque retrait."] },
@@ -143,7 +151,7 @@ export const TRADEIFY: FirmCatalog = {
         {
           size: "50k",
           capital: 50000,
-          price: 145,
+          price: 101.50,
           monthly: false,
           eval: { target: 3000, maxDD: 2000, dailyLoss: 1250, maxContracts: { minis: 4, micros: 40 } },
           funded: { maxDD: 2000, ddLockAt: 50100, dailyLoss: 1250, maxContracts: { minis: 4, micros: 40 }, qualifyingDayMin: 150, payoutMax: 1500, notes: ["Plafonds : 1 500, 2 000, 2 500 $, puis 3 000 $ à partir du 4e retrait."] },
@@ -151,7 +159,7 @@ export const TRADEIFY: FirmCatalog = {
         {
           size: "100k",
           capital: 100000,
-          price: 255,
+          price: 178.50,
           monthly: false,
           eval: { target: 6000, maxDD: 3500, dailyLoss: 2500, maxContracts: { minis: 8, micros: 80 } },
           funded: { maxDD: 3500, ddLockAt: 100100, dailyLoss: 2500, maxContracts: { minis: 8, micros: 80 }, qualifyingDayMin: 200, payoutMax: 2000, notes: ["Plafonds : 2 000, 2 500, 3 000 $, puis 4 000 $ à partir du 4e retrait."] },
@@ -159,7 +167,7 @@ export const TRADEIFY: FirmCatalog = {
         {
           size: "150k",
           capital: 150000,
-          price: 369,
+          price: 258.30,
           monthly: false,
           eval: { target: 9000, maxDD: 5000, dailyLoss: 3750, maxContracts: { minis: 12, micros: 120 } },
           funded: { maxDD: 5000, ddLockAt: 150100, dailyLoss: 3750, maxContracts: { minis: 12, micros: 120 }, qualifyingDayMin: 250, payoutMax: 2500, notes: ["Plafonds : 2 500, 3 000, 4 000 $, puis 5 000 $ à partir du 4e retrait."] },
@@ -191,10 +199,10 @@ export const TRADEIFY: FirmCatalog = {
       // Prix du Select standard (40 %) : seuls les extrêmes (109 et 369 $)
       // figurent dans l'extrait officiel, le détail vient d'un site tiers.
       sizes: [
-        { size: "25k", capital: 25000, price: 109, monthly: false, eval: { target: 1500, maxDD: 1000, maxContracts: { minis: 1, micros: 10 } }, funded: { maxDD: 1000, ddLockAt: 25100, maxContracts: { minis: 2, micros: 20 }, qualifyingDayMin: 100, payoutMax: 1250, notes: ["Démarre à 1 mini / 10 micros, 2 minis à partir de 1 500 $ de profit."] } },
-        { size: "50k", capital: 50000, price: 165, monthly: false, eval: { target: 3000, maxDD: 2000, maxContracts: { minis: 4, micros: 40 } }, funded: { maxDD: 2000, ddLockAt: 50100, maxContracts: { minis: 4, micros: 40 }, qualifyingDayMin: 150, payoutMax: 2500, notes: ["Démarre à 2 minis, 4 minis à partir de 2 000 $ de profit."] } },
-        { size: "100k", capital: 100000, price: 265, monthly: false, eval: { target: 6000, maxDD: 3000, maxContracts: { minis: 8, micros: 80 } }, funded: { maxDD: 3000, ddLockAt: 100100, maxContracts: { minis: 8, micros: 80 }, qualifyingDayMin: 200, payoutMax: 3500, notes: ["Démarre à 3 minis, 8 minis à partir de 3 000 $ de profit."] } },
-        { size: "150k", capital: 150000, price: 369, monthly: false, eval: { target: 9000, maxDD: 4500, maxContracts: { minis: 12, micros: 120 } }, funded: { maxDD: 4500, ddLockAt: 150100, maxContracts: { minis: 12, micros: 120 }, qualifyingDayMin: 250, payoutMax: 4500, notes: ["Démarre à 3 minis, 12 minis à partir de 4 500 $ de profit."] } },
+        { size: "25k", capital: 25000, price: 76.30, monthly: false, eval: { target: 1500, maxDD: 1000, maxContracts: { minis: 1, micros: 10 } }, funded: { maxDD: 1000, ddLockAt: 25100, maxContracts: { minis: 2, micros: 20 }, qualifyingDayMin: 100, payoutMax: 1250, notes: ["Démarre à 1 mini / 10 micros, 2 minis à partir de 1 500 $ de profit."] } },
+        { size: "50k", capital: 50000, price: 115.50, monthly: false, eval: { target: 3000, maxDD: 2000, maxContracts: { minis: 4, micros: 40 } }, funded: { maxDD: 2000, ddLockAt: 50100, maxContracts: { minis: 4, micros: 40 }, qualifyingDayMin: 150, payoutMax: 2500, notes: ["Démarre à 2 minis, 4 minis à partir de 2 000 $ de profit."] } },
+        { size: "100k", capital: 100000, price: 185.50, monthly: false, eval: { target: 6000, maxDD: 3000, maxContracts: { minis: 8, micros: 80 } }, funded: { maxDD: 3000, ddLockAt: 100100, maxContracts: { minis: 8, micros: 80 }, qualifyingDayMin: 200, payoutMax: 3500, notes: ["Démarre à 3 minis, 8 minis à partir de 3 000 $ de profit."] } },
+        { size: "150k", capital: 150000, price: 258.30, monthly: false, eval: { target: 9000, maxDD: 4500, maxContracts: { minis: 12, micros: 120 } }, funded: { maxDD: 4500, ddLockAt: 150100, maxContracts: { minis: 12, micros: 120 }, qualifyingDayMin: 250, payoutMax: 4500, notes: ["Démarre à 3 minis, 12 minis à partir de 4 500 $ de profit."] } },
         SELECT_300K_FLEX,
       ],
     },
@@ -221,10 +229,10 @@ export const TRADEIFY: FirmCatalog = {
         },
       },
       sizes: [
-        { size: "25k", capital: 25000, price: 109, monthly: false, eval: { target: 1500, maxDD: 1000, maxContracts: { minis: 1, micros: 10 } }, funded: { maxDD: 1000, ddLockAt: 25100, dailyLoss: 500, maxContracts: { minis: 2, micros: 20 }, payoutMax: 600, payoutBuffer: 1100 } },
-        { size: "50k", capital: 50000, price: 165, monthly: false, eval: { target: 3000, maxDD: 2000, maxContracts: { minis: 4, micros: 40 } }, funded: { maxDD: 2000, ddLockAt: 50100, dailyLoss: 1000, maxContracts: { minis: 4, micros: 40 }, payoutMax: 1250, payoutBuffer: 2100 } },
-        { size: "100k", capital: 100000, price: 265, monthly: false, eval: { target: 6000, maxDD: 3000, maxContracts: { minis: 8, micros: 80 } }, funded: { maxDD: 2500, ddLockAt: 100100, dailyLoss: 1250, maxContracts: { minis: 8, micros: 80 }, payoutMax: 1750, payoutBuffer: 2600 } },
-        { size: "150k", capital: 150000, price: 369, monthly: false, eval: { target: 9000, maxDD: 4500, maxContracts: { minis: 12, micros: 120 } }, funded: { maxDD: 3500, ddLockAt: 150100, dailyLoss: 1750, maxContracts: { minis: 12, micros: 120 }, payoutMax: 2500, payoutBuffer: 3600 } },
+        { size: "25k", capital: 25000, price: 76.30, monthly: false, eval: { target: 1500, maxDD: 1000, maxContracts: { minis: 1, micros: 10 } }, funded: { maxDD: 1000, ddLockAt: 25100, dailyLoss: 500, maxContracts: { minis: 2, micros: 20 }, payoutMax: 600, payoutBuffer: 1100 } },
+        { size: "50k", capital: 50000, price: 115.50, monthly: false, eval: { target: 3000, maxDD: 2000, maxContracts: { minis: 4, micros: 40 } }, funded: { maxDD: 2000, ddLockAt: 50100, dailyLoss: 1000, maxContracts: { minis: 4, micros: 40 }, payoutMax: 1250, payoutBuffer: 2100 } },
+        { size: "100k", capital: 100000, price: 185.50, monthly: false, eval: { target: 6000, maxDD: 3000, maxContracts: { minis: 8, micros: 80 } }, funded: { maxDD: 2500, ddLockAt: 100100, dailyLoss: 1250, maxContracts: { minis: 8, micros: 80 }, payoutMax: 1750, payoutBuffer: 2600 } },
+        { size: "150k", capital: 150000, price: 258.30, monthly: false, eval: { target: 9000, maxDD: 4500, maxContracts: { minis: 12, micros: 120 } }, funded: { maxDD: 3500, ddLockAt: 150100, dailyLoss: 1750, maxContracts: { minis: 12, micros: 120 }, payoutMax: 2500, payoutBuffer: 3600 } },
         SELECT_300K_DAILY,
       ],
     },
@@ -249,10 +257,10 @@ export const TRADEIFY: FirmCatalog = {
         },
       },
       sizes: [
-        { size: "25k", capital: 25000, price: 345, monthly: false, funded: { maxDD: 1000, dailyLoss: null, maxContracts: { minis: 1, micros: 10 }, payoutMax: 1000, notes: ["Objectif de profit : 1 500 $ avant le 1er retrait.", "Plafond de 1 000 $ à chaque retrait."] } },
-        { size: "50k", capital: 50000, price: 492, monthly: false, funded: { maxDD: 2000, dailyLoss: 1250, maxContracts: { minis: 4, micros: 40 }, payoutMax: 2000, notes: ["Objectif de profit : 3 000 $ avant le 1er retrait.", "Plafond de 2 000 $ aux retraits 1 à 3, puis 2 500 $."] } },
-        { size: "100k", capital: 100000, price: 660, monthly: false, funded: { maxDD: 4000, dailyLoss: 2500, maxContracts: { minis: 8, micros: 80 }, payoutMax: 2500, notes: ["Objectif de profit : 6 000 $ avant le 1er retrait.", "Plafond de 2 500 $ aux retraits 1 à 3, puis 3 000 $."] } },
-        { size: "150k", capital: 150000, price: 796, monthly: false, funded: { maxDD: 5250, dailyLoss: 3000, maxContracts: { minis: 12, micros: 120 }, payoutMax: 3000, notes: ["Objectif de profit : 9 000 $ avant le 1er retrait.", "Plafond de 3 000 $ aux retraits 1 à 3, puis 3 500 $."] } },
+        { size: "25k", capital: 25000, price: 241.50, monthly: false, funded: { maxDD: 1000, dailyLoss: null, maxContracts: { minis: 1, micros: 10 }, payoutMax: 1000, notes: ["Objectif de profit : 1 500 $ avant le 1er retrait.", "Plafond de 1 000 $ à chaque retrait."] } },
+        { size: "50k", capital: 50000, price: 344.40, monthly: false, funded: { maxDD: 2000, dailyLoss: 1250, maxContracts: { minis: 4, micros: 40 }, payoutMax: 2000, notes: ["Objectif de profit : 3 000 $ avant le 1er retrait.", "Plafond de 2 000 $ aux retraits 1 à 3, puis 2 500 $."] } },
+        { size: "100k", capital: 100000, price: 462, monthly: false, funded: { maxDD: 4000, dailyLoss: 2500, maxContracts: { minis: 8, micros: 80 }, payoutMax: 2500, notes: ["Objectif de profit : 6 000 $ avant le 1er retrait.", "Plafond de 2 500 $ aux retraits 1 à 3, puis 3 000 $."] } },
+        { size: "150k", capital: 150000, price: 557.20, monthly: false, funded: { maxDD: 5250, dailyLoss: 3000, maxContracts: { minis: 12, micros: 120 }, payoutMax: 3000, notes: ["Objectif de profit : 9 000 $ avant le 1er retrait.", "Plafond de 3 000 $ aux retraits 1 à 3, puis 3 500 $."] } },
       ],
     },
     // Offre en édition limitée (V2 en vente jusqu'au 10 décembre 2026), lue
@@ -289,9 +297,9 @@ export const TRADEIFY: FirmCatalog = {
         },
       },
       sizes: [
-        { size: "10k", capital: 10000, eval: { target: 1000, maxDD: 500, dailyLoss: 300, maxContracts: { micros: 10 } }, funded: { payoutMin: 200 } },
-        { size: "25k", capital: 25000, eval: { target: 2000, maxDD: 1000, dailyLoss: 600, maxContracts: { micros: 20 } }, funded: { payoutMin: 400 } },
-        { size: "50k", capital: 50000, eval: { target: 3500, maxDD: 1500, dailyLoss: 900, maxContracts: { micros: 30 } }, funded: { payoutMin: 600 } },
+        { size: "10k", capital: 10000, price: 79.10, monthly: false, optionPrices: { "no-dll": 133.70 }, eval: { target: 1000, maxDD: 500, dailyLoss: 300, maxContracts: { micros: 10 } }, funded: { payoutMin: 200 } },
+        { size: "25k", capital: 25000, price: 153.30, monthly: false, optionPrices: { "no-dll": 257.60 }, eval: { target: 2000, maxDD: 1000, dailyLoss: 600, maxContracts: { micros: 20 } }, funded: { payoutMin: 400 } },
+        { size: "50k", capital: 50000, price: 263.20, monthly: false, optionPrices: { "no-dll": 439.60 }, eval: { target: 3500, maxDD: 1500, dailyLoss: 900, maxContracts: { micros: 30 } }, funded: { payoutMin: 600 } },
       ],
     },
   ],

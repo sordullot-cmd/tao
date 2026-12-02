@@ -165,8 +165,13 @@ function RuleField({ label, hint, value, fallback, onChange }) {
   );
 }
 
-function RulesModal({ open, onClose, funded, contract, objectives, rules, firmName, onPatch }) {
+function RulesModal({ open, onClose, funded, contract, objectives, rules, firmName, onPatch, progress }) {
   if (!open) return null;
+  /* Champ vide : la cible proposée est celle que le suivi applique — la
+     firme, relevée au profit qui rend la consistency tenable. */
+  const targetHint = objectives.targetFollowsConsistency
+    ? `Vide : ${fmt(rules.target || 0)}, ou plus si ta consistency l'exige.`
+    : undefined;
   const origin = objectives.source === "firm"
     ? `Barème ${firmName || "de la firme"} — modifiable ici, compte par compte.`
     : objectives.source === "custom"
@@ -180,7 +185,10 @@ function RulesModal({ open, onClose, funded, contract, objectives, rules, firmNa
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
           <RuleField
-            label="Cible de profit" value={contract.target} fallback={rules.target}
+            label="Cible de profit"
+            hint={targetHint}
+            value={contract.target}
+            fallback={progress?.target ?? objectives.target}
             onChange={(v) => onPatch({ target: v })}
           />
           <RuleField
@@ -309,7 +317,7 @@ function failureLine(progress) {
 const ddRatio = (progress) => (progress.maxDD > 0 ? progress.ddUsed / progress.maxDD : 0);
 
 /** La perte maximale, commune aux deux visages : on la surveille avant comme après le passage. */
-function DrawdownSection({ progress, since }) {
+function DrawdownSection({ progress }) {
   const ratio = ddRatio(progress);
   const hit = progress.breached && progress.failReason !== "daily";
   return (
@@ -321,9 +329,9 @@ function DrawdownSection({ progress, since }) {
       barColor={spentColor(ratio)}
       details={[
         { label: "Utilisé", value: `${fmt(progress.ddUsed)} sur ${fmt(progress.maxDD)}` },
-        /* Pas de ligne « Plancher » : la courbe le trace déjà (MLL), le
-           répéter ici chargeait la carte sans rien apprendre. */
-        since ? { label: "Depuis", value: fmtDay(since) } : null,
+        /* Ni « Plancher » ni « Depuis » : la courbe trace déjà le plancher
+           (MLL), et la date de départ du compte — premier trade ou passage
+           financé — ne dit rien de ce qu'il reste à perdre. */
       ]}
     />
   );
@@ -364,7 +372,11 @@ function Stack({ children }) {
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "20px 32px", padding: "6px 0" }}>
       {items.map((child, i) => (
         <div key={i} style={{
-          minWidth: 0, display: "flex", alignItems: "center",
+          /* Les règles s'alignent par le HAUT : centrées, une section sans
+             ligne de détail descendait d'une demi-ligne, et sa barre ne
+             tombait plus en face des autres. Seule la cible, à part derrière
+             son filet, reste centrée sur la hauteur de la rangée. */
+          minWidth: 0, display: "flex", alignItems: i === 0 && items.length > 1 ? "center" : "flex-start",
           /* Seule la cible porte un filet à sa droite : elle se lit à part,
              les règles qui suivent forment un bloc. */
           ...(i === 0 && items.length > 1 ? { borderRight: `1px solid ${HAIRLINE}`, paddingRight: 32 } : null),
@@ -376,9 +388,41 @@ function Stack({ children }) {
   );
 }
 
+/**
+ * La cible, à côté de l'anneau.
+ *
+ * Taille du compte connue : le chiffre héros est le SOLDE à atteindre — celui
+ * que la plateforme affiche et qu'on guette en séance — calculé sur la cible
+ * EFFECTIVE (relevée par la consistance quand elle l'exige). Ce qui reste à
+ * faire passe dessous. Sans taille, pas de solde à donner : le reste à faire
+ * garde la place.
+ */
+function TargetHead({ reste, target, capital }) {
+  const hasCapital = Number(capital) > 0;
+  const label = hasCapital ? "Solde à atteindre" : "Cible de profit";
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0, flex: 1 }}>
+      <span style={{ ...TYPE.label, color: T.textSub }}>{label}</span>
+      {reste <= 0 ? (
+        <span style={{ ...TYPE.title3, color: T.text }}>Cible atteinte</span>
+      ) : hasCapital ? (
+        <>
+          <span style={{ ...TYPE.title3, ...TABULAR, color: T.text }}>{fmt(capital + target)}</span>
+          <span style={{ ...TYPE.body, ...TABULAR, color: T.textMut }}>encore {fmt(reste)} pour valider</span>
+        </>
+      ) : (
+        <span style={{ display: "inline-flex", alignItems: "baseline", gap: 6, flexWrap: "wrap" }}>
+          <span style={{ ...TYPE.title3, ...TABULAR, color: T.text }}>{fmt(reste)}</span>
+          <span style={{ ...TYPE.body, color: T.textMut }}>restants pour valider</span>
+        </span>
+      )}
+    </div>
+  );
+}
+
 /* ─── Les deux visages ────────────────────────────────────────────────────── */
 
-function EvalFace({ progress, axis, hasCapital, since }) {
+function EvalFace({ progress, axis, hasCapital }) {
   const { pnl, target, pct, daysTraded, minDays } = progress;
   const reste = Math.max(0, target - pnl);
 
@@ -402,30 +446,19 @@ function EvalFace({ progress, axis, hasCapital, since }) {
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
             <Ring ratio={pct} caption="atteint" />
-            <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0, flex: 1 }}>
-              <span style={{ ...TYPE.label, color: T.textSub }}>Cible de profit</span>
-              {/* Le chiffre héros est ce qui RESTE, pas ce qui est fait : c'est
-                  celui sur lequel on agit demain matin. « $2 340 acquis » se
-                  contemple, « $660 à faire » se trade. */}
-              <span style={{ display: "inline-flex", alignItems: "baseline", gap: 6, flexWrap: "wrap" }}>
-                <span style={{ ...TYPE.title3, ...TABULAR, color: T.text }}>
-                  {reste > 0 ? fmt(reste) : "Cible atteinte"}
-                </span>
-                {reste > 0 && <span style={{ ...TYPE.body, color: T.textMut }}>restants pour valider</span>}
-              </span>
-            </div>
+            <TargetHead reste={reste} target={progress.target} capital={axis.start} />
           </div>
           {blockers && <span style={{ ...TYPE.label, color: T.textSub }}>{blockers}</span>}
           {progress.passed && <span style={{ ...TYPE.label, color: T.text }}>Le compte peut passer financé</span>}
         </div>
       )}
-      {progress.maxDD > 0 && <DrawdownSection progress={progress} axis={axis} hasCapital={hasCapital} since={since} />}
+      {progress.maxDD > 0 && <DrawdownSection progress={progress} axis={axis} hasCapital={hasCapital} />}
       <ConsistencySection progress={progress} />
     </Stack>
   );
 }
 
-function FundedFace({ state, progress, axis, hasCapital, since }) {
+function FundedFace({ state, progress, axis, hasCapital }) {
   const failed = progress.breached;
   const reste = Math.max(0, progress.target - progress.pnl);
 
@@ -445,24 +478,26 @@ function FundedFace({ state, progress, axis, hasCapital, since }) {
           <span style={{ ...TYPE.title2, color: T.red }}>Compte en échec</span>
           <span style={{ ...TYPE.body, color: T.textSub }}>{failureLine(progress)}</span>
         </div>
+      ) : !(progress.target > 0) ? (
+        /* Pas de cible (financé de programme, consistance sans trade encore) :
+           on le dit, plutôt qu'un anneau à 0 % et une « cible atteinte » à 0. */
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <span style={{ ...TYPE.label, color: T.textSub }}>Cible de profit</span>
+          <span style={{ ...TYPE.title3, color: T.textMut }}>{"Aucune pour l'instant"}</span>
+          {progress.consistencyLimit > 0 && (
+            <span style={{ ...TYPE.label, color: T.textMut }}>Elle suivra ta consistency dès ton premier jour en profit.</span>
+          )}
+        </div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
             <Ring ratio={progress.pct} caption="atteint" />
-            <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0, flex: 1 }}>
-              <span style={{ ...TYPE.label, color: T.textSub }}>Cible de profit</span>
-              <span style={{ display: "inline-flex", alignItems: "baseline", gap: 6, flexWrap: "wrap" }}>
-                <span style={{ ...TYPE.title3, ...TABULAR, color: T.text }}>
-                  {reste > 0 ? fmt(reste) : "Cible atteinte"}
-                </span>
-                {reste > 0 && <span style={{ ...TYPE.body, color: T.textMut }}>restants pour valider</span>}
-              </span>
-            </div>
+            <TargetHead reste={reste} target={progress.target} capital={axis.start} />
           </div>
         </div>
       )}
 
-      {progress.maxDD > 0 && <DrawdownSection progress={progress} axis={axis} hasCapital={hasCapital} since={since} />}
+      {progress.maxDD > 0 && <DrawdownSection progress={progress} axis={axis} hasCapital={hasCapital} />}
       {state.buffer > 0 && (
         <Section
           label="Buffer à conserver"
@@ -494,7 +529,6 @@ function FundedFace({ state, progress, axis, hasCapital, since }) {
  * @param {{
  *   funded: boolean,
  *   firmName?: string,
- *   since?: string | null,
  *   contract: import("@/lib/accountContracts").AccountContract,
  *   objectives: import("@/lib/accountContracts").Objectives,
  *   rules: import("@/lib/propFirmRules").AccountRules,
@@ -509,7 +543,6 @@ function FundedFace({ state, progress, axis, hasCapital, since }) {
 export default function ContractCard({
   funded,
   firmName,
-  since = null,
   capital,
   contract,
   objectives,
@@ -561,7 +594,7 @@ export default function ContractCard({
             progress={progress}
             axis={axis}
             hasCapital={hasCapital}
-            since={since}
+           
           />
         )
         : (
@@ -569,14 +602,14 @@ export default function ContractCard({
             progress={progress}
             axis={axis}
             hasCapital={hasCapital}
-            since={since}
+           
           />
         )}
 
       <RulesModal
         open={rulesOpen} onClose={() => setRulesOpen(false)}
         funded={funded} contract={contract} objectives={objectives} rules={rules}
-        firmName={firmName} onPatch={onPatch}
+        firmName={firmName} onPatch={onPatch} progress={progress}
       />
       <PayoutModal
         open={payoutOpen} onClose={() => setPayoutOpen(false)}

@@ -10,8 +10,9 @@ import type { FirmCatalog } from "./types";
  * même acheté en EOD (article « rules for Funded Sim and Funded Live »).
  * C'est pour cela que les deux Quick Pay partagent le même `common.funded`.
  *
- * Prix : on retient le prix affiché barré (hors code promo SALE60, −60 %),
- * le prix soldé changeant d'une semaine à l'autre. Paiement unique : la page
+ * Prix : le prix public barré moins 50 %, le niveau des codes d'affiliés
+ * hors grosse promo (DGT, TDNEW). SALE60 (−60 %) est la promo de fin
+ * d'année, écartée. Paiement unique : la page
  * « How it works » dit « No subscription required - one-time fee only », même
  * si un vieil article parle encore d'abonnement mensuel.
  *
@@ -80,22 +81,22 @@ export const TRADEDAY: FirmCatalog = {
       },
       sizes: [
         {
-          size: "25k", capital: 25000, price: 99, monthly: false, activationFee: 0,
+          size: "25k", capital: 25000, price: 49.50, monthly: false, activationFee: 0,
           eval: { target: 1500, maxDD: 1000, ddLockAt: 25000, maxContracts: { minis: 2, micros: 20 } },
           funded: { maxDD: 1000, ddLockAt: 25000, maxContracts: { minis: 2, micros: 20 } },
         },
         {
-          size: "50k", capital: 50000, price: 124, monthly: false, activationFee: 0,
+          size: "50k", capital: 50000, price: 62, monthly: false, activationFee: 0,
           eval: { target: 3000, maxDD: 2000, ddLockAt: 50000, maxContracts: { minis: 5, micros: 50 } },
           funded: { maxDD: 2000, ddLockAt: 50000, maxContracts: { minis: 5, micros: 50 } },
         },
         {
-          size: "100k", capital: 100000, price: 248, monthly: false, activationFee: 0,
+          size: "100k", capital: 100000, price: 124, monthly: false, activationFee: 0,
           eval: { target: 6000, maxDD: 3000, ddLockAt: 100000, maxContracts: { minis: 10, micros: 50 } },
           funded: { maxDD: 3000, ddLockAt: 100000, maxContracts: { minis: 10, micros: 50 } },
         },
         {
-          size: "150k", capital: 150000, price: 398, monthly: false, activationFee: 0,
+          size: "150k", capital: 150000, price: 199, monthly: false, activationFee: 0,
           eval: { target: 9000, maxDD: 4500, ddLockAt: 150000, maxContracts: { minis: 15, micros: 50 } },
           funded: { maxDD: 4500, ddLockAt: 150000, maxContracts: { minis: 15, micros: 50 } },
         },
@@ -134,22 +135,22 @@ export const TRADEDAY: FirmCatalog = {
       },
       sizes: [
         {
-          size: "25k", capital: 25000, price: 124, monthly: false, activationFee: 0,
+          size: "25k", capital: 25000, price: 62, monthly: false, activationFee: 0,
           eval: { target: 1500, maxDD: 1000, ddLockAt: 25000, maxContracts: { minis: 2, micros: 20 } },
           funded: { maxDD: 1000, ddLockAt: 25000, maxContracts: { minis: 2, micros: 20 } },
         },
         {
-          size: "50k", capital: 50000, price: 174, monthly: false, activationFee: 0,
+          size: "50k", capital: 50000, price: 87, monthly: false, activationFee: 0,
           eval: { target: 3000, maxDD: 2000, ddLockAt: 50000, maxContracts: { minis: 5, micros: 50 } },
           funded: { maxDD: 2000, ddLockAt: 50000, maxContracts: { minis: 5, micros: 50 } },
         },
         {
-          size: "100k", capital: 100000, price: 298, monthly: false, activationFee: 0,
+          size: "100k", capital: 100000, price: 149, monthly: false, activationFee: 0,
           eval: { target: 6000, maxDD: 3000, ddLockAt: 100000, maxContracts: { minis: 10, micros: 50 } },
           funded: { maxDD: 3000, ddLockAt: 100000, maxContracts: { minis: 10, micros: 50 } },
         },
         {
-          size: "150k", capital: 150000, price: 440, monthly: false, activationFee: 0,
+          size: "150k", capital: 150000, price: 220, monthly: false, activationFee: 0,
           eval: { target: 9000, maxDD: 4500, ddLockAt: 150000, maxContracts: { minis: 15, micros: 50 } },
           funded: { maxDD: 4500, ddLockAt: 150000, maxContracts: { minis: 15, micros: 50 } },
         },
@@ -184,7 +185,7 @@ export const TRADEDAY: FirmCatalog = {
       },
       sizes: [
         {
-          size: "25k", capital: 25000, price: 173, monthly: false, activationFee: 0,
+          size: "25k", capital: 25000, price: 86.50, monthly: false, activationFee: 0,
           eval: { target: 1500, maxDD: 1000, ddLockAt: 25000, maxContracts: { minis: 2, micros: 20 } },
           funded: {
             maxDD: 1000, ddLockAt: 25000,
@@ -195,17 +196,17 @@ export const TRADEDAY: FirmCatalog = {
           },
         },
         {
-          size: "50k", capital: 50000, price: 248, monthly: false, activationFee: 0,
+          size: "50k", capital: 50000, price: 124, monthly: false, activationFee: 0,
           eval: { target: 3000, maxDD: 2000, ddLockAt: 50000, maxContracts: { minis: 5, micros: 50 } },
           funded: { maxDD: 2000, ddLockAt: 50000, maxContracts: { minis: 2, micros: 20 }, qualifyingDayMin: 150, payoutMax: 1500 },
         },
         {
-          size: "100k", capital: 100000, price: 498, monthly: false, activationFee: 0,
+          size: "100k", capital: 100000, price: 249, monthly: false, activationFee: 0,
           eval: { target: 6000, maxDD: 3000, ddLockAt: 100000, maxContracts: { minis: 10, micros: 50 } },
           funded: { maxDD: 3000, ddLockAt: 100000, maxContracts: { minis: 3, micros: 30 }, qualifyingDayMin: 200, payoutMax: 1875 },
         },
         {
-          size: "150k", capital: 150000, price: 725, monthly: false, activationFee: 0,
+          size: "150k", capital: 150000, price: 362.50, monthly: false, activationFee: 0,
           eval: { target: 9000, maxDD: 4500, ddLockAt: 150000, maxContracts: { minis: 15, micros: 50 } },
           funded: { maxDD: 4500, ddLockAt: 150000, maxContracts: { minis: 4, micros: 40 }, qualifyingDayMin: 250, payoutMax: 2250 },
         },

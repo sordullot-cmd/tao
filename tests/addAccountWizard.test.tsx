@@ -100,20 +100,52 @@ describe("AddAccountWizard", () => {
     expect(within(card("50K")).getByText("Payout days")).toBeTruthy();
   });
 
-  it("affiche la promo du programme : prix public barré, prix remisé, code TAO, sur l'évaluation seulement", () => {
+  it("affiche un seul prix, remise déjà comprise, sans prix barré ni code", () => {
     render(<AddAccountWizard firms={[]} userId="u1" initialBrand="alphafutures" onClose={() => {}} />);
     fireEvent.click(screen.getByRole("tab", { name: /^Standard/ }));
     const c = card("50K");
-    expect(within(c).getByText("−50 %")).toBeTruthy();
-    expect(within(c).getByText("$129")).toBeTruthy();
-    expect(within(c).getByText(/\$64\.50/)).toBeTruthy();
-    expect(within(c).getByRole("button", { name: "Copy code TAO" })).toBeTruthy();
-    expect(within(card("100K")).getByText("−50 %")).toBeTruthy();
-    fireEvent.click(within(c).getByRole("button", { name: "Show funded rules" }));
-    expect(within(c).queryByText("−50 %")).toBeNull();
+    expect(within(c).getByText(/^\$64\.50/)).toBeTruthy();
+    expect(within(c).queryByText("$129")).toBeNull();
+    expect(within(c).queryByText(/^−\d+ %$/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Copy code/ })).toBeNull();
+  });
 
-    fireEvent.click(screen.getByRole("tab", { name: /^Zero/ }));
-    expect(within(card("50K")).getByText("−40 %")).toBeTruthy();
+  it("convertit les prix en euros pour qui a choisi l'euro, le dollar en infobulle", () => {
+    localStorage.setItem("tao_base_currency", "EUR");
+    localStorage.setItem("tao_fx_usd_eur", JSON.stringify({ rate: 0.9, at: Date.now() }));
+    try {
+      render(<AddAccountWizard firms={[]} userId="u1" initialBrand="alphafutures" onClose={() => {}} />);
+      fireEvent.click(screen.getByRole("tab", { name: /^Standard/ }));
+      const price = within(card("50K")).getByText(/^€58\.05/);
+      expect(price.getAttribute("title")).toMatch(/^\$64\.50/);
+    } finally {
+      localStorage.removeItem("tao_base_currency");
+      localStorage.removeItem("tao_fx_usd_eur");
+    }
+  });
+
+  it("convertit en dollars un prix facturé en euros (FTMO CFD), l'euro en infobulle", () => {
+    localStorage.setItem("tao_fx_usd_eur", JSON.stringify({ rate: 0.9, at: Date.now() }));
+    try {
+      render(<AddAccountWizard firms={[]} userId="u1" initialBrand="ftmo" onClose={() => {}} />);
+      const price = within(card("10K")).getByText(/^\$98\.89/);
+      expect(price.getAttribute("title")).toBe("€89");
+    } finally {
+      localStorage.removeItem("tao_fx_usd_eur");
+    }
+  });
+
+  it("bascule Apex entre avec et sans frais d'activation, au prix de chacun", () => {
+    render(<AddAccountWizard firms={[]} userId="u1" initialBrand="apex" onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("tab", { name: /^EOD/ }));
+    expect(within(card("50K")).getByText(/^\$299\.50/)).toBeTruthy();
+    fireEvent.click(within(card("50K")).getByRole("button", { name: "Show funded rules" }));
+    expect(within(card("50K")).getByText(/Activation \$149/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Sans activation" }));
+    expect(within(card("50K")).getByText(/^\$595/)).toBeTruthy();
+    fireEvent.click(within(card("50K")).getByRole("button", { name: /Show funded rules/ }));
+    expect(within(card("50K")).getByText(/Activation \$0/)).toBeTruthy();
   });
 
   it("range les programmes d'Alpha : Standard, Advanced, Zero, Direct", () => {

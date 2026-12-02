@@ -11,10 +11,9 @@
  */
 
 import React from "react";
-import { ChevronDown, Trophy, Plus, Link2 } from "lucide-react";
+import { ChevronDown, Trophy, Plus } from "lucide-react";
 import { T, tileRadius } from "@/lib/ui/tokens";
 import { CARD, TH } from "@/components/ui/da";
-import Popover from "@/components/ui/Popover";
 import { t } from "@/lib/i18n";
 
 /* Géométrie des colonnes — reprise de la maquette (nom 170 px avec sa gouttière,
@@ -453,81 +452,20 @@ export function TableRow({
   );
 }
 
-/* Ouverture d'un petit menu ancré. Le clic extérieur et Échap sont désormais
-   l'affaire du Popover : le panneau étant portalisé, un test de descendance sur
-   le déclencheur le tiendrait pour « extérieur » et le fermerait avant le clic.
-   Partagé par les deux déclencheurs d'ajout de compte (ligne de liste et
-   pastille de barre d'actions), qui ne diffèrent que par leur habillage. */
-function useAnchoredMenu() {
-  const [open, setOpen] = React.useState(false);
-  const ref = React.useRef(null);
-  return { open, setOpen, ref };
-}
-
-/* Les deux façons de garnir la liste d'une firme, dans l'ordre où on les
-   cherche : créer un compte, ou récupérer un compte qui existe déjà (saisi
-   avant la firme, ou hors firme). */
-function AddAccountsMenu({ anchorRef, open, align = "left", onCreate, onAttach, onDone }) {
-  const item = {
-    width: "100%", display: "flex", alignItems: "center", gap: 8,
-    padding: "8px 10px", minHeight: 36, borderRadius: 8, border: "none",
-    background: "transparent", color: T.text, fontSize: 13, fontWeight: 500,
-    cursor: "pointer", fontFamily: "inherit", textAlign: "left",
-    transition: "background 120ms var(--ease-out, ease)",
-  };
-  const choose = (fn) => { onDone?.(); fn?.(); };
-  return (
-    <Popover
-      anchorRef={anchorRef}
-      open={open}
-      onClose={onDone}
-      align={align === "right" ? "end" : "start"}
-      minWidth={236}
-      role="menu"
-      className="anim-pop"
-      style={{
-        background: T.white, border: "none",
-        borderRadius: 12, boxShadow: "var(--elev-overlay)", padding: 6,
-      }}
-    >
-      <button type="button" role="menuitem" data-no-press style={item}
-        onClick={(e) => { e.stopPropagation(); choose(onCreate); }}
-        onMouseEnter={(e) => { e.currentTarget.style.background = T.rowHighlight; }}
-        onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
-        <Plus size={14} strokeWidth={2} style={{ flexShrink: 0 }} />
-        {t("firms.addAccountNew")}
-      </button>
-      <button type="button" role="menuitem" data-no-press style={item}
-        onClick={(e) => { e.stopPropagation(); choose(onAttach); }}
-        onMouseEnter={(e) => { e.currentTarget.style.background = T.rowHighlight; }}
-        onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
-        <Link2 size={14} strokeWidth={2} style={{ flexShrink: 0 }} />
-        {t("firms.attachAccount")}
-      </button>
-    </Popover>
-  );
-}
-
 /**
  * Dernière sous-ligne d'une firme dépliée : action d'ajout d'un compte rattaché
  * à cette firme. Alignée sur les sous-lignes (même gouttière) pour se lire
  * comme la suite de la liste, mais en texte atténué pour rester secondaire.
- *
- * `onAttach` fourni → la ligne devient un menu à deux entrées (créer / rattacher)
- * au lieu de deux lignes empilées qui disaient deux fois « ajouter ».
  */
-export function AddAccountRow({ onClick, label, icon, onAttach }) {
-  const { open, setOpen, ref } = useAnchoredMenu();
-  const trigger = (
+export function AddAccountRow({ onClick, label, icon }) {
+  return (
     <button
       type="button"
       /* Bouton pleine largeur : le `scale` d'appui de globals.css déplacerait ses
          bords d'une dizaine de pixels, et un clic près d'une extrémité se
          perdrait entre l'appui et le relâchement. */
       data-no-press
-      aria-haspopup={onAttach ? "menu" : undefined}
-      aria-expanded={onAttach ? open : undefined}
-      onClick={(e) => { e.stopPropagation(); if (onAttach) setOpen((v) => !v); else onClick?.(); }}
+      onClick={(e) => { e.stopPropagation(); onClick?.(); }}
       style={{
         display: "flex", alignItems: "center", gap: 8,
         paddingLeft: ROW_GUTTER, paddingRight: 8, marginRight: -8,
@@ -540,9 +478,6 @@ export function AddAccountRow({ onClick, label, icon, onAttach }) {
       onMouseEnter={(e) => { e.currentTarget.style.background = T.rowHighlight; e.currentTarget.style.color = T.text; }}
       onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = T.textSub; }}
     >
-      {/* L'icône est paramétrable : plusieurs actions peuvent clore la liste
-          (créer un compte, en rattacher un qui existe déjà) et le « + » ne dit
-          pas la seconde. */}
       <span style={{
         width: 12, height: 12, flexShrink: 0,
         display: "inline-flex", alignItems: "center", justifyContent: "center",
@@ -550,56 +485,7 @@ export function AddAccountRow({ onClick, label, icon, onAttach }) {
         {icon || <Plus size={12} strokeWidth={2} />}
       </span>
       {label || t("firms.addAccount")}
-      {onAttach && (
-        <ChevronDown
-          size={13} strokeWidth={2}
-          style={{ flexShrink: 0, transform: open ? "rotate(180deg)" : "none", transition: "transform 140ms var(--ease-out, ease)" }}
-        />
-      )}
     </button>
-  );
-
-  if (!onAttach) return trigger;
-  return (
-    <div ref={ref} style={{ position: "relative", display: "flex", flexDirection: "column" }}>
-      {trigger}
-      <AddAccountsMenu anchorRef={ref} open={open} onCreate={onClick} onAttach={onAttach} onDone={() => setOpen(false)} />
-    </div>
-  );
-}
-
-/**
- * Même choix, en pilule bordée sur le fond des cartes. Un seul bouton plutôt que
- * « Ajouter » + « Rattacher » côte à côte, qui se disputaient la même intention.
- *
- * L'aplat d'encre est passé à « Modifier la firme », qui est l'action pour
- * laquelle on ouvre la page : garnir la firme se fait une fois, la régler se
- * refait. Deux pleins côte à côte n'auraient rien hiérarchisé du tout.
- */
-export function AddAccountsButton({ onCreate, onAttach }) {
-  const { open, setOpen, ref } = useAnchoredMenu();
-  return (
-    <div ref={ref} style={{ position: "relative", display: "inline-flex" }}>
-      <button
-        type="button"
-        data-no-press
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        style={{
-          display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 16px",
-          minHeight: 34, borderRadius: 999, border: `1px solid ${T.border}`, background: T.white,
-          color: T.text, fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit",
-        }}
-      >
-        <Plus size={13} strokeWidth={1.75} /> {t("firms.addAccount")}
-        <ChevronDown
-          size={13} strokeWidth={2}
-          style={{ transform: open ? "rotate(180deg)" : "none", transition: "transform 140ms var(--ease-out, ease)" }}
-        />
-      </button>
-      <AddAccountsMenu anchorRef={ref} open={open} align="right" onCreate={onCreate} onAttach={onAttach} onDone={() => setOpen(false)} />
-    </div>
   );
 }
 

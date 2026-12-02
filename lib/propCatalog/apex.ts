@@ -1,15 +1,16 @@
-import type { FirmCatalog, PhaseRules } from "./types";
+import type { FirmCatalog, PhaseRules, PropProgram } from "./types";
 
 /**
  * Apex Trader Funding — grille « Apex 4.0 » (produits vendus depuis le
  * 1er mars 2026), réduite à ses deux formules : EOD et intraday.
  *
- * Les variantes « No Activation Fee », l'Instant Sim Funding et le retour
- * temporaire des comptes Legacy sont volontairement absents : ce sont des
- * offres à durée limitée ou de simples variantes de prix des deux mêmes
- * formules, et elles noyaient le choix à la création du compte. Un compte
- * déjà rattaché à l'une d'elles retombe sur le barème générique
- * (`findProgram` rend null sur une clé disparue).
+ * Chaque formule existe en deux prix : avec frais d'activation du PA (à
+ * payer à la réussite), ou « No Activation Fee » (évaluation plus chère,
+ * activation offerte). Mêmes règles : c'est une bascule de l'onglet, pas un
+ * onglet de plus (`withActivationTwin`, en bas du fichier). L'Instant Sim
+ * Funding et le retour temporaire des comptes Legacy restent absents : offres
+ * à durée limitée. Un compte rattaché à une clé disparue retombe sur le
+ * barème générique (`findProgram` rend null).
  *
  * ── D'où viennent les chiffres ───────────────────────────────────────────
  * Le help center officiel (apextraderfunding.com/help-center) est derrière un
@@ -27,8 +28,11 @@ import type { FirmCatalog, PhaseRules } from "./types";
  *   le schéma n'ayant qu'un seul plafond.
  * - `maxContracts` du PA = plafond du dernier palier de scaling ; le compte
  *   démarre plus bas (détail en note). 10 micros comptent pour 1 mini.
- * - Prix = prix catalogue du configurateur, hors coupon (un coupon de −90 %
- *   courait le jour de la lecture : le prix payé réel est très inférieur).
+ * - Prix = prix catalogue du configurateur, −50 % appliqué : le prix qu'on
+ *   paie avec les coupons courants (il en passe de plus forts, jusqu'à −90 %,
+ *   qui ne durent que quelques jours).
+ * - Frais d'activation du PA = ceux du configurateur (Tradovate), relevés le
+ *   2026-12-02. Les coupons ne s'y appliquent pas : ils restent pleins.
  */
 
 // Règles d'évaluation partagées par EOD et intraday : la page d'accueil
@@ -58,7 +62,7 @@ const PA_BASE: PhaseRules = {
   ],
 };
 
-export const APEX: FirmCatalog = {
+const APEX_BASE: FirmCatalog = {
   brand: "apex",
   verifiedAt: "2026-11-29",
   sourceUrl: "https://apextraderfunding.com/help-center/",
@@ -81,7 +85,7 @@ export const APEX: FirmCatalog = {
       // Deux onglets et non une famille à bascule : réunis, Apex n'avait plus
       // qu'un onglet, seul dans sa barre — on y lisait une firme sans choix.
       short: "Drawdown à la clôture",
-      tagline: "Drawdown calculé à la clôture, perte journalière souple, frais d'activation du PA à payer.",
+      tagline: "Drawdown calculé à la clôture, perte journalière souple ; avec ou sans frais d'activation du PA.",
       common: {
         eval: {
           ...EVAL_BASE,
@@ -101,7 +105,7 @@ export const APEX: FirmCatalog = {
         {
           size: "25k",
           capital: 25000,
-          price: 490,
+          price: 245,
           monthly: false,
           eval: { target: 1500, maxDD: 1000, dailyLoss: 500, maxContracts: { minis: 4, micros: 40 } },
           funded: {
@@ -120,7 +124,7 @@ export const APEX: FirmCatalog = {
         {
           size: "50k",
           capital: 50000,
-          price: 599,
+          price: 299.50,
           monthly: false,
           eval: { target: 3000, maxDD: 2000, dailyLoss: 1000, maxContracts: { minis: 6, micros: 60 } },
           funded: {
@@ -139,7 +143,7 @@ export const APEX: FirmCatalog = {
         {
           size: "100k",
           capital: 100000,
-          price: 1190,
+          price: 595,
           monthly: false,
           eval: { target: 6000, maxDD: 3000, dailyLoss: 1500, maxContracts: { minis: 8, micros: 80 } },
           funded: {
@@ -158,7 +162,7 @@ export const APEX: FirmCatalog = {
         {
           size: "150k",
           capital: 150000,
-          price: 2190,
+          price: 1095,
           monthly: false,
           eval: { target: 9000, maxDD: 4000, dailyLoss: 2000, maxContracts: { minis: 12, micros: 120 } },
           funded: {
@@ -201,7 +205,7 @@ export const APEX: FirmCatalog = {
         {
           size: "25k",
           capital: 25000,
-          price: 167,
+          price: 83.50,
           monthly: false,
           eval: { target: 1500, maxDD: 1000, maxContracts: { minis: 4, micros: 40 } },
           funded: {
@@ -217,7 +221,7 @@ export const APEX: FirmCatalog = {
         {
           size: "50k",
           capital: 50000,
-          price: 249,
+          price: 124.50,
           monthly: false,
           eval: { target: 3000, maxDD: 2000, maxContracts: { minis: 6, micros: 60 } },
           funded: {
@@ -233,7 +237,7 @@ export const APEX: FirmCatalog = {
         {
           size: "100k",
           capital: 100000,
-          price: 790,
+          price: 395,
           monthly: false,
           eval: { target: 6000, maxDD: 3000, maxContracts: { minis: 8, micros: 80 } },
           funded: {
@@ -249,7 +253,7 @@ export const APEX: FirmCatalog = {
         {
           size: "150k",
           capital: 150000,
-          price: 1190,
+          price: 595,
           monthly: false,
           eval: { target: 9000, maxDD: 4000, maxContracts: { minis: 12, micros: 120 } },
           funded: {
@@ -265,4 +269,50 @@ export const APEX: FirmCatalog = {
       ],
     },
   ],
+};
+
+/* ── Avec ou sans frais d'activation ─────────────────────────────────────── */
+
+/** Frais d'activation du PA par taille, version standard. */
+const ACTIVATION: Record<string, Record<string, number>> = {
+  eod: { "25k": 149, "50k": 149, "100k": 149, "150k": 149 },
+  intraday: { "25k": 115, "50k": 119, "100k": 139, "150k": 155 },
+};
+
+/** Prix de l'évaluation « No Activation Fee », −50 % comme les autres. */
+const NO_FEE_PRICE: Record<string, Record<string, number>> = {
+  eod: { "25k": 545, "50k": 595, "100k": 795, "150k": 1245 },
+  intraday: { "25k": 345, "50k": 445, "100k": 645, "150k": 945 },
+};
+
+/**
+ * La formule et sa jumelle sans frais d'activation, réunies sous le même
+ * onglet. La version standard garde l'id d'origine : les comptes déjà rangés
+ * sous « apex:eod » ne changent pas de grille.
+ */
+function withActivationTwin(p: PropProgram): PropProgram[] {
+  const fees = ACTIVATION[p.id];
+  const noFee = NO_FEE_PRICE[p.id];
+  if (!fees || !noFee) return [p];
+  return [
+    {
+      ...p,
+      family: p.id,
+      variant: { track: "Avec activation" },
+      sizes: p.sizes.map((s) => ({ ...s, activationFee: fees[s.size] })),
+    },
+    {
+      ...p,
+      id: `${p.id}-no-fee`,
+      name: `${p.name} — sans frais d'activation`,
+      family: p.id,
+      variant: { track: "Sans activation" },
+      sizes: p.sizes.map((s) => ({ ...s, price: noFee[s.size] ?? s.price, activationFee: 0 })),
+    },
+  ];
+}
+
+export const APEX: FirmCatalog = {
+  ...APEX_BASE,
+  programs: APEX_BASE.programs.flatMap(withActivationTwin),
 };

@@ -12,9 +12,13 @@ import type { FirmCatalog } from "./types";
  * financé), Rapid EOD, Pro (refondu le 23 novembre 2026) et sa variante
  * Pro One Day. Paiement unique, sans activation, pour tous.
  *
- * Prix : les pages affichent un prix promo et un prix de référence sans dire
- * toujours à quelle taille ils s'appliquent ; on ne retient un prix que lorsque
- * le help center l'écrit pour une taille donnée.
+ * Prix : le prix de référence affiché moins 40 %, la remise du code CLUB de
+ * la bannière officielle (sans date de fin, au même niveau depuis septembre
+ * 2026). Deux exceptions, moins sûres :
+ * - Signature : le prix remisé que la page d'accueil affiche elle-même
+ *   (−50 % sur 125 / 233 / 467 $), sans code ni date annoncés ;
+ * - Pro One Day : 379 $ moins 40 %, d'un seul relevé (saveonpropfirms,
+ *   décembre 2026) ; d'autres le décrivent comme une option du Pro.
  *
  * Plancher : le compte financé démarre à un solde AFFICHÉ de 0 $ et le plancher
  * se bloque à +100 $. Ramené au capital nominal du catalogue, cela donne
@@ -72,17 +76,17 @@ export const MYFUNDEDFUTURES: FirmCatalog = {
       // sur la page de vente.
       sizes: [
         {
-          size: "5k", capital: 5000, monthly: false, activationFee: 0,
+          size: "5k", capital: 5000, price: 62.50, monthly: false, activationFee: 0,
           eval: { target: 500, maxDD: 250, maxContracts: { minis: 0, micros: 5 } },
           funded: { maxDD: 250, maxContracts: { minis: 0, micros: 5 }, payoutMin: 100, notes: ["Profit journalier plafonné à 2 500 $ en Sim Funded."] },
         },
         {
-          size: "10k", capital: 10000, monthly: false, activationFee: 0,
+          size: "10k", capital: 10000, price: 116.50, monthly: false, activationFee: 0,
           eval: { target: 1000, maxDD: 500, maxContracts: { minis: 0, micros: 10 } },
           funded: { maxDD: 500, maxContracts: { minis: 0, micros: 10 }, payoutMin: 250, notes: ["Profit journalier plafonné à 5 000 $ en Sim Funded."] },
         },
         {
-          size: "20k", capital: 20000, monthly: false, activationFee: 0,
+          size: "20k", capital: 20000, price: 233.50, monthly: false, activationFee: 0,
           eval: { target: 2000, maxDD: 1000, maxContracts: { minis: 0, micros: 20 } },
           funded: { maxDD: 1000, maxContracts: { minis: 0, micros: 20 }, payoutMin: 250, notes: ["Profit journalier plafonné à 10 000 $ en Sim Funded."] },
         },
@@ -118,7 +122,7 @@ export const MYFUNDEDFUTURES: FirmCatalog = {
       },
       sizes: [
         {
-          size: "25k", capital: 25000, monthly: false, activationFee: 0,
+          size: "25k", capital: 25000, price: 63, monthly: false, activationFee: 0,
           eval: { target: 1500, maxDD: 1000, ddLockAt: 25100, dailyLoss: 600, maxContracts: { minis: 2, micros: 20 } },
           funded: {
             maxDD: 1000, ddLockAt: 25100, dailyLoss: 600, maxContracts: { minis: 2, micros: 20 },
@@ -127,7 +131,7 @@ export const MYFUNDEDFUTURES: FirmCatalog = {
           },
         },
         {
-          size: "50k", capital: 50000, price: 153, monthly: false, activationFee: 0,
+          size: "50k", capital: 50000, price: 92, monthly: false, activationFee: 0,
           eval: {
             target: 3000, maxDD: 2000, ddLockAt: 50100, dailyLoss: 1000, maxContracts: { minis: 4, micros: 40 },
             notes: ["Option à l'achat (125 $) : drawdown réduit à 1 500 $, seule différence avec la version par défaut."],
@@ -142,7 +146,7 @@ export const MYFUNDEDFUTURES: FirmCatalog = {
           },
         },
         {
-          size: "100k", capital: 100000, monthly: false, activationFee: 0,
+          size: "100k", capital: 100000, price: 169, monthly: false, activationFee: 0,
           eval: { target: 6000, maxDD: 3000, ddLockAt: 100100, dailyLoss: 1750, maxContracts: { minis: 6, micros: 60 } },
           funded: {
             maxDD: 3000, ddLockAt: 100100, dailyLoss: 1750, maxContracts: { minis: 6, micros: 60 },
@@ -151,7 +155,7 @@ export const MYFUNDEDFUTURES: FirmCatalog = {
           },
         },
         {
-          size: "150k", capital: 150000, monthly: false, activationFee: 0,
+          size: "150k", capital: 150000, price: 239, monthly: false, activationFee: 0,
           eval: { target: 9000, maxDD: 4500, ddLockAt: 150100, dailyLoss: 2500, maxContracts: { minis: 9, micros: 90 } },
           funded: {
             maxDD: 4500, ddLockAt: 150100, dailyLoss: 2500, maxContracts: { minis: 9, micros: 90 },
@@ -198,23 +202,23 @@ export const MYFUNDEDFUTURES: FirmCatalog = {
       // Prix par taille non publiés (seul un « à partir de » est affiché).
       sizes: [
         {
-          size: "25k", capital: 25000, monthly: false, activationFee: 0,
+          size: "25k", capital: 25000, price: 87, monthly: false, activationFee: 0,
           // Seule la fiche 25k écrit le blocage du plancher en évaluation.
           eval: { target: 1500, maxDD: 1000, ddLockAt: 25100, maxContracts: { minis: 3, micros: 30 } },
           funded: { maxDD: 1000, ddLockAt: 25100, maxContracts: { minis: 3, micros: 30 }, payoutBuffer: 1100 },
         },
         {
-          size: "50k", capital: 50000, monthly: false, activationFee: 0,
+          size: "50k", capital: 50000, price: 125, monthly: false, activationFee: 0,
           eval: { target: 3000, maxDD: 2000, maxContracts: { minis: 5, micros: 50 } },
           funded: { maxDD: 2000, ddLockAt: 50100, maxContracts: { minis: 5, micros: 50 }, payoutBuffer: 2100 },
         },
         {
-          size: "100k", capital: 100000, monthly: false, activationFee: 0,
+          size: "100k", capital: 100000, price: 214, monthly: false, activationFee: 0,
           eval: { target: 6000, maxDD: 3000, maxContracts: { minis: 8, micros: 80 } },
           funded: { maxDD: 3000, ddLockAt: 100100, maxContracts: { minis: 8, micros: 80 }, payoutBuffer: 3100 },
         },
         {
-          size: "150k", capital: 150000, monthly: false, activationFee: 0,
+          size: "150k", capital: 150000, price: 278, monthly: false, activationFee: 0,
           eval: { target: 9000, maxDD: 4500, maxContracts: { minis: 10, micros: 100 } },
           funded: { maxDD: 4500, ddLockAt: 150100, maxContracts: { minis: 10, micros: 100 }, payoutBuffer: 4600 },
         },
@@ -254,7 +258,7 @@ export const MYFUNDEDFUTURES: FirmCatalog = {
       },
       sizes: [
         {
-          size: "25k", capital: 25000, monthly: false, activationFee: 0,
+          size: "25k", capital: 25000, price: 97, monthly: false, activationFee: 0,
           eval: { target: 1500, maxDD: 1000, maxContracts: { minis: 2, micros: 20 } },
           funded: {
             maxDD: 1000, ddLockAt: 25100, maxContracts: { minis: 2, micros: 20 }, payoutBuffer: 1100,
@@ -262,7 +266,7 @@ export const MYFUNDEDFUTURES: FirmCatalog = {
           },
         },
         {
-          size: "50k", capital: 50000, monthly: false, activationFee: 0,
+          size: "50k", capital: 50000, price: 165, monthly: false, activationFee: 0,
           // La page de vente affiche 3/30 et 4/40 ; le help center dit 3/30.
           eval: { target: 3000, maxDD: 2000, maxContracts: { minis: 3, micros: 30 } },
           funded: {
@@ -303,19 +307,19 @@ export const MYFUNDEDFUTURES: FirmCatalog = {
       },
       sizes: [
         {
-          size: "50k", capital: 50000, monthly: false, activationFee: 0,
+          size: "50k", capital: 50000, price: 159, monthly: false, activationFee: 0,
           eval: { target: 3000, maxDD: 2000, maxContracts: { minis: 3, micros: 30 } },
           // Micros en financé : le help center écrit « 3 minis / 3 micros »
           // (6/6, 9/9 pour les autres tailles), probable coquille — non retenu.
           funded: { maxDD: 2000, maxContracts: { minis: 3 }, payoutBuffer: 2100 },
         },
         {
-          size: "100k", capital: 100000, monthly: false, activationFee: 0,
+          size: "100k", capital: 100000, price: 241, monthly: false, activationFee: 0,
           eval: { target: 6000, maxDD: 3000, maxContracts: { minis: 6, micros: 60 } },
           funded: { maxDD: 3000, maxContracts: { minis: 6 }, payoutBuffer: 3100 },
         },
         {
-          size: "150k", capital: 150000, monthly: false, activationFee: 0,
+          size: "150k", capital: 150000, price: 334, monthly: false, activationFee: 0,
           eval: { target: 9000, maxDD: 4500, maxContracts: { minis: 9, micros: 90 } },
           funded: { maxDD: 4500, maxContracts: { minis: 9 }, payoutBuffer: 4600 },
         },
@@ -350,7 +354,7 @@ export const MYFUNDEDFUTURES: FirmCatalog = {
       },
       sizes: [
         {
-          size: "50k", capital: 50000, monthly: false, activationFee: 0,
+          size: "50k", capital: 50000, price: 227, monthly: false, activationFee: 0,
           eval: { target: 4000, maxDD: 2000, maxContracts: { minis: 3, micros: 30 } },
           funded: { maxDD: 2000, maxContracts: { minis: 3 }, payoutBuffer: 2100 },
         },

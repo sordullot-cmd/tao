@@ -56,8 +56,16 @@ describe("visage « évaluation »", () => {
 
   it("dit ce qu'il manque tant que la cible n'est pas atteinte", () => {
     renderCard({ trades: [{ date: "2026-09-01", pnl: 1_000 }] });
-    // Le chiffre mis en avant est ce qui RESTE à faire, pas ce qui est acquis.
-    expect(screen.getByText("$2,000.00")).toBeTruthy();
+    // En héros, le SOLDE à atteindre ; ce qui reste à faire passe dessous.
+    expect(screen.getByText("Solde à atteindre")).toBeTruthy();
+    expect(screen.getByText("$53,000.00")).toBeTruthy();
+    expect(screen.getByText("encore $2,000.00 pour valider")).toBeTruthy();
+  });
+
+  it("garde le reste à faire en héros quand la taille du compte est inconnue", () => {
+    renderCard({ trades: [{ date: "2026-09-01", pnl: 1_000 }], capital: 0 });
+    expect(screen.getAllByText("Cible de profit").length).toBeGreaterThan(0);
+    expect(screen.getByText("restants pour valider")).toBeTruthy();
   });
 
   it("ne propose plus rien quand la limite est franchie — il n'y a rien à rattraper", () => {
@@ -100,10 +108,9 @@ describe("visage « payouts »", () => {
 
   it("relie le cercle à la cible et n'affiche que le reste à valider", () => {
     renderCard({ funded: true, contract: financé, trades: deuxSeances });
-    expect(screen.getByText("Cible de profit")).toBeTruthy();
+    expect(screen.getByText("Solde à atteindre")).toBeTruthy();
     expect(screen.getByText("50%")).toBeTruthy();
-    expect(screen.getByText("$1,500.00")).toBeTruthy();
-    expect(screen.getByText("restants pour valider")).toBeTruthy();
+    expect(screen.getByText("encore $1,500.00 pour valider")).toBeTruthy();
     expect(screen.queryByText(/à retirer/)).toBeNull();
     expect(screen.queryByText(/de buffer restent sur le compte/)).toBeNull();
     expect(screen.getByText("2 / 8")).toBeTruthy();
@@ -124,8 +131,7 @@ describe("visage « payouts »", () => {
       },
     });
     // Gagné 1 500, sorti 1 000 : 500 restent au compteur de profit financé.
-    expect(screen.getByText("$2,500.00")).toBeTruthy();
-    expect(screen.getByText("restants pour valider")).toBeTruthy();
+    expect(screen.getByText("encore $2,500.00 pour valider")).toBeTruthy();
   });
 
   it("ne propose au retrait que ce qui dépasse le matelas de la firme", () => {
@@ -203,5 +209,18 @@ describe("réglages des objectifs", () => {
     renderCard({ funded: true, contract: { fundedAt: "2026-09-01" } });
     ouvrir();
     expect(screen.getByPlaceholderText("40")).toBeTruthy();
+  });
+});
+
+describe("réglage de la cible", () => {
+  it("propose en profit la cible relevée par la consistency", () => {
+    const onPatch = vi.fn();
+    // Apex 50k, cible 3 000, consistency 30 % : un jour à 1 500 impose 5 000.
+    renderCard({ contract: { consistencyPct: 30 }, trades: [{ date: "2026-09-01", pnl: 1_500 }] }, { onPatch });
+    fireEvent.click(screen.getByRole("button", { name: "Régler les objectifs" }));
+    // La carte porte déjà « Cible de profit » : on vise le champ par sa valeur proposée.
+    const field = screen.getByPlaceholderText("5000");
+    fireEvent.change(field, { target: { value: "3500" } });
+    expect(onPatch).toHaveBeenCalledWith({ target: 3_500 });
   });
 });

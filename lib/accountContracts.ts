@@ -194,6 +194,12 @@ export interface Objectives {
   winDayMin: number;
   /** Barème de la firme, repli générique, ou valeurs saisies à la main. */
   source: "firm" | "default" | "custom";
+  /**
+   * La cible monte avec la consistance (cf. `evalProgress`) : évaluation à
+   * règle de consistance, cible non saisie à la main. Une cible saisie reste
+   * celle de l'utilisateur, telle quelle.
+   */
+  targetFollowsConsistency?: boolean;
 }
 
 /** Drawdown d'un financé quand ni la firme ni le compte n'en disent rien. */
@@ -219,8 +225,13 @@ export function resolveObjectives(
     contract.payoutMin, contract.payoutBuffer, contract.payoutDays, contract.payoutWinDays,
     contract.trailing,
   ].some(v => v != null);
+  /* Cible « de base » d'un compte à consistance : celle de la firme, relevée
+     par `evalProgress` quand le meilleur jour l'exige. Une cible saisie (non
+     nulle) reste celle de l'utilisateur. */
+  const consistencyPct = pick(contract.consistencyPct, rules.consistencyPct ?? (funded ? 40 : 50));
+  const followsConsistency = !contract.target && consistencyPct > 0;
   return {
-    target: pick(contract.target, rules.target),
+    target: followsConsistency ? rules.target : pick(contract.target, rules.target),
     maxDD: pick(contract.maxDD, rules.maxDD || (funded ? FUNDED_DEFAULT_DD : 0)),
     trailing: contract.trailing ?? (funded ? true : rules.trailing),
     minDays: pick(contract.minDays, rules.minDays),
@@ -232,6 +243,7 @@ export function resolveObjectives(
     payoutWinDays: pick(contract.payoutWinDays, rules.payoutWinDays),
     winDayMin: rules.winDayMin,
     source: edited ? "custom" : rules.source,
+    targetFollowsConsistency: followsConsistency,
   };
 }
 
@@ -284,7 +296,10 @@ export interface EvalProgress {
    * jour, qui fait monter un drawdown EOD.
    */
   peak: number;
+  /** Cible effective — relevée par la consistance quand elle l'exige. */
   target: number;
+  /** La consistance a relevé la cible au-dessus de celle de la firme. */
+  targetRaised: boolean;
   /** 0 à 1 — borné, pour une barre qui ne déborde pas. */
   pct: number;
   /** Ce qui est déjà mangé de la marge, maintenant. */
@@ -304,9 +319,13 @@ export interface EvalProgress {
   minDays: number;
   /** La pire journée, en négatif. */
   worstDay: number;
-  /** Plus gros P&L journalier positif depuis le début de la période. */
+  /**
+   * Plus gros P&L journalier positif du CYCLE de consistance : depuis le
+   * dernier retrait s'il y en a un, depuis le début de la période sinon. La
+   * journée en cours y entre telle qu'elle est, sans attendre la clôture.
+   */
   bestDay: number;
-  /** Profit des trades, avant retraits. */
+  /** Profit des trades du même cycle, avant retraits. */
   tradingPnl: number;
   /** Part du profit total attribuable au meilleur jour. */
   bestDayPct: number;
@@ -379,6 +398,18 @@ export function evalProgress(
     payoutsByDay.set(p.date, (payoutsByDay.get(p.date) || 0) + (Number(p.amount) || 0));
   }
 
+  /* La consistance repart de zéro à chaque retrait : le meilleur jour et le
+     profit qu'on lui compare ne regardent que les journées APRÈS le dernier
+     payout. Le jour même du retrait reste dans le cycle d'avant — on demande
+     le payout sur ce qu'on a déjà fait. Le drawdown, lui, continue de courir
+     sur toute la période : c'est le même compte. */
+  const consFrom = (scope.payouts || [])
+    .map(p => p.date)
+    .filter(d => d && (!scope.from || d >= scope.from))
+    .sort()
+    .pop() || null;
+  const inCycle = (day: string) => !consFrom || day > consFrom;
+
   let cum = 0, tradingPnl = 0, eodPeak = 0, worstDay = 0, bestDay = 0;
   let failedAt: string | null = null;
   let failReason: EvalProgress["failReason"] = null;
@@ -394,7 +425,7 @@ export function evalProgress(
      la limite journalière, elle, se touche en séance — d'où deux mesures. */
   const closeDay = (day: string) => {
     if (dayPnl < worstDay) worstDay = dayPnl;
-    if (dayPnl > bestDay) bestDay = dayPnl;
+    if (inCycle(day) && dayPnl > bestDay) bestDay = dayPnl;
     cum -= payoutsByDay.get(day) || 0;
     payoutsByDay.delete(day);
     if (cum > eodPeak) eodPeak = cum;
@@ -416,7 +447,7 @@ export function evalProgress(
     const floor = floorOf(eodPeak);
     const pnl = Number(tr.pnl) || 0;
     cum += pnl;
-    tradingPnl += pnl;
+    if (inCycle(day)) tradingPnl += pnl;
     dayPnl += pnl;
     if (obj.maxDD > 0 && cum <= floor) fail(day, "drawdown");
     if (obj.dailyLoss > 0 && -dayPnl >= obj.dailyLoss) fail(day, "daily");
@@ -429,7 +460,7 @@ export function evalProgress(
     if (current < today) closeDay(current);
     else {
       if (dayPnl < worstDay) worstDay = dayPnl;
-      if (dayPnl > bestDay) bestDay = dayPnl;
+      if (inCycle(current) && dayPnl > bestDay) bestDay = dayPnl;
     }
   }
   for (const v of payoutsByDay.values()) cum -= v;
@@ -438,7 +469,20 @@ export function evalProgress(
   const breached = failedAt !== null;
   const ddLeft = obj.maxDD > 0 && !breached ? Math.max(0, cum - floor) : 0;
   const daysTraded = days.size;
-  const targetOk = obj.target > 0 && cum >= obj.target;
+  /* Cible de base d'un compte à consistance : celle de la firme, tant que la
+     consistance n'exige pas plus. Au-delà, le profit qui rend la règle
+     tenable — à 50 %, un meilleur jour de 1 560 impose 3 120 et un centime
+     (pile la limite compte comme au-dessus). Sans trade, rien ne s'ajoute.
+     Le profit exigé est celui du CYCLE (depuis le dernier retrait) ; on le
+     ramène au cumul du compte, que la cible mesure. Une cible saisie à la
+     main n'est jamais touchée. */
+  const consistencyTarget = obj.targetFollowsConsistency && obj.consistencyPct > 0 && bestDay > 0
+    ? (cum - tradingPnl) + Math.floor(bestDay / (obj.consistencyPct / 100) * 100) / 100 + 0.01
+    : 0;
+  /* Un financé de programme n'a pas de cible au catalogue (0) : c'est alors
+     la consistance seule qui en donne une, dès le premier jour en profit. */
+  const target = Math.max(obj.target, consistencyTarget);
+  const targetOk = target > 0 && cum >= target;
   const daysOk = daysTraded >= obj.minDays;
   const bestDayPct = tradingPnl > 0 ? bestDay / tradingPnl * 100 : 0;
   const consistencyMet = obj.consistencyPct <= 0 || tradingPnl <= 0 || bestDayPct <= obj.consistencyPct;
@@ -449,8 +493,9 @@ export function evalProgress(
   return {
     pnl: cum,
     peak: eodPeak,
-    target: obj.target,
-    pct: obj.target > 0 ? Math.max(0, Math.min(1, cum / obj.target)) : 0,
+    target,
+    targetRaised: target > obj.target,
+    pct: target > 0 ? Math.max(0, Math.min(1, cum / target)) : 0,
     ddUsed: obj.maxDD > 0 ? Math.max(0, obj.maxDD - ddLeft) : 0,
     maxDD: obj.maxDD,
     ddLeft,
@@ -564,7 +609,16 @@ export function payoutState(
   const withdrawn = contract.payouts.reduce((s, p) => s + (Number(p.amount) || 0), 0);
   const balance = earned - withdrawn;
 
-  const byDay = dailyPnl(list);
+  /* Les jours tradés et gagnants repartent de zéro à chaque retrait, comme
+     la consistance : un jour qui a servi à un payout ne sert pas au suivant.
+     Le jour du retrait reste dans le cycle d'avant. Le solde, lui, se compte
+     toujours depuis le passage financé. */
+  const lastPayout = contract.payouts
+    .map(p => p.date)
+    .filter(d => d && (!contract.fundedAt || d >= contract.fundedAt))
+    .sort()
+    .pop() || null;
+  const byDay = dailyPnl(lastPayout ? list.filter(tr => dayOf(tr.date) > lastPayout) : list);
   const daysTraded = byDay.size;
   const winDays = [...byDay.values()].filter(v => v >= Math.max(1, obj.winDayMin)).length;
 

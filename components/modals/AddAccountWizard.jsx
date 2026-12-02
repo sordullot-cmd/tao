@@ -38,11 +38,12 @@
 
 import React from "react";
 import ReactDOM from "react-dom";
-import { ArrowLeft, ArrowLeftRight, Building2, Copy, User, X, Check, Plus } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, Building2, User, X, Check, Plus } from "lucide-react";
 import { T, HAIRLINE, FIELD_BG } from "@/lib/ui/tokens";
 import { TYPE, TABULAR } from "@/lib/ui/type";
 import { t, useLang } from "@/lib/i18n";
 import { getCurrencySymbol } from "@/lib/userPrefs";
+import { useUsdEurRate, formatCatalogPrice } from "@/lib/fx";
 import { backdropDismiss } from "@/lib/hooks/useBackdropDismiss";
 import { useEscapeDismiss } from "@/lib/hooks/useEscapeDismiss";
 import { LogoTile } from "@/components/ui/accountRows";
@@ -334,38 +335,6 @@ function offerRows(rules, phase, fmt) {
   return rows.map(([key, label, value]) => ({ key, label, value }));
 }
 
-/**
- * Le code promo, copiable d'un clic : il se colle chez la firme, pas dans
- * l'app, et le recopier à la main fait rater la remise sur une faute de frappe.
- */
-function PromoCode({ code }) {
-  const [copied, setCopied] = React.useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch { /* presse-papiers refusé : le code reste lisible à l'écran */ }
-  };
-  return (
-    <button
-      type="button"
-      onClick={copy}
-      title={t("wizard.copyCode")}
-      aria-label={`${t("wizard.copyCode")} ${code}`}
-      style={{
-        alignSelf: "flex-end", display: "inline-flex", alignItems: "center", gap: 6,
-        padding: "3px 8px", borderRadius: 999, border: `1px dashed ${T.border}`,
-        background: "transparent", cursor: "pointer", fontFamily: "inherit",
-        ...TYPE.caption, color: T.textSub, whiteSpace: "nowrap",
-      }}
-    >
-      {copied ? <Check size={11} strokeWidth={2} /> : <Copy size={11} strokeWidth={2} />}
-      {copied ? t("wizard.copied") : <>{t("wizard.promoCode")} <b style={{ color: T.text, letterSpacing: "0.04em" }}>{code}</b></>}
-    </button>
-  );
-}
-
 function OfferCard({ program, size, phase, canSwitch, onSwitch, unit, onAdd, busy, count, logo }) {
   const rules = programPhase(program, size, phase) || {};
   const fmt = unit === "pct"
@@ -376,14 +345,16 @@ function OfferCard({ program, size, phase, canSwitch, onSwitch, unit, onAdd, bus
      Côté financé d'un programme à éval, on montre les frais d'activation. */
   const buying = phase === "eval" || program.direct;
   const per = size.monthly ? `/${t("wizard.month")}` : "";
-  const usd = (n) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
-  /* La promo ne touche que ce qu'on achète : jamais les frais d'activation. */
-  const promoPct = size.promoPct ?? program.promoPct;
-  const promoCode = size.promoCode ?? program.promoCode;
-  const promo = buying && size.price != null && promoPct > 0 ? promoPct : 0;
-  const price = buying
-    ? (size.price != null ? `${usd(promo ? Math.round(size.price * (100 - promo)) / 100 : size.price)}${per}` : null)
-    : (size.activationFee != null ? `${t("wizard.activation")} $${size.activationFee}` : null);
+  /* Le catalogue porte déjà le prix une fois la remise du code appliquée :
+     aucune promo à afficher, un seul prix. Dans la devise de l'utilisateur,
+     le prix facturé par la firme en infobulle quand il a fallu convertir. */
+  const fx = useUsdEurRate(program.currency === "EUR");
+  const cost = buying ? size.price : size.activationFee;
+  const shown = cost == null ? null : formatCatalogPrice(cost, program.currency || "USD", fx);
+  const price = shown == null ? null
+    : buying ? `${shown.text}${per}`
+      : `${t("wizard.activation")} ${shown.text}`;
+  const priceTitle = shown?.billed ? `${shown.billed}${buying ? per : ""}` : undefined;
 
   return (
     <article style={{ ...CARD, minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
@@ -408,18 +379,9 @@ function OfferCard({ program, size, phase, canSwitch, onSwitch, unit, onAdd, bus
             <span style={{ ...TYPE.title2, ...TABULAR, color: T.text }}>{bigSize(size.size)}</span>
           </span>
           {price && (
-            <span style={{ display: "inline-flex", alignItems: "baseline", gap: 6, whiteSpace: "nowrap" }}>
-              {promo > 0 && (
-                <>
-                  <span style={{ ...TYPE.caption, fontWeight: 600, color: T.green }}>−{promo} %</span>
-                  <span style={{ ...TYPE.caption, ...TABULAR, color: T.textMut, textDecoration: "line-through" }}>{usd(size.price)}</span>
-                </>
-              )}
-              <span style={{ ...TYPE.label, ...TABULAR, color: promo ? T.text : T.textSub, fontWeight: promo ? 600 : undefined }}>{price}</span>
-            </span>
+            <span title={priceTitle} style={{ ...TYPE.label, ...TABULAR, color: T.text, fontWeight: 600, whiteSpace: "nowrap" }}>{price}</span>
           )}
         </div>
-        {promo > 0 && promoCode && <PromoCode code={promoCode} />}
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
