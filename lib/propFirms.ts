@@ -11,6 +11,20 @@
  */
 
 import { createClient } from "@/lib/supabase/client";
+import { isDemoMode } from "@/lib/devDemo";
+
+/**
+ * Client Supabase du module, refusé en mode démo local. L'utilisateur démo
+ * n'a pas de session : l'écriture partait en anonyme avec un `user_id`
+ * inventé, et la RLS répondait « new row violates row-level security
+ * policy » — un message qui fait chercher une policy cassée alors qu'il n'y
+ * a simplement personne de connecté. On s'arrête avant, avec un code que
+ * `firmErrorLabel` sait traduire.
+ */
+function db() {
+  if (isDemoMode()) throw new Error("DEMO_READONLY");
+  return createClient();
+}
 
 export type AccountType = "live" | "demo" | "eval" | "funded";
 
@@ -172,7 +186,10 @@ export function resolveRules(capital: number | null): { profitTarget: number; ma
 /* ─────────────────────────── Firmes ─────────────────────────── */
 
 export async function fetchFirms(userId: string): Promise<PropFirm[]> {
-  const sb = createClient();
+  // Démo : pas de firme inventée, et pas d'erreur non plus — la page Comptes
+  // doit s'afficher normalement avec les seuls DEMO_ACCOUNTS.
+  if (isDemoMode()) return [];
+  const sb = db();
   const { data, error } = await sb
     .from("prop_firms")
     .select("*")
@@ -197,7 +214,7 @@ export async function createFirm(
   userId: string,
   patch: Partial<PropFirm> & { name: string }
 ): Promise<PropFirm> {
-  const sb = createClient();
+  const sb = db();
   const row: Record<string, unknown> = {
     user_id: userId,
     name: patch.name.trim(),
@@ -219,7 +236,7 @@ export async function createFirm(
 }
 
 export async function updateFirm(firmId: string, patch: Partial<PropFirm>): Promise<void> {
-  const sb = createClient();
+  const sb = db();
   const row: Record<string, unknown> = { ...patch, updated_at: new Date().toISOString() };
 
   let { error } = await sb.from("prop_firms").update(row).eq("id", firmId);
@@ -242,7 +259,7 @@ export async function deleteFirm(
   userId: string,
   { deleteAccounts = false }: { deleteAccounts?: boolean } = {}
 ): Promise<void> {
-  const sb = createClient();
+  const sb = db();
   if (deleteAccounts) {
     const { data: accs, error: readErr } = await sb
       .from("trading_accounts")
@@ -293,7 +310,7 @@ export async function createFirmAccounts(
   // Pour live/démo, `size` est un solde initial : il est stocké mais pas affiché
   // dans le nom.
   const sizeLabel = accountType === "eval" || accountType === "funded" ? size || null : null;
-  const sb = createClient();
+  const sb = db();
 
   // Noms déjà pris par l'utilisateur (tous comptes confondus).
   const { data: existing, error: readErr } = await sb
@@ -340,7 +357,7 @@ export async function createTradingAccount(
     firm_id?: string | null;
   }
 ): Promise<FirmAccount> {
-  const sb = createClient();
+  const sb = db();
   const { data, error } = await sb
     .from("trading_accounts")
     .insert([
@@ -364,7 +381,7 @@ export async function updateTradingAccount(
   accountId: string,
   patch: Partial<FirmAccount>
 ): Promise<void> {
-  const sb = createClient();
+  const sb = db();
   const { error } = await sb.from("trading_accounts").update(patch).eq("id", accountId);
   if (error) throwDbError(error);
   notifyAccountsChanged();
@@ -376,7 +393,7 @@ export async function updateTradingAccount(
  * orphelins et continueraient de compter dans certains agrégats.
  */
 export async function deleteTradingAccount(accountId: string, userId: string): Promise<void> {
-  const sb = createClient();
+  const sb = db();
   const { error: tradesErr } = await sb
     .from("apex_trades")
     .delete()
@@ -422,7 +439,7 @@ export async function passAccountToFunded(
   evalTradeIds: string[],
   userId: string
 ): Promise<{ funded: FirmAccount; archive: ArchivedEvalEntry }> {
-  const sb = createClient();
+  const sb = db();
   const { data, error } = await sb
     .from("trading_accounts")
     .insert([{

@@ -17,6 +17,7 @@
  */
 
 import { groupExecutions } from "@/lib/tradeGrouping";
+import { hasAnalysis, type TradeAnalysisStore } from "@/lib/tradeAnalysis";
 import {
   DEFAULT_GOAL_SET,
   newGoalSetId,
@@ -264,7 +265,7 @@ export function removeGoalSet(store: TradingDayStore, id: string): TradingDaySto
 
 /* ── Trades du jour ─────────────────────────────────────────────────────── */
 
-interface TradeLike {
+export interface TradeLike {
   id?: string | null;
   date?: string;
   pnl?: number | string | null;
@@ -331,19 +332,24 @@ export interface RecapState {
   checklist?: Record<string, Record<string, string>>;
   emotions?: Record<string, string[]>;
   ratings?: Record<string, number>;
+  /** Magasin normalisé de lib/tradeAnalysis — confluences, confirmation, bonus. */
+  analysis?: TradeAnalysisStore;
 }
 
 /**
  * Un trade est « recappé » dès qu'il porte une trace de relecture : une note
- * écrite, une note sur 10, une réponse à la checklist ou une émotion. Exiger tout aurait
+ * écrite, une note sur 10, une réponse à la checklist, une émotion ou une
+ * étiquette d'analyse (confluence, confirmation, bonus). Exiger tout aurait
  * rendu le compteur rouge pour quelqu'un qui recappe sérieusement, mais en
  * mots. Pour une ligne fusionnée, une exécution suffit : le recap s'écrit sur
  * toutes, mais un ancien recap fait depuis la page Trades n'en a parfois
  * touché qu'une.
  */
 export function isTradeRecapped(tr: TradeLike, state: RecapState = {}): boolean {
-  const { notes = {}, checklist = {}, emotions = {}, ratings = {} } = state;
-  return executionIds(tr).some(id =>
+  const { notes = {}, checklist = {}, emotions = {}, ratings = {}, analysis } = state;
+  const ids = executionIds(tr);
+  if (analysis && hasAnalysis(analysis, ids)) return true;
+  return ids.some(id =>
     !!String(notes[id] ?? "").trim()
     || Object.keys(checklist[id] || {}).length > 0
     || (emotions[id] || []).length > 0

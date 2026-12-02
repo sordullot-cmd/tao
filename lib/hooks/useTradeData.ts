@@ -1,4 +1,5 @@
 import { useAuth } from "@/lib/auth/supabaseAuthProvider";
+import { isDemoMode, demoTrades, DEMO_ACCOUNTS } from "@/lib/devDemo";
 import { createClient } from "@/lib/supabase/client";
 import { getErrorMessage } from "@/lib/utils/errorUtils";
 import { useState, useEffect, useCallback, useMemo } from "react";
@@ -162,6 +163,11 @@ export function useTradingAccounts() {
 
   // Charger les comptes de trading
   useEffect(() => {
+    if (isDemoMode()) {
+      setAccounts(DEMO_ACCOUNTS as any);
+      setLoading(false);
+      return;
+    }
     if (!user?.id) return;
 
     const fetchAccounts = async () => {
@@ -278,6 +284,12 @@ export function useTrades() {
 
   // ⚡ FAST PATH: Charger localStorage immédiatement, puis syncer Supabase en arrière-plan
   useEffect(() => {
+    // Démo locale (lib/devDemo.ts) : trades inventés, sans toucher au cache `tao_trades`.
+    if (isDemoMode()) {
+      setTrades(demoTrades() as any);
+      setLoading(false);
+      return;
+    }
     if (!user?.id) {
       console.log("🚫 useTrades: Pas d'utilisateur, skip fetch");
       setLoading(false);

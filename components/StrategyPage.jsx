@@ -449,9 +449,13 @@ export default function StrategyPage({ setPage = () => {}, setSelectedStrategyId
 
       {/* STRATEGIES LIST - VERTICAL */}
       {strategies && Array.isArray(strategies) && strategies.length > 0 && (
-        <div className="anim-stagger" style={{display:"flex",flexDirection:"column",gap:12}}>
+        /* Les stratégies côte à côte : une grille de colonnes de 420 px
+           minimum, deux de front sur un écran de bureau, une seule sur mobile.
+           Dans une colonne, la carte n'a plus la largeur de ses deux cellules
+           (320 px chacune) : les règles passent sous la courbe, filet compris. */
+        <div className="anim-stagger" style={{display:"grid",gridTemplateColumns:"repeat(auto-fill, minmax(min(420px, 100%), 1fr))",gap:12,alignItems:"stretch"}}>
           {trades.length === 0 && (
-            <div style={{padding:"16px 20px",background:T.amberBg,borderRadius:12,borderLeft:`4px solid ${T.amber}`,fontSize:14,lineHeight:1.5}}>
+            <div style={{gridColumn:"1 / -1",padding:"16px 20px",background:T.amberBg,borderRadius:12,borderLeft:`4px solid ${T.amber}`,fontSize:14,lineHeight:1.5}}>
               <strong>{t("strat.noTradesLoaded")}</strong><br/>
               {t("strat.noTradesLoadedSub")}
             </div>
@@ -641,6 +645,17 @@ export default function StrategyPage({ setPage = () => {}, setSelectedStrategyId
                    écran étroit, les règles passent dessous avec leur filet. */
                 style={{
                   ...SPLIT,
+                  /* Les cartes d'une même rangée partagent leurs deux pistes
+                     (subgrid) : le haut prend la hauteur du plus grand haut
+                     de la rangée, si bien que le filet et le début des règles
+                     tombent au même niveau d'une carte à l'autre, quel que
+                     soit le nombre de règles. En flex, l'espace en trop se
+                     répartissait entre les deux cellules et décalait le filet. */
+                  display: "grid",
+                  gridRow: "span 2",
+                  gridTemplateRows: "subgrid",
+                  gridTemplateColumns: "minmax(0, 1fr)",
+                  rowGap: 0,
                   position: "relative",
                   cursor: "pointer",
                   transition: "box-shadow var(--dur-fast) var(--ease-out)",

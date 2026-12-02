@@ -208,6 +208,7 @@ export function firmErrorLabel(e) {
   const msg = String(e?.message || e || "");
   if (msg === "MIGRATION_MISSING") return t("firms.err.migrationMissing");
   if (msg === "DUPLICATE_FIRM") return t("firms.err.duplicate");
+  if (msg === "DEMO_READONLY") return t("firms.err.demoReadonly");
   return msg;
 }
 

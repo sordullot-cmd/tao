@@ -2240,7 +2240,7 @@ export default function AgendaPage() {
                               style={{
                                 position: "absolute", top, height, cursor: moving ? "grabbing" : "grab", touchAction: "none",
                                 left: `calc(${left}% + 2px)`, width: `calc(${w}% - 4px)`,
-                                backgroundColor: bgCol, borderLeft: `2px solid ${paint.accent}`,
+                                backgroundColor: bgCol, borderLeft: `1px solid ${paint.accent}`,
                                 // Seuls les coins du BLOC sont arrondis : entre
                                 // deux tranches, l'arrondi ferait une encoche au
                                 // milieu d'un évènement continu.

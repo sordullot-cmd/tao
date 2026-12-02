@@ -30,12 +30,17 @@ import { SkeletonScreen, Skeleton, showSkeleton } from "@/components/ui/Skeleton
 import { fmt } from "@/lib/ui/format";
 import {
   CARD, TH, DirectionTag, SymbolCell, symbolLabel,
-  HAIRLINE, FIELD_BG, WRITING_BG, FieldLabel, StatRow, CheckChip,
+  HAIRLINE, FIELD_BG, WRITING_BG, StatRow, CELL_TITLE,
 } from "@/components/ui/da";
 import { rMultiple, fmtR } from "@/lib/userPrefs";
 import { calculateFees } from "@/lib/tradeFees";
 import { groupExecutions } from "@/lib/tradeGrouping";
 import { GRADES } from "@/lib/tradingDay";
+import { EMOTION_TAGS } from "@/lib/emotionTags";
+import {
+  ANALYSIS_FIELDS, TRADE_ANALYSIS_CLOUD_KEY, TRADE_ANALYSIS_KEY,
+  addOption, normalizeAnalysisStore, removeOption, tagsOf, toggleTag,
+} from "@/lib/tradeAnalysis";
 import { useAuth } from "@/lib/auth/supabaseAuthProvider";
 import { createClient } from "@/lib/supabase/client";
 import { useTradeNotes } from "@/lib/hooks/useTradeNotes";
@@ -283,6 +288,14 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
   // que des cases cochées, pas le jugement du trader. Même clé que la page
   // Journée, où elle compte pour « recappé ».
   const [tradeRatings, setTradeRatings] = useCloudState("tao_trade_rating", "trades_rating", {});
+  /* Confluences, confirmation, bonus : options ET coches dans un seul
+     magasin (cf. lib/tradeAnalysis). Même clé que la page Journée, dont le
+     compteur « recappés » bouge donc à la première coche, via le relais de
+     `useCloudState`. */
+  const [rawAnalysis, setRawAnalysis] = useCloudState(TRADE_ANALYSIS_KEY, TRADE_ANALYSIS_CLOUD_KEY, null);
+  const analysis = React.useMemo(() => normalizeAnalysisStore(rawAnalysis), [rawAnalysis]);
+  const updateAnalysis = (fn) => setRawAnalysis((prev) => fn(normalizeAnalysisStore(prev)));
+  const [editingAnalysis, setEditingAnalysis] = useState(false);
   // Liste complète des règles de la checklist (base + ajoutées), toutes
   // éditables/supprimables. Persistée globalement.
   const DEFAULT_CHECKLIST_RULES = [
@@ -469,16 +482,7 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
     ? selected._children
     : (selected ? [selected] : []);
 
-  const allEmotionTags = [
-    { id: "fomo", label: "FOMO", color: TAG_COLORS.red },
-    { id: "revenge", label: "Vengeance", color: TAG_COLORS.red },
-    { id: "overconfident", label: "Trop confiant", color: TAG_COLORS.orange },
-    { id: "hesitation", label: "Hésitation", color: TAG_COLORS.orange },
-    { id: "calm", label: "Calme & focus", color: TAG_COLORS.green },
-    { id: "followed", label: "Plan suivi", color: TAG_COLORS.green },
-    { id: "boredom", label: "Trade ennui", color: TAG_COLORS.blue },
-    { id: "earlyexit", label: "Sortie anticipée", color: TAG_COLORS.purple }
-  ];
+  const allEmotionTags = EMOTION_TAGS;
 
   // Coche une réponse de checklist et la propage aux trades enfants d'un groupe.
   const setChecklistAnswer = (selectedTrade, questionId, answer) => {
@@ -1066,7 +1070,7 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
 
       {/* CONTENU — les sections ne sont plus séparées par des traits mais
           par l'espace, comme les cartes du détail d'un compte. */}
-      <div style={{flex:1,overflow:"auto",display:"flex",flexDirection:"column",gap:compact?18:22,padding:compact?"8px 16px 18px":"10px 18px 22px"}}>
+      <div style={{flex:1,overflow:"auto",display:"flex",flexDirection:"column",gap:compact?14:16,padding:compact?"8px 16px 18px":"10px 18px 22px"}}>
 
         {/* INFOS */}
         {(() => {
@@ -1119,7 +1123,7 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
                     forme : une ligne « libellé → valeur » dont la valeur se
                     choisit. Cinq lettres nues, la retenue se teinte. */}
                 <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12}}>
-                  <span style={{fontSize:12,color:T.text,opacity:0.5}}>{t("trades.detail.rating")}</span>
+                  <span style={{...TYPE.label,color:T.textSub}}>{t("trades.detail.rating")}</span>
                   <div role="radiogroup" aria-label={t("trades.detail.rating")} style={{display:"flex",gap:2}}>
                     {GRADES.map((g)=>{
                       const active = manualRating === g;
@@ -1140,16 +1144,48 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
               </div>
             </div>
 
-            {/* EMOTION TAGS — menu déroulant multi-sélection */}
-            <div style={{display:"flex",flexDirection:"column",gap:compact?8:10}} key={`emotion-${selectedTrade.date}-${selectedTrade.symbol}-${selectedTrade.entry}`}>
-              <FieldLabel>{t("trades.detail.emotionTags")}</FieldLabel>
-              <TagMultiSelect
-                placeholder={t("trades.detail.emotionTags")}
-                allTags={allEmotionTags}
+            {/* ANALYSE — confluences, confirmation, bonus. En puces visibles
+                d'un coup plutôt qu'en menus : pendant le recap on coche vite,
+                et ce qui n'est PAS coché se lit aussi. « Modifier » ouvre les
+                listes elles-mêmes, que chacun tient à son vocabulaire. */}
+            {(() => {
+              const execIds = childrenOf(selectedTrade).map((c) => c.id).filter((x) => x != null);
+              return (
+                <PanelSection
+                  title={t("trades.analysis.title")}
+                  aside={
+                    <PanelLink onClick={() => setEditingAnalysis((v) => !v)}>
+                      {editingAnalysis ? t("trades.analysis.done") : t("trades.analysis.edit")}
+                    </PanelLink>
+                  }
+                >
+                  {ANALYSIS_FIELDS.map((field) => (
+                    <AnalysisGroup
+                      key={field}
+                      label={t(`trades.analysis.${field}`)}
+                      options={analysis.options[field]}
+                      selected={tagsOf(analysis, execIds[0], field)}
+                      editing={editingAnalysis}
+                      onToggle={(id) => updateAnalysis((st) => toggleTag(st, execIds, field, id))}
+                      onAdd={(label) => updateAnalysis((st) => addOption(st, field, label))}
+                      onRemove={(id) => updateAnalysis((st) => removeOption(st, field, id))}
+                    />
+                  ))}
+                </PanelSection>
+              );
+            })()}
+
+            {/* TAGS ÉMOTIONNELS — un champ qui se déplie, et non des puces : la
+                liste est longue et on n'en retient qu'une ou deux, le champ
+                fermé ne montre que celles-là. */}
+            <PanelSection title={t("trades.detail.emotionTags")} key={`emotion-${selectedTrade.date}-${selectedTrade.symbol}-${selectedTrade.entry}`}>
+              <TagSelect
+                label={t("trades.detail.emotionTags")}
+                options={allEmotionTags}
                 selected={emotionTags[selectedTrade.id] || []}
-                onToggle={(id)=>toggleEmotion(selectedTrade, id)}
+                onToggle={(id) => toggleEmotion(selectedTrade, id)}
               />
-            </div>
+            </PanelSection>
 
 
             {/* SCREENSHOT — placé sous les tags d'erreurs */}
@@ -1174,10 +1210,9 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
                 return null;
               };
               return (
-                <div style={{display:"flex",flexDirection:"column",gap:compact?8:10}}>
-                  <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
-                    <FieldLabel>Screenshot</FieldLabel>
-                    {url && (
+                <PanelSection
+                  title="Screenshot"
+                  aside={url && (
                       <div style={{display:"inline-flex",alignItems:"center",gap:2}}>
                         <label
                           style={{padding:"2px 6px",fontSize:12,fontWeight:500,color:T.text,opacity:0.5,background:"transparent",border:"none",cursor:screenshotBusy?"not-allowed":"pointer",fontFamily:"inherit"}}>
@@ -1197,8 +1232,8 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
                           {t("trades.detail.delete")}
                         </button>
                       </div>
-                    )}
-                  </div>
+                  )}
+                >
                   {url ? (
                     <button type="button" onClick={() => setLightboxUrl(url)}
                       style={{display:"block",width:"100%",padding:0,border:"none",borderRadius:12,overflow:"hidden",background:FIELD_BG,cursor:"zoom-in",fontFamily:"inherit"}}>
@@ -1239,13 +1274,12 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
                         style={{display:"none"}} />
                     </label>
                   )}
-                </div>
+                </PanelSection>
               );
             })()}
 
             {/* NOTES (manuel) */}
-            <div style={{display:"flex",flexDirection:"column",gap:compact?8:10}}>
-              <FieldLabel>Notes</FieldLabel>
+            <PanelSection title="Notes">
               <textarea
                 placeholder={t("trades.notePlaceholder")}
                 value={tradeNotes[noteKeyOf(selectedTrade)] ?? tradeNotes[selectedTrade.id] ?? ""}
@@ -1267,7 +1301,7 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
                   border:"none",
                   borderRadius:10,
                   padding:"14px 16px",
-                  fontSize:13,
+                  ...TYPE.body,
                   lineHeight:1.55,
                   fontFamily:"var(--font-sans)",
                   color:T.text,
@@ -1276,7 +1310,7 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
                   outline:"none"
                 }}
               />
-            </div>
+            </PanelSection>
           </>
           );
         })()}
@@ -1315,8 +1349,7 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
           const progressPercent = totalRulesCount > 0 ? (totalCheckedCount / totalRulesCount) * 100 : 0;
           
           return (
-            <div style={{order:-1,display:"flex",flexDirection:"column",gap:compact?8:10}}>
-              <FieldLabel>Stratégie</FieldLabel>
+            <PanelSection order={-1} title="Stratégie">
               {allSelectedStrats.length === 0 ? (
                 <>
                   <div style={{position:"relative",width:"100%",display:"flex"}}>
@@ -1454,16 +1487,16 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
                           <div style={{display:"flex",flexDirection:"column",gap:14}}>
                             {strat.groups.map(group=>(
                               <div key={group.id} style={{display:"flex",flexDirection:"column",gap:8}}>
-                                <FieldLabel>{group.name}</FieldLabel>
+                                <span style={GROUP_LABEL}>{group.name}</span>
                                 <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
                                   {group.rules.map(rule=>{
                                     const ruleKey = `${selectedTrade.date}_${selectedTrade.symbol}_${selectedTrade.entry}_${selectedTrade.exit}_${selectedTrade.direction}_${strat.id}_${rule.id}`;
                                     const isChecked = checkedRules[ruleKey] || false;
                                     return (
-                                      <CheckChip
+                                      <TagChip
                                         key={rule.id}
                                         label={rule.text}
-                                        checked={isChecked}
+                                        on={isChecked}
                                         onClick={()=>setCheckedRules({...checkedRules,[ruleKey]:!isChecked})}
                                       />
                                     );
@@ -1478,7 +1511,7 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
                   </div>
                 ) : null;
               })()}
-            </div>
+            </PanelSection>
           );
         })()}
 
@@ -2499,54 +2532,213 @@ function StratMenu({ open, onToggle, onClose, onDetach }) {
   );
 }
 
-function TagMultiSelect({ placeholder, allTags, selected, onToggle }) {
+
+/* ── Sections du panneau ─────────────────────────────────────────────────────
+   La grammaire de la page Journée : le titre en petites capitales grises
+   (`CELL_TITLE`), un filet au-dessus de chaque section plutôt que du vide
+   seul. Sans filet, sept blocs empilés ne se distinguaient plus que par
+   l'espace, et l'analyse ajoutée en faisait trois de plus. L'en-tête du
+   trade (instrument, P&L) n'en porte pas : c'est le haut de la fiche. */
+function PanelSection({ title, aside = null, order = undefined, children }) {
+  return (
+    <section style={{ order, display: "flex", flexDirection: "column", gap: 10, paddingTop: 14, borderTop: `1px solid ${HAIRLINE}` }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, minHeight: 24 }}>
+        <span style={CELL_TITLE}>{title}</span>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** Commande d'en-tête de section, réduite à un mot gris : « Modifier ». */
+function PanelLink({ onClick, children }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{ ...TYPE.label, fontWeight: 500, color: T.textSub, padding: "2px 6px", border: "none", background: "transparent", cursor: "pointer", fontFamily: "inherit" }}
+    >
+      {children}
+    </button>
+  );
+}
+
+const GROUP_LABEL = { ...TYPE.label, fontWeight: 500, color: T.text };
+const CHIP_H = 28;
+
+/* Puce à bascule, sans case ni contour : la case cochée bordée doublait
+   l'information (la puce ET sa case) et chargeait un panneau qui en aligne
+   une vingtaine. Au repos, un liseré d'un pixel et pas de fond — un mot nu
+   flottait sans forme, on ne voyait plus qu'il se cliquait. Cochée, l'aplat
+   gris et une petite coche à l'encre ; le liseré s'efface. Aucune teinte :
+   une couleur par groupe faisait quatre couleurs de plus dans un panneau où
+   le vert et le rouge disent déjà le P&L. `role="checkbox"` garde ce que la
+   case disait aux lecteurs d'écran. */
+function TagChip({ label, on, onClick }) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={on}
+      onClick={onClick}
+      onMouseEnter={(e) => { if (!on) e.currentTarget.style.background = FIELD_BG; }}
+      onMouseLeave={(e) => { if (!on) e.currentTarget.style.background = "transparent"; }}
+      style={{
+        height: CHIP_H, maxWidth: "100%", borderRadius: 999, border: "none",
+        padding: on ? "0 11px 0 8px" : "0 11px",
+        display: "inline-flex", alignItems: "center", gap: 5, boxSizing: "border-box",
+        ...TYPE.label, fontWeight: on ? 600 : 500,
+        background: on ? FIELD_BG : "transparent",
+        boxShadow: on ? "none" : `inset 0 0 0 1px ${HAIRLINE}`,
+        color: on ? T.text : T.textSub,
+        cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap",
+        transition: "background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out)",
+      }}
+    >
+      {on && <LucideCheck size={12} strokeWidth={2.75} color={T.text} aria-hidden style={{ flexShrink: 0 }} />}
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{label}</span>
+    </button>
+  );
+}
+
+/* Sélection multiple dans un menu. Fermé, le champ dit le choix en texte
+   (« FOMO, Calme & focus ») : les pastilles colorées de l'ancienne version
+   faisaient de chaque émotion un petit objet teinté, alors que le reste du
+   panneau est neutre. Ouvert, une option par ligne et la coche à droite,
+   comme les menus de la page Journée. Le menu reste ouvert après un clic :
+   on coche souvent deux émotions d'affilée. */
+function TagSelect({ label, options, selected, onToggle }) {
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef(null);
-  // Clic extérieur : géré par le Popover (liste portalisée hors de `ref`).
   const close = React.useCallback(() => setOpen(false), []);
-  const chosen = allTags.filter((tg) => selected.includes(tg.id));
+  const chosen = options.filter((o) => selected.includes(o.id)).map((o) => o.label).join(", ");
   return (
-    <div ref={ref} style={{ position: "relative", fontFamily: "var(--font-sans)" }}>
-      <button type="button" onClick={() => setOpen((o) => !o)}
-        style={{ width: "100%", display: "flex", alignItems: "center", gap: 8, padding: "8px 16px", fontSize: 13, border: "none", minHeight: 34, borderRadius: 999, background: FIELD_BG, cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
-        <div style={{ flex: 1, minWidth: 0, display: "flex", flexWrap: "wrap", gap: 6 }}>
-          {chosen.length === 0
-            ? <span style={{ fontSize: 13, color: T.textSub }}>{placeholder}</span>
-            : chosen.map((tg) => (
-                /* Pastille sans contour : l'aplat teinté suffit à la détacher,
-                   et un cadre de plus dans un champ déjà posé sur un aplat
-                   faisait trois épaisseurs pour un seul mot. */
-                <span key={tg.id} style={{ fontSize: 12, fontWeight: 500, color: tg.color, background: `${tg.color}1F`, border: "none", borderRadius: 999, padding: "2px 10px" }}>{tg.label}</span>
-              ))}
-        </div>
-        <LucideChevronDown size={15} strokeWidth={1.75} color={T.textSub} style={{ flexShrink: 0, transform: open ? "rotate(180deg)" : "none", transition: "transform var(--dur-fast) var(--ease-out)" }} />
+    <div ref={ref} style={{ position: "relative" }}>
+      <button
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={label}
+        onClick={() => setOpen((v) => !v)}
+        style={{
+          width: "100%", height: 34, display: "flex", alignItems: "center", gap: 8, padding: "0 10px 0 12px",
+          border: "none", borderRadius: 8, background: FIELD_BG, cursor: "pointer", fontFamily: "inherit", textAlign: "left",
+        }}
+      >
+        <span style={{
+          ...TYPE.body, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+          color: chosen ? T.text : T.textMut,
+        }}>
+          {chosen || t("trades.emotions.none")}
+        </span>
+        <LucideChevronDown size={15} strokeWidth={1.75} color={T.textMut} aria-hidden style={{
+          flexShrink: 0, transform: open ? "rotate(180deg)" : "none", transition: "transform var(--dur-fast) var(--ease-out)",
+        }} />
       </button>
       <Popover
         anchorRef={ref}
         open={open}
         onClose={close}
         matchAnchorWidth
-        maxHeight={260}
-        style={{ background: T.white, border: "none", borderRadius: 12, padding: 6, boxShadow: "var(--elev-overlay)" }}
+        gap={6}
+        maxHeight={280}
+        className="anim-pop"
+        style={{ background: T.white, border: `1px solid ${T.border}`, borderRadius: 12, padding: 4, boxShadow: "var(--elev-overlay)" }}
       >
-        <>
-          {allTags.map((tg) => {
-            const on = selected.includes(tg.id);
+        <div role="listbox" aria-multiselectable="true" aria-label={label} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          {options.map((o) => {
+            const on = selected.includes(o.id);
             return (
-              <button key={tg.id} type="button" role="checkbox" aria-checked={on} aria-label={tg.label} onClick={() => onToggle(tg.id)}
-                style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, padding: "8px 10px", border: "none", borderRadius: 8, background: on ? FIELD_BG : "transparent", cursor: "pointer", fontFamily: "inherit", textAlign: "left", transition: "background var(--dur-fast) var(--ease-out)" }}
-                onMouseEnter={(e) => { if (!on) e.currentTarget.style.background = FIELD_BG; }}
-                onMouseLeave={(e) => { if (!on) e.currentTarget.style.background = "transparent"; }}>
-                <span style={{ width: 15, height: 15, borderRadius: 5, flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", background: on ? tg.color : T.white, boxShadow: on ? "none" : `inset 0 0 0 1.5px ${HAIRLINE}` }}>
-                  {on && <LucideCheck size={11} strokeWidth={3} color={T.onSolid} />}
-                </span>
-                <span style={{ width: 8, height: 8, borderRadius: "50%", background: tg.color, flexShrink: 0 }} />
-                <span style={{ fontSize: 13, color: T.text }}>{tg.label}</span>
+              <button
+                key={o.id}
+                type="button"
+                role="option"
+                aria-selected={on}
+                onClick={() => onToggle(o.id)}
+                onMouseEnter={(e) => { e.currentTarget.style.background = T.rowHighlight; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
+                style={{
+                  display: "flex", alignItems: "center", gap: 10, minHeight: 34, padding: "0 10px",
+                  border: "none", borderRadius: 8, background: "transparent", cursor: "pointer",
+                  fontFamily: "inherit", textAlign: "left",
+                }}
+              >
+                <span style={{ ...TYPE.body, fontWeight: on ? 500 : 400, color: T.text, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{o.label}</span>
+                {on && <LucideCheck size={14} strokeWidth={2.25} color={T.text} aria-hidden style={{ flexShrink: 0 }} />}
               </button>
             );
           })}
-        </>
+        </div>
       </Popover>
+    </div>
+  );
+}
+
+/* Un groupe d'étiquettes d'analyse. Hors édition : des puces à cocher, les
+   mêmes que les règles de stratégie juste au-dessus. En édition : la croix
+   qui retire l'option (et ses coches, cf. `removeOption`) et un champ pour en
+   ajouter une — Entrée ou sortie du champ valide, pour qu'un clic sur
+   « Terminé » ne perde pas ce qu'on vient de taper. */
+function AnalysisGroup({ label, options, selected, editing, onToggle, onAdd, onRemove }) {
+  const [draft, setDraft] = React.useState("");
+  const count = selected.filter((id) => options.some((o) => o.id === id)).length;
+  const submit = () => {
+    if (!draft.trim()) return;
+    onAdd(draft);
+    setDraft("");
+  };
+  return (
+    <div role="group" aria-label={label} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+        <span style={GROUP_LABEL}>{label}</span>
+        {count > 0 && <span style={{ ...TYPE.caption, color: T.textMut, fontVariantNumeric: "tabular-nums" }}>{count}</span>}
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        {options.length === 0 && !editing && (
+          <span style={{ ...TYPE.label, color: T.textMut }}>{t("trades.analysis.empty")}</span>
+        )}
+        {options.map((o) => (editing ? (
+          <span key={o.id} style={{
+            display: "inline-flex", alignItems: "center", gap: 0, height: CHIP_H, padding: "0 2px 0 11px",
+            borderRadius: 999, background: FIELD_BG, ...TYPE.label, fontWeight: 500, color: T.text, boxSizing: "border-box",
+          }}>
+            {o.label}
+            <button
+              type="button"
+              aria-label={t("trades.analysis.remove").replace("{label}", o.label)}
+              onClick={() => onRemove(o.id)}
+              style={{
+                width: 24, height: 24, borderRadius: 999, border: "none", background: "transparent",
+                color: T.textMut, cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center",
+              }}
+            >
+              <LucideX size={12} strokeWidth={2} />
+            </button>
+          </span>
+        ) : (
+          <TagChip key={o.id} label={o.label} on={selected.includes(o.id)} onClick={() => onToggle(o.id)} />
+        )))}
+        {editing && (
+          <input
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") { e.preventDefault(); submit(); }
+              // Échap vide le champ sans refermer le panneau derrière.
+              else if (e.key === "Escape") { e.stopPropagation(); setDraft(""); }
+            }}
+            onBlur={submit}
+            placeholder={`+ ${t("trades.analysis.newOption")}`}
+            aria-label={`${label} — ${t("trades.analysis.newOption")}`}
+            style={{
+              height: CHIP_H, width: 140, padding: "0 11px", borderRadius: 999, outline: "none",
+              border: `1px dashed ${HAIRLINE}`, background: "transparent",
+              ...TYPE.label, color: T.text, fontFamily: "inherit", boxSizing: "border-box",
+            }}
+          />
+        )}
+      </div>
     </div>
   );
 }

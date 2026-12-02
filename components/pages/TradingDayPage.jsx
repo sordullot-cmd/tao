@@ -15,6 +15,7 @@ import { useUndo } from "@/lib/contexts/UndoContext";
 import { useTradeNotes } from "@/lib/hooks/useTradeNotes";
 import { useDailySessionNotes } from "@/lib/hooks/useDailySessionNotes";
 import { noteTitle } from "@/lib/notes/markdown";
+import { TRADE_ANALYSIS_CLOUD_KEY, TRADE_ANALYSIS_KEY, normalizeAnalysisStore } from "@/lib/tradeAnalysis";
 import {
   ROUTINE_RULES_CLOUD_KEY,
   ROUTINE_RULES_KEY,
@@ -145,12 +146,14 @@ export function useTradingDay(trades = []) {
   const tradeNotes = React.useMemo(() => ({ ...serverNotes, ...noteEdits }), [serverNotes, noteEdits]);
   const [checklist] = useCloudState("tao_trade_checklist", "trades_checklist", {});
   const [ratings] = useCloudState("tao_trade_rating", "trades_rating", {});
+  const [rawAnalysis] = useCloudState(TRADE_ANALYSIS_KEY, TRADE_ANALYSIS_CLOUD_KEY, null);
+  const analysis = React.useMemo(() => normalizeAnalysisStore(rawAnalysis), [rawAnalysis]);
   const [emotions, setEmotions] = React.useState(readEmotionCache);
   const onRecapChange = React.useCallback((e) => {
     if (e.type === "note") setNoteEdits(prev => ({ ...prev, [e.tradeId]: e.text }));
     else if (e.type === "emotions") setEmotions(e.emotions);
   }, []);
-  const recapState = { notes: tradeNotes, checklist, emotions, ratings };
+  const recapState = { notes: tradeNotes, checklist, emotions, ratings, analysis };
 
   const rawDayTrades = React.useMemo(() => tradesOfDay(trades, today), [trades, today]);
   const dayTrades = React.useMemo(() => mergeExecutions(rawDayTrades), [rawDayTrades]);

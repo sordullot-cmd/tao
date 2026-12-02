@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/da";
 import TradeRow from "@/components/ui/tradeRow";
 import { DayFlowSummary } from "@/components/pages/TradingDayPage";
+import TagInsights from "@/components/dashboard/TagInsights";
 import { directionOf } from "@/lib/tradeInsights";
 import { LayoutGrid, Plus, ChevronLeft, ChevronRight } from "lucide-react";
 
@@ -869,8 +870,7 @@ export default function DashboardPage({ trades = [], pnlTrades = null, allTrades
 
       {/* ═══ JOURNÉE ═════════════════════════════════════════════════════════
           Juste sous la courbe : la séance du jour se lit avant le mois.
-          Impacts, performance par jour, lectures croisées (note, émotions,
-          confluences, type de trade) et tao score ont quitté le tableau de
+          Impacts, performance par jour et tao score ont quitté le tableau de
           bord : la page Trades et la Journée les portent déjà. */}
       <DayFlowSummary
         trades={trades}
@@ -1022,6 +1022,12 @@ export default function DashboardPage({ trades = [], pnlTrades = null, allTrades
           </div>
         </div>
       </div>
+
+      {/* ═══ ANALYSE · ÉMOTIONS ═══════════════════════════════════════════
+          Après le mois : ce que disent les étiquettes posées pendant le
+          recap. L'historique complet, comme les autres lectures — sur une
+          semaine, chaque étiquette n'aurait que deux ou trois trades. */}
+      <TagInsights trades={trades} />
 
     </div>
   );

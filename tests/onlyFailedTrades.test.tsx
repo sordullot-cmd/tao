@@ -22,6 +22,10 @@ vi.mock("@/lib/hooks/useTradeNotes", () => ({
 vi.mock("@/lib/hooks/useDailySessionNotes", () => ({
   useDailySessionNotes: () => ({ notes: {}, setNote: async () => {} }),
 }));
+// Les blocs Analyse et Émotions lisent la table des émotions.
+vi.mock("@/lib/hooks/useTradeEmotionTags", () => ({
+  useTradeEmotionTags: () => ({ emotionTags: {}, loading: false, error: null }),
+}));
 
 import { t } from "@/lib/i18n";
 import CalendarPage from "@/components/pages/CalendarPage";

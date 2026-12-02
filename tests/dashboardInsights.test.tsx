@@ -20,6 +20,10 @@ vi.mock("@/lib/hooks/useTradeNotes", () => ({
 vi.mock("@/lib/hooks/useDailySessionNotes", () => ({
   useDailySessionNotes: () => ({ notes: {}, setNote: async () => {} }),
 }));
+// Les blocs Analyse et Émotions lisent la table des émotions.
+vi.mock("@/lib/hooks/useTradeEmotionTags", () => ({
+  useTradeEmotionTags: () => ({ emotionTags: {}, loading: false, error: null }),
+}));
 
 import { t } from "@/lib/i18n";
 import DashboardPage from "@/components/pages/DashboardPage";
@@ -49,6 +53,13 @@ describe("tableau de bord", () => {
       expect(screen.queryByRole("heading", { name: title })).toBeNull();
     }
     expect(screen.getByRole("heading", { name: t("dash.recentTrades") })).toBeTruthy();
+  });
+
+  it("ajoute les résultats de l'analyse et des émotions, vides tant que rien n'est étiqueté", () => {
+    render(<DashboardPage trades={TRADES} />);
+    expect(screen.getByRole("heading", { name: t("trades.analysis.title") })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: t("trades.detail.emotionTags") })).toBeTruthy();
+    expect(screen.getAllByText(t("dash.tags.empty"))).toHaveLength(2);
   });
 
   it("recalcule les KPI et la courbe sur la semaine civile choisie", () => {

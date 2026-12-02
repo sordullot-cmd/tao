@@ -1,4 +1,5 @@
 import { useAuth } from "@/lib/auth/supabaseAuthProvider";
+import { isDemoMode } from "@/lib/devDemo";
 import { createClient } from "@/lib/supabase/client";
 import { getErrorMessage } from "@/lib/utils/errorUtils";
 import { useState, useEffect, useCallback } from "react";
@@ -6,8 +7,17 @@ import { useState, useEffect, useCallback } from "react";
 /**
  * Hook pour gérer les tags d'émotion des trades
  */
-export function useTradeEmotionTags() {
+/* En démo (lib/devDemo.ts), l'utilisateur est fictif et il n'y a pas de
+   session Supabase : chaque insertion tombait sur la policy RLS
+   (`auth.uid() = user_id`). Comme `useCloudState`, on fait comme sans
+   connexion — les coches restent dans le cache local de la page Trades. */
+const useTagUser = () => {
   const { user } = useAuth();
+  return isDemoMode() ? null : user;
+};
+
+export function useTradeEmotionTags() {
+  const user = useTagUser();
   const supabase = createClient();
   const [emotionTags, setEmotionTags] = useState<Record<string, string[]>>({}); // tradeId -> [emotions]
   const [loading, setLoading] = useState(true);
@@ -138,7 +148,7 @@ export function useTradeEmotionTags() {
  * Hook pour gérer les tags d'erreur des trades
  */
 export function useTradeErrorTags() {
-  const { user } = useAuth();
+  const user = useTagUser();
   const supabase = createClient();
   const [errorTags, setErrorTags] = useState<Record<string, string[]>>({}); // tradeId -> [errors]
   const [loading, setLoading] = useState(true);

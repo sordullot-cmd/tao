@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useCloudState } from "@/lib/hooks/useCloudState";
+import { isDemoMode, demoCalendar, DEMO_CALENDARS } from "@/lib/devDemo";
 
 const TOKENS_KEY = "tao_gcal_tokens";
 // Agendas décochés par l'utilisateur. On mémorise les EXCLUSIONS et non les
@@ -79,6 +80,13 @@ export function useGoogleCalendar() {
   );
 
   useEffect(() => {
+    // Démo locale : connecté d'office, l'OAuth Google ne revient pas sur localhost.
+    if (isDemoMode()) {
+      setTokens({ access_token: "demo", refresh_token: null, expiry_date: null });
+      setConfigured(true);
+      setReady(true);
+      return;
+    }
     setTokens(readTokens());
     setReady(true);
     fetch("/api/google-calendar/config")
@@ -193,6 +201,7 @@ export function useGoogleCalendar() {
 
   /** Liste les agendas de l'utilisateur (le sien, les partagés, les abonnements iCal). */
   const fetchCalendars = useCallback(async (): Promise<GCalCalendar[]> => {
+    if (isDemoMode()) return DEMO_CALENDARS;
     const res = await authedCall((accessToken) =>
       fetch("/api/google-calendar/calendars", {
         method: "POST",
@@ -254,6 +263,7 @@ export function useGoogleCalendar() {
   const fetchEvents = useCallback(
     async (timeMin: string, timeMax: string, calendarIds?: string[]): Promise<GCalEvent[]> => {
       const ids = calendarIds && calendarIds.length ? calendarIds : activeCalendarIds;
+      if (isDemoMode()) return demoCalendar.fetchEvents(timeMin, timeMax, ids) as Promise<GCalEvent[]>;
       const res = await authedCall((accessToken) =>
         fetch("/api/google-calendar/events", {
           method: "POST",
@@ -285,6 +295,7 @@ export function useGoogleCalendar() {
       // reste juste pour tout ce que tao crée lui-même.
       payload: { eventId?: string; event?: any; calendarId?: string },
     ) => {
+      if (isDemoMode()) return demoCalendar.mutateEvent(action, payload);
       const res = await authedCall((accessToken) =>
         fetch("/api/google-calendar/event", {
           method: "POST",
@@ -311,6 +322,7 @@ export function useGoogleCalendar() {
   /** Appels génériques pour les tâches Google. */
   const callTasks = useCallback(
     async (action: string, payload: { task?: any; taskId?: string } = {}) => {
+      if (isDemoMode()) return demoCalendar.callTasks(action, payload);
       const res = await authedCall((accessToken) =>
         fetch("/api/google-tasks", {
           method: "POST",

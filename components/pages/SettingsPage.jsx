@@ -5,13 +5,8 @@ import {
   User as IconUser,
   Shield as IconShield,
   CreditCard as IconCard,
-  Settings as IconSettings,
   Briefcase as IconBriefcase,
-  Target as IconTarget,
-  DollarSign as IconDollar,
-  GitBranch as IconBranch,
   Globe as IconGlobe,
-  Tag as IconTag,
   FileText as IconFile,
   Bell as IconBell,
   Calendar as IconCalendar,
@@ -24,8 +19,6 @@ import {
   Upload,
   Database,
   Video as IconVideo,
-  GitMerge as IconMerge,
-  Copy as IconCopy,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { refreshTradesCache } from "@/lib/tradesCache";
@@ -37,14 +30,14 @@ import { getLang, setLang as setLangPref, t, useLang } from "@/lib/i18n";
 import { SkeletonList } from "@/components/ui/Skeleton";
 import { useCloudState } from "@/lib/hooks/useCloudState";
 import { notify, ensureNotifyPermission, isNotifyGranted, isTauri } from "@/lib/notify";
-import { T as BaseT } from "@/lib/ui/tokens";
+import { T as BaseT, HAIRLINE, FIELD_BG, FIELD_BG_SOFT } from "@/lib/ui/tokens";
+import { TYPE, TABULAR } from "@/lib/ui/type";
+import { CARD } from "@/components/ui/da";
 import { ACCENT_PRESETS, DEFAULT_ACCENT, isHexColor } from "@/lib/ui/accent";
 import { useAccentSetting } from "@/lib/hooks/useAccentSetting";
-import { Field as DAField, FIELD as DA_FIELD } from "@/components/ui/form";
-import { FIELD_BG as DA_FIELD_BG } from "@/lib/ui/tokens";
+import { Field as DAField, FIELD as DA_FIELD, PillButton, IconButton, Label } from "@/components/ui/form";
 import { useGoogleCalendar } from "@/lib/hooks/useGoogleCalendar";
 import { useIcsFeeds, useIcsKindColors, useIcsHiddenEvents, probeFeed } from "@/lib/hooks/useIcsFeeds";
-import { BTN } from "@/lib/ui/buttons";
 import { readThemeMode, setThemeMode } from "@/lib/ui/theme";
 import UserAvatar from "@/components/ui/UserAvatar";
 import { useProfileAvatar } from "@/lib/hooks/useProfileAvatar";
@@ -52,7 +45,6 @@ import { AVATAR_COLORS, fileToAvatarDataUrl, resolveAvatar } from "@/lib/profile
 import { KIND_LABELS, kindColorId } from "@/lib/icsCategories";
 import { GCAL_COLORS } from "@/lib/gcalColors";
 import Popover from "@/components/ui/Popover";
-import { PeriodPills } from "@/components/ui/da";
 import {
   DEFAULT_REMINDERS_STORAGE_KEY,
   DEFAULT_REMINDERS_CLOUD_KEY,
@@ -65,7 +57,7 @@ import {
 } from "@/lib/agendaReminders";
 
 // Clés locales absentes de BaseT mappées sur des tokens dark-aware.
-const T = { ...BaseT, panel: BaseT.accentBg, borderHover: BaseT.border2 };
+const T = BaseT;
 
 const buildSections = () => [
   {
@@ -74,7 +66,6 @@ const buildSections = () => [
       { id: "profile",      label: t("settings.nav.profile"),      Icon: IconUser },
       { id: "security",     label: t("settings.nav.security"),     Icon: IconShield },
       { id: "subscription", label: t("settings.nav.subscription"), Icon: IconCard },
-      { id: "merge",        label: t("settings.nav.merge"),        Icon: IconMerge },
     ],
   },
   {
@@ -91,27 +82,24 @@ const buildSections = () => [
   },
 ];
 
-export default function SettingsPage({ user, onBack, setPage }) {
+export default function SettingsPage({ user, setPage }) {
   useLang();
   const [active, setActive] = useState("profile");
 
+  /* En-tête : le nom de l'écran en tête, comme Comptes, Budget et Cashflow.
+     La ligne d'explication qui le remplaçait ne disait pas où l'on était —
+     elle décrivait ce qu'on allait y faire, ce que la navigation montre déjà. */
   return (
-    <div style={{ maxWidth: 1100, margin: "0 auto", fontFamily: "var(--font-sans)" }}>
-      {/* Header */}
-      <div style={{ marginBottom: 24 }}>
-        <p style={{ fontSize: 13, color: T.textSub, margin: "4px 0 0" }}>{t("settings.subtitle")}</p>
-      </div>
+    <div className="anim-1" style={{ maxWidth: 1100, margin: "0 auto", display: "flex", flexDirection: "column", gap: 36, fontFamily: "var(--font-sans)" }}>
+      <h1 style={{ ...TYPE.title2, margin: 0, color: T.text }}>{t("settings.title")}</h1>
 
       <div className="tao-settings-grid" style={{ display: "grid", gridTemplateColumns: "220px 1fr", gap: 32, alignItems: "start" }}>
-        {/* Left nav */}
         <SettingsNav active={active} setActive={setActive} />
 
-        {/* Right content */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
           {active === "profile"      && <ProfileSection user={user} />}
           {active === "security"     && <SecuritySection />}
           {active === "subscription" && <SubscriptionSection user={user} />}
-          {active === "merge"        && <MergeAccountsSection />}
           {active === "accounts"     && <AccountsSection setPage={setPage} />}
           {active === "globals"      && <GlobalsSection />}
           {active === "alerts"       && <AlertsSection />}
@@ -127,17 +115,17 @@ export default function SettingsPage({ user, onBack, setPage }) {
   );
 }
 
+/* L'entrée active prend l'aplat et non l'encre pleine : une pilule noire était
+   l'élément le plus sombre de l'écran, plus lourde que le contenu qu'elle
+   désigne. L'aplat dit « ici » sans voler la lecture à la colonne de droite. */
 function SettingsNav({ active, setActive }) {
   useLang();
   const SECTIONS = buildSections();
   return (
-    <nav style={{ display: "flex", flexDirection: "column", gap: 4, position: "sticky", top: 16 }}>
+    <nav style={{ display: "flex", flexDirection: "column", gap: 16, position: "sticky", top: 16 }}>
       {SECTIONS.map((sec, i) => (
-        <div key={i} style={{ marginBottom: 8 }}>
-          <div style={{
-            padding: "8px 10px 4px", fontSize: 10, fontWeight: 600,
-            color: T.textMut, letterSpacing: 0.5, textTransform: "uppercase",
-          }}>
+        <div key={i} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          <div style={{ ...TYPE.caption2, padding: "0 12px 6px", color: T.textMut, textTransform: "uppercase" }}>
             {sec.label}
           </div>
           {sec.items.map(item => {
@@ -146,18 +134,21 @@ function SettingsNav({ active, setActive }) {
             return (
               <button
                 key={item.id}
+                type="button"
                 onClick={() => setActive(item.id)}
+                aria-current={isActive ? "page" : undefined}
                 style={{
+                  ...TYPE.body,
                   width: "100%", display: "inline-flex", alignItems: "center", gap: 10,
-                  padding: "8px 10px", borderRadius: "var(--radius-card)", border: "none",
-                  background: isActive ? T.text : "transparent",
-                  color: isActive ? T.white : T.text,
-                  fontSize:13, fontWeight: 500,
+                  minHeight: 34, padding: "0 12px", borderRadius: 999, border: "none",
+                  background: isActive ? FIELD_BG : "transparent",
+                  color: isActive ? T.text : T.textSub,
+                  fontWeight: 500,
                   cursor: "pointer", fontFamily: "inherit", textAlign: "left",
-                  transition: "background 120ms ease",
+                  transition: "var(--tr-ui)",
                 }}
-                onMouseEnter={e => { if (!isActive) e.currentTarget.style.background = T.panel; }}
-                onMouseLeave={e => { if (!isActive) e.currentTarget.style.background = "transparent"; }}
+                onMouseEnter={e => { if (!isActive) { e.currentTarget.style.background = FIELD_BG_SOFT; e.currentTarget.style.color = T.text; } }}
+                onMouseLeave={e => { if (!isActive) { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = T.textSub; } }}
               >
                 <Icon size={14} strokeWidth={1.75} />
                 {item.label}
@@ -170,114 +161,76 @@ function SettingsNav({ active, setActive }) {
   );
 }
 
+/* La carte commune des pages restylées (`CARD`) : sans contour, l'ombre seule
+   la détache du fond. Le rembourrage reste à 20 — les filets pleine largeur
+   des sections s'étirent de -20 px pour toucher les bords. */
 function Card({ children, padded = true }) {
   return (
-    <div style={{
-      background: T.bg,
-      border: `1px solid ${T.border}`,
-      borderRadius: "var(--radius-card)",
-      padding: padded ? 20 : 0,
-      boxShadow: "var(--elev-rest)",
-    }}>
+    <section style={{ ...CARD, padding: padded ? 20 : 0, minWidth: 0 }}>
       {children}
-    </div>
+    </section>
   );
 }
 
 function CardHeader({ title, subtitle }) {
   return (
-    <div style={{ marginBottom: 12 }}>
-      <h2 style={{ fontSize: 14, fontWeight: 600, color: T.text, margin: 0 }}>{title}</h2>
-      {subtitle && <p style={{ fontSize: 12, color: T.textMut, margin: "2px 0 0" }}>{subtitle}</p>}
+    <div style={{ marginBottom: 14 }}>
+      <h2 style={{ ...TYPE.callout, color: T.text, margin: 0 }}>{title}</h2>
+      {subtitle && <p style={{ ...TYPE.label, fontWeight: 400, color: T.textSub, margin: "4px 0 0" }}>{subtitle}</p>}
     </div>
   );
 }
 
+/* Les deux boutons délèguent à `PillButton` : la page avait ses propres
+   métriques (34 px, contour, rayon de carte) et ses boutons ne ressemblaient
+   à ceux d'aucune autre. */
 function PrimaryButton({ children, onClick, disabled, icon: Icon }) {
   return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      style={{
-        minHeight: 34, padding: "8px 16px",
-        borderRadius: 999,
-        border: `1px solid ${T.text}`,
-        background: T.text,
-        color: T.white,
-        fontSize: 13,
-        fontWeight: 500,
-        cursor: disabled ? "not-allowed" : "pointer",
-        fontFamily: "inherit",
-        opacity: disabled ? 0.6 : 1,
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 6,
-        transition: "background 120ms ease",
-      }}
-      onMouseEnter={e => { if (!disabled) e.currentTarget.style.background = T.textSub; }}
-      onMouseLeave={e => { e.currentTarget.style.background = T.text; }}
-    >
+    <PillButton variant="primary" onClick={onClick} disabled={disabled}>
       {Icon && <Icon size={14} strokeWidth={2} />}
       {children}
-    </button>
+    </PillButton>
   );
 }
 
-function SecondaryButton({ children, onClick, icon: Icon }) {
+/* Secondaire sur l'aplat et non en texte nu : posé au bout d'une ligne de
+   réglage, un libellé sans fond se lisait comme une valeur, pas comme une
+   action. */
+function SecondaryButton({ children, onClick, disabled, icon: Icon }) {
   return (
-    <button
-      onClick={onClick}
-      style={{
-        padding: "8px 14px",
-        borderRadius: "var(--radius-card)",
-        border: `1px solid ${T.border}`,
-        background: T.white,
-        color: T.text,
-        fontSize:13,
-        fontWeight: 500,
-        cursor: "pointer",
-        fontFamily: "inherit",
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 6,
-        transition: "background 120ms ease",
-      }}
-      onMouseEnter={e => { e.currentTarget.style.background = T.panel; }}
-      onMouseLeave={e => { e.currentTarget.style.background = T.white; }}
-    >
+    <PillButton variant="secondary" onClick={onClick} disabled={disabled} style={disabled ? undefined : { background: FIELD_BG }}>
       {Icon && <Icon size={14} strokeWidth={1.75} />}
       {children}
-    </button>
+    </PillButton>
   );
 }
 
 /** Bouton poubelle des listes de réglages (comptes, imports). */
 function DeleteIconButton({ ariaLabel, onClick, busy }) {
   return (
-    <button
-      aria-label={ariaLabel}
-      onClick={onClick}
-      disabled={busy}
-      style={{
-        background: "transparent", border: "none",
-        cursor: busy ? "wait" : "pointer",
-        padding: 6, color: T.red, display: "inline-flex", alignItems: "center",
-        borderRadius: 6, transition: "background 120ms ease",
-        opacity: busy ? 0.5 : 1, flexShrink: 0,
-      }}
-      onMouseEnter={e => { if (!busy) e.currentTarget.style.background = T.redBg; }}
-      onMouseLeave={e => { e.currentTarget.style.background = "transparent"; }}
-    >
+    <IconButton tone="danger" aria-label={ariaLabel} onClick={onClick} disabled={busy} style={{ opacity: busy ? 0.5 : 1, flexShrink: 0 }}>
       <Trash2 size={14} strokeWidth={1.75} />
-    </button>
+    </IconButton>
+  );
+}
+
+/* Pastille d'icône en tête d'une ligne de réglage. */
+function RowIcon({ Icon }) {
+  return (
+    <div style={{
+      width: 36, height: 36, borderRadius: 10, background: FIELD_BG,
+      display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
+    }}>
+      <Icon size={16} strokeWidth={1.75} color={T.text} />
+    </div>
   );
 }
 
 function ComingSoonBadge() {
   return (
     <span style={{
-      padding: "2px 8px", borderRadius: 999, background: T.panel,
-      color: T.textSub, fontSize: 10, fontWeight: 500, marginLeft: 8,
+      ...TYPE.caption2, padding: "2px 8px", borderRadius: 999, background: FIELD_BG,
+      color: T.textSub, marginLeft: 8,
     }}>
       {t("settings.comingSoon")}
     </span>
@@ -359,9 +312,9 @@ function ProfileSection({ user }) {
         <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
           <UserAvatar src={avatar.src} initials={initials} color={avatar.color} size={64} fontSize={24} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 16, fontWeight: 600, color: T.text }}>{fullName}</div>
-            <div style={{ fontSize: 13, color: T.textMut, marginTop: 2 }}>{user?.email}</div>
-            <div style={{ display: "inline-flex", alignItems: "center", gap: 8, marginTop: 8, fontSize: 12, color: T.textSub }}>
+            <div style={{ ...TYPE.headline, color: T.text }}>{fullName}</div>
+            <div style={{ ...TYPE.body, color: T.textMut, marginTop: 2 }}>{user?.email}</div>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 8, marginTop: 8, ...TYPE.label, color: T.textSub }}>
               <IconGlobe size={13} strokeWidth={1.75} />
               <span>{tzAbbr}</span>
               <span style={{ color: T.textMut, marginLeft: 6 }}>{timeStr}</span>
@@ -374,7 +327,7 @@ function ProfileSection({ user }) {
       {/* Bloc 2 : informations personnelles */}
       <Card>
         <CardHeader title={t("settings.profile.cardTitle")} subtitle={t("settings.profile.cardSub")} />
-        <div style={{ height: 1, background: T.border, margin: "0 -20px 16px" }} />
+        <div style={{ height: 1, background: HAIRLINE, margin: "0 -20px 16px" }} />
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
           <Field label={t("settings.profile.firstName")}>
             <input value={firstName} onChange={e => setFirstName(e.target.value)} style={inputStyle()} />
@@ -384,13 +337,13 @@ function ProfileSection({ user }) {
           </Field>
           <div style={{ gridColumn: "1 / -1" }}>
             <Field label={t("settings.profile.email")}>
-              <input value={user?.email || ""} disabled placeholder="email@exemple.com" style={{ ...inputStyle(), background: T.panel, color: T.textSub, cursor: "not-allowed" }} />
-              <div style={{ fontSize: 11, color: T.textMut, marginTop: 4 }}>{t("settings.profile.emailLocked")}</div>
+              <input value={user?.email || ""} disabled placeholder="email@exemple.com" style={{ ...inputStyle(), background: FIELD_BG, color: T.textSub, cursor: "not-allowed" }} />
+              <div style={{ ...TYPE.caption, color: T.textMut, marginTop: 4 }}>{t("settings.profile.emailLocked")}</div>
             </Field>
           </div>
         </div>
         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 18, alignItems: "center", gap: 12 }}>
-          {savedMsg && <span style={{ fontSize: 12, color: T.green }}>{savedMsg}</span>}
+          {savedMsg && <span style={{ ...TYPE.label, color: T.green }}>{savedMsg}</span>}
           <PrimaryButton onClick={onSave} disabled={saving}>
             {saving ? t("settings.saving") : t("settings.saveChanges")}
           </PrimaryButton>
@@ -452,9 +405,9 @@ function AvatarEditor({ store, setStore, providerUrl, initials }) {
   };
 
   return (
-    <div style={{ marginTop: 16, paddingTop: 16, borderTop: `1px solid ${T.border}`, display: "flex", flexDirection: "column", gap: 14 }}>
+    <div style={{ marginTop: 16, paddingTop: 16, borderTop: `1px solid ${HAIRLINE}`, display: "flex", flexDirection: "column", gap: 14 }}>
       <div>
-        <div style={{ fontSize: 12, fontWeight: 500, color: T.text, opacity: 0.5, marginBottom: 8 }}>Avatar</div>
+        <div style={{ ...TYPE.label, fontWeight: 500, color: T.text, opacity: 0.5, marginBottom: 8 }}>Avatar</div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           {sources.map((s) => {
             const active = current === s.id;
@@ -464,8 +417,9 @@ function AvatarEditor({ store, setStore, providerUrl, initials }) {
                 style={{
                   display: "inline-flex", alignItems: "center", gap: 8,
                   padding: "4px 14px 4px 4px", minHeight: 34, borderRadius: 999, cursor: "pointer",
-                  fontFamily: "inherit", fontSize: 13, fontWeight: 500,
-                  border: `1px solid ${active ? T.text : T.border}`, background: T.white, color: T.text,
+                  ...TYPE.body, fontWeight: 500, fontFamily: "inherit",
+                  border: "none", background: FIELD_BG, color: T.text,
+                  boxShadow: active ? `inset 0 0 0 1.5px ${T.text}` : "none",
                 }}>
                 <UserAvatar src={s.src} initials={initials} color={store.color} size={26} fontSize={11} />
                 {s.label}
@@ -482,11 +436,11 @@ function AvatarEditor({ store, setStore, providerUrl, initials }) {
           )}
           <input ref={fileRef} type="file" accept="image/*" onChange={onFile} style={{ display: "none" }} />
         </div>
-        {error && <div style={{ fontSize: 12, color: T.red, marginTop: 6 }}>{error}</div>}
+        {error && <div style={{ ...TYPE.label, color: T.red, marginTop: 6 }}>{error}</div>}
       </div>
 
       <div>
-        <div style={{ fontSize: 12, fontWeight: 500, color: T.text, opacity: 0.5, marginBottom: 8 }}>Couleur des initiales</div>
+        <div style={{ ...TYPE.label, fontWeight: 500, color: T.text, opacity: 0.5, marginBottom: 8 }}>Couleur des initiales</div>
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           {swatch(null, "Couleur de l'app")}
           {AVATAR_COLORS.map((c) => swatch(c, c))}
@@ -495,8 +449,8 @@ function AvatarEditor({ store, setStore, providerUrl, initials }) {
           <label title="Autre couleur" style={{
             position: "relative", width: 28, height: 28, borderRadius: "50%", cursor: "pointer", flexShrink: 0,
             display: "inline-flex", alignItems: "center", justifyContent: "center",
-            background: store.color && !AVATAR_COLORS.includes(store.color) ? store.color : DA_FIELD_BG,
-            color: T.textSub, fontSize: 16, lineHeight: 1,
+            background: store.color && !AVATAR_COLORS.includes(store.color) ? store.color : FIELD_BG,
+            color: T.textSub, ...TYPE.headline, lineHeight: 1,
             boxShadow: store.color && !AVATAR_COLORS.includes(store.color) ? `0 0 0 2px ${T.white}, 0 0 0 4px ${T.text}` : "none",
           }}>
             <input type="color" aria-label="Autre couleur"
@@ -517,7 +471,7 @@ function SecuritySection() {
   return (
     <Card>
       <CardHeader title={t("settings.security.cardTitle")} subtitle={t("settings.security.cardSub")} />
-      <div style={{ height: 1, background: T.border, margin: "0 -20px 0" }} />
+      <div style={{ height: 1, background: HAIRLINE, margin: "0 -20px 0" }} />
 
       <SecurityRow
         Icon={IconShield}
@@ -548,19 +502,14 @@ function SecurityRow({ Icon, title, description, badge, action, last }) {
   return (
     <div style={{
       display: "flex", alignItems: "center", gap: 14, padding: "16px 0",
-      borderBottom: last ? "none" : `1px solid ${T.border}`,
+      borderBottom: last ? "none" : `1px solid ${HAIRLINE}`,
     }}>
-      <div style={{
-        width: 36, height: 36, borderRadius: 10, background: T.panel,
-        display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
-      }}>
-        <Icon size={16} strokeWidth={1.75} color={T.text} />
-      </div>
+      <RowIcon Icon={Icon} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ display: "inline-flex", alignItems: "center", fontSize: 13, fontWeight: 600, color: T.text }}>
+        <div style={{ display: "inline-flex", alignItems: "center", ...TYPE.callout, color: T.text }}>
           {title}{badge}
         </div>
-        <div style={{ fontSize: 12, color: T.textMut, marginTop: 2 }}>{description}</div>
+        <div style={{ ...TYPE.label, color: T.textMut, marginTop: 2 }}>{description}</div>
       </div>
       {action}
     </div>
@@ -580,39 +529,33 @@ function SubscriptionSection({ user }) {
     <>
       <Card>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-          <h2 style={{ fontSize: 14, fontWeight: 600, color: T.text, margin: 0 }}>{t("settings.sub.currentPlan")}</h2>
+          <h2 style={{ ...TYPE.callout, color: T.text, margin: 0 }}>{t("settings.sub.currentPlan")}</h2>
           <PrimaryButton icon={Sparkles}>{t("settings.sub.goPro")}</PrimaryButton>
         </div>
         <div style={{
-          padding: 16, borderRadius: 10, background: T.panel,
+          padding: 16, borderRadius: 12, background: FIELD_BG_SOFT,
           display: "flex", alignItems: "center", gap: 14,
         }}>
-          <div style={{
-            width: 36, height: 36, borderRadius: "var(--radius-card)", background: T.bg,
-            border: `1px solid ${T.border}`,
-            display: "flex", alignItems: "center", justifyContent: "center",
-          }}>
-            <IconCard size={16} strokeWidth={1.75} color={T.text} />
-          </div>
+          <RowIcon Icon={IconCard} />
           <div style={{ flex: 1 }}>
             <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-              <span style={{ fontSize: 14, fontWeight: 600, color: T.text }}>{t("settings.sub.freePlan")}</span>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "2px 8px", borderRadius: 999, background: T.redBg, border: `1px solid ${T.redBd}`, color: T.red, fontSize: 10, fontWeight: 500 }}>
+              <span style={{ ...TYPE.callout, color: T.text }}>{t("settings.sub.freePlan")}</span>
+              <span style={{ ...TYPE.caption2, display: "inline-flex", alignItems: "center", gap: 4, padding: "2px 8px", borderRadius: 999, background: T.redBg, color: T.red }}>
                 <span style={{ width: 5, height: 5, borderRadius: "50%", background: T.red }} />
                 {t("settings.sub.inactive")}
               </span>
             </div>
-            <div style={{ fontSize: 12, color: T.textMut, marginTop: 2 }}>{t("settings.sub.upgradeMsg")}</div>
+            <div style={{ ...TYPE.label, color: T.textMut, marginTop: 2 }}>{t("settings.sub.upgradeMsg")}</div>
           </div>
         </div>
       </Card>
 
       <Card>
         <CardHeader title={t("settings.sub.accountInfo")} />
-        <div style={{ height: 1, background: T.border, margin: "0 -20px 4px" }} />
+        <div style={{ height: 1, background: HAIRLINE, margin: "0 -20px 4px" }} />
         <Row label={t("settings.sub.memberSince")} value={memberSince} />
         <Row label={t("settings.sub.accountId")} value={
-          <span style={{ padding: "3px 8px", borderRadius: 6, background: T.panel, border: `1px solid ${T.border}`, fontSize: 11, fontFamily: "ui-monospace, monospace" }}>{accountId}</span>
+          <span style={{ padding: "3px 8px", borderRadius: 6, background: FIELD_BG, ...TYPE.caption, fontFamily: "var(--font-mono)" }}>{accountId}</span>
         } last />
       </Card>
     </>
@@ -623,10 +566,10 @@ function Row({ label, value, last }) {
   return (
     <div style={{
       display: "flex", alignItems: "center", justifyContent: "space-between",
-      padding: "12px 0", borderBottom: last ? "none" : `1px solid ${T.border}`,
+      padding: "12px 0", borderBottom: last ? "none" : `1px solid ${HAIRLINE}`,
     }}>
-      <span style={{ fontSize: 13, color: T.textSub }}>{label}</span>
-      <span style={{ fontSize: 13, fontWeight: 500, color: T.text }}>{value}</span>
+      <span style={{ ...TYPE.body, color: T.textSub }}>{label}</span>
+      <span style={{ ...TYPE.body, fontWeight: 500, color: T.text }}>{value}</span>
     </div>
   );
 }
@@ -713,17 +656,17 @@ function AccountsSection({ setPage }) {
     <Card>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
         <div>
-          <h2 style={{ fontSize: 14, fontWeight: 600, color: T.text, margin: 0 }}>{t("settings.accounts.cardTitle")}</h2>
-          <p style={{ fontSize: 12, color: T.textMut, margin: "2px 0 0" }}>{t("settings.accounts.cardSub")}</p>
+          <h2 style={{ ...TYPE.callout, color: T.text, margin: 0 }}>{t("settings.accounts.cardTitle")}</h2>
+          <p style={{ ...TYPE.label, fontWeight: 400, color: T.textSub, margin: "4px 0 0" }}>{t("settings.accounts.cardSub")}</p>
         </div>
         <PrimaryButton onClick={() => setPage?.("accounts")}>{t("settings.accounts.manage")}</PrimaryButton>
       </div>
-      <div style={{ height: 1, background: T.border, margin: "0 -20px 0" }} />
+      <div style={{ height: 1, background: HAIRLINE, margin: "0 -20px 0" }} />
 
       {loading ? (
         <div aria-busy="true" style={{ padding: "8px 0" }}><SkeletonList rows={3} /></div>
       ) : accounts.length === 0 ? (
-        <div style={{ padding: "32px 0", textAlign: "center", color: T.textMut, fontSize: 13 }}>{t("settings.accounts.empty")}</div>
+        <div style={{ padding: "32px 0", textAlign: "center", color: T.textMut, ...TYPE.body }}>{t("settings.accounts.empty")}</div>
       ) : (
         accounts.map((acc, i) => {
           const logo = brokerLogo(acc.broker);
@@ -732,10 +675,10 @@ function AccountsSection({ setPage }) {
           return (
             <div key={acc.id} style={{
               display: "flex", alignItems: "center", gap: 14, padding: "14px 0",
-              borderBottom: i < accounts.length - 1 ? `1px solid ${T.border}` : "none",
+              borderBottom: i < accounts.length - 1 ? `1px solid ${HAIRLINE}` : "none",
             }}>
               <div style={{
-                width: 36, height: 36, borderRadius: "var(--radius-card)", background: T.panel,
+                width: 36, height: 36, borderRadius: 10, background: FIELD_BG,
                 display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
                 overflow: "hidden",
               }}>
@@ -743,17 +686,17 @@ function AccountsSection({ setPage }) {
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                  <span style={{ fontSize: 13, fontWeight: 600, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{acc.name}</span>
+                  <span style={{ ...TYPE.callout, color: T.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{acc.name}</span>
                   {firmName && (
                     <span style={{
-                      padding: "1px 7px", borderRadius: 999, border: `1px solid ${T.border}`,
-                      fontSize: 11, color: T.textMut, whiteSpace: "nowrap", flexShrink: 0,
+                      ...TYPE.caption, padding: "2px 8px", borderRadius: 999, background: FIELD_BG,
+                      color: T.textSub, whiteSpace: "nowrap", flexShrink: 0,
                     }}>
                       {firmName}
                     </span>
                   )}
                 </div>
-                <div style={{ fontSize: 12, color: T.textMut, marginTop: 2 }}>
+                <div style={{ ...TYPE.label, color: T.textMut, marginTop: 2 }}>
                   {acc.broker ? acc.broker.charAt(0).toUpperCase() + acc.broker.slice(1) : "—"} · {count} trade{count !== 1 ? "s" : ""}
                 </div>
               </div>
@@ -902,7 +845,7 @@ function GlobalsSection() {
   return (
     <Card>
       <CardHeader title={t("settings.globals.cardTitle")} subtitle={t("settings.globals.cardSub")} />
-      <div style={{ height: 1, background: T.border, margin: "0 -20px 16px" }} />
+      <div style={{ height: 1, background: HAIRLINE, margin: "0 -20px 16px" }} />
 
       <SectionLabel>{t("settings.globals.timezone")}</SectionLabel>
       <SearchableSelect
@@ -911,7 +854,7 @@ function GlobalsSection() {
         options={TIMEZONE_OPTIONS}
         searchPlaceholder={t("settings.globals.timezoneSearch")}
       />
-      <div style={{ fontSize: 11, color: T.textMut, marginTop: 4 }}>{t("settings.globals.timezoneHint")}</div>
+      <div style={{ ...TYPE.caption, color: T.textMut, marginTop: 4 }}>{t("settings.globals.timezoneHint")}</div>
 
       <SectionLabel mt={20}>{t("settings.globals.currency")}</SectionLabel>
       <SearchableSelect
@@ -920,7 +863,7 @@ function GlobalsSection() {
         options={CURRENCY_OPTIONS}
         searchable={false}
       />
-      <div style={{ fontSize: 11, color: T.textMut, marginTop: 4 }}>{t("settings.globals.currencyHint")}</div>
+      <div style={{ ...TYPE.caption, color: T.textMut, marginTop: 4 }}>{t("settings.globals.currencyHint")}</div>
 
       <SectionLabel mt={20}><label htmlFor="tao-risk">{t("settings.globals.risk")}</label></SectionLabel>
       <input
@@ -936,9 +879,9 @@ function GlobalsSection() {
           setRisk(n);
           try { localStorage.setItem("tao_risk_per_trade", String(n)); } catch {}
         }}
-        style={{ width: "100%", padding: "8px 10px", border: "none", borderRadius: "var(--radius-field)", fontSize: 13, fontFamily: "inherit", color: T.text, outline: "none", background: DA_FIELD_BG }}
+        style={{ ...DA_FIELD, width: "100%", ...TABULAR }}
       />
-      <div style={{ fontSize: 11, color: T.textMut, marginTop: 4 }}>{t("settings.globals.riskHint")}</div>
+      <div style={{ ...TYPE.caption, color: T.textMut, marginTop: 4 }}>{t("settings.globals.riskHint")}</div>
 
       <SectionLabel mt={20}>{t("settings.globals.language")}</SectionLabel>
       <SearchableSelect
@@ -950,7 +893,7 @@ function GlobalsSection() {
         ]}
         searchable={false}
       />
-      <div style={{ fontSize: 11, color: T.textMut, marginTop: 4 }}>{t("settings.globals.languageHint")}</div>
+      <div style={{ ...TYPE.caption, color: T.textMut, marginTop: 4 }}>{t("settings.globals.languageHint")}</div>
 
       <SectionLabel mt={20}>Thème</SectionLabel>
       <SearchableSelect
@@ -963,7 +906,7 @@ function GlobalsSection() {
         ]}
         searchable={false}
       />
-      <div style={{ fontSize: 11, color: T.textMut, marginTop: 4 }}>Le même thème sur tout le site. Système suit ton OS.</div>
+      <div style={{ ...TYPE.caption, color: T.textMut, marginTop: 4 }}>Le même thème sur tout le site. Système suit ton OS.</div>
 
       <SectionLabel mt={20}>Couleurs d'accent</SectionLabel>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
@@ -978,11 +921,11 @@ function GlobalsSection() {
               aria-pressed={active}
               style={{
                 display: "inline-flex", alignItems: "center", gap: 8,
-                padding: "6px 10px", borderRadius: "var(--radius-pill)",
-                border: `1px solid ${active ? T.text : T.border}`,
-                background: active ? T.accentBg : T.white,
-                color: T.text, fontSize:12, fontFamily: "inherit",
-                cursor: "pointer", transition: "border-color 150ms, background 150ms",
+                ...TYPE.label, minHeight: 30, padding: "0 12px", borderRadius: 999, border: "none",
+                background: FIELD_BG,
+                boxShadow: active ? `inset 0 0 0 1.5px ${T.text}` : "none",
+                color: T.text, fontFamily: "inherit",
+                cursor: "pointer", transition: "var(--tr-ui)",
               }}
             >
               <span style={{ display: "inline-flex" }}>
@@ -1008,12 +951,12 @@ function GlobalsSection() {
           onChange={(v) => setAccentColors(accent.primary, v)}
         />
       </div>
-      <div style={{ fontSize: 11, color: T.textMut, marginTop: 6 }}>
+      <div style={{ ...TYPE.caption, color: T.textMut, marginTop: 6 }}>
         Appliqué immédiatement et conservé sur cet appareil.
       </div>
 
-      <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 12, marginTop: 24, paddingTop: 16, borderTop: `1px solid ${T.border}` }}>
-        {savedMsg && <span style={{ fontSize: 12, color: T.green }}>{savedMsg}</span>}
+      <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 12, marginTop: 24, paddingTop: 16, borderTop: `1px solid ${HAIRLINE}` }}>
+        {savedMsg && <span style={{ ...TYPE.label, color: T.green }}>{savedMsg}</span>}
         <PrimaryButton onClick={onSave}>{t("settings.saveChanges")}</PrimaryButton>
       </div>
     </Card>
@@ -1035,12 +978,12 @@ function AccentField({ label, hint, value, onChange }) {
 
   return (
     <label style={{ flex: "1 1 180px", minWidth: 160 }}>
-      <div style={{ fontSize: 12, fontWeight: 500, color: T.text, marginBottom: 6 }}>{label}</div>
+      <div style={{ ...TYPE.label, fontWeight: 500, color: T.text, marginBottom: 6 }}>{label}</div>
       {/* Le champ est un aplat, pas un cadre : la pastille de couleur et le code
           hexadecimal vivent dans la meme pilule. */}
       <div style={{
         display: "flex", alignItems: "center", gap: 8, padding: "5px 8px 5px 6px",
-        border: "none", borderRadius: 999, background: DA_FIELD_BG,
+        border: "none", borderRadius: 999, background: FIELD_BG,
       }}>
         <input
           type="color"
@@ -1061,24 +1004,19 @@ function AccentField({ label, hint, value, onChange }) {
           spellCheck={false}
           style={{
             flex: 1, minWidth: 0, border: "none", outline: "none", background: "none",
-            fontSize: 13, fontFamily: "var(--font-mono)", color: T.text, textTransform: "uppercase",
+            ...TYPE.body, fontFamily: "var(--font-mono)", color: T.text, textTransform: "uppercase",
           }}
         />
       </div>
-      {hint && <div style={{ fontSize: 11, color: T.textMut, marginTop: 4 }}>{hint}</div>}
+      {hint && <div style={{ ...TYPE.caption, color: T.textMut, marginTop: 4 }}>{hint}</div>}
     </label>
   );
 }
 
+/* Le libellé des champs de la DA (`Label`) : la page en avait un à elle,
+   plus gras et plus espacé, qui criait au-dessus de chaque menu. */
 function SectionLabel({ children, mt }) {
-  return (
-    <div style={{
-      fontSize: 10, fontWeight: 600, color: T.textMut, letterSpacing: 0.5,
-      textTransform: "uppercase", marginBottom: 8, marginTop: mt || 0,
-    }}>
-      {children}
-    </div>
-  );
+  return <Label style={{ marginBottom: 6, marginTop: mt || 0 }}>{children}</Label>;
 }
 
 
@@ -1141,11 +1079,10 @@ function DefaultRemindersCard() {
               onClick={() => toggle(v)}
               aria-pressed={on}
               style={{
-                padding: "6px 10px", borderRadius: "var(--radius-pill)",
-                border: `1px solid ${on ? T.text : T.border}`,
-                background: on ? T.accentBg : T.white,
-                color: on ? T.text : T.textSub, fontSize: 12, fontFamily: "inherit",
-                cursor: "pointer", transition: "border-color 150ms, background 150ms",
+                ...TYPE.label, minHeight: 30, padding: "0 12px", borderRadius: 999, border: "none",
+                background: on ? T.text : FIELD_BG,
+                color: on ? T.textInverted : T.textSub, fontFamily: "inherit",
+                cursor: "pointer", transition: "var(--tr-ui)",
               }}
             >
               {reminderLabel(v)}
@@ -1153,7 +1090,7 @@ function DefaultRemindersCard() {
           );
         })}
       </div>
-      <div style={{ fontSize: 11, color: T.textMut, marginTop: 12, lineHeight: 1.6 }}>
+      <div style={{ ...TYPE.caption, color: T.textMut, marginTop: 12, lineHeight: 1.6 }}>
         {mins.length === 0
           ? "Aucun rappel automatique : seuls les évènements où tu as posé un rappel toi-même notifieront."
           : `${mins.length} rappel${mins.length > 1 ? "s" : ""} sur ${MAX_REMINDERS} — la notification arrive tant que tao trade tourne, fenêtre masquée comprise.`}
@@ -1226,18 +1163,18 @@ function HiddenCoursesCard() {
           key={r.id}
           style={{
             display: "flex", alignItems: "center", gap: 12, padding: "10px 0",
-            borderTop: i === 0 ? "none" : `1px solid ${T.border}`,
+            borderTop: i === 0 ? "none" : `1px solid ${HAIRLINE}`,
           }}
         >
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{
-              fontSize: 13, fontWeight: 500, color: T.text,
+              ...TYPE.body, fontWeight: 500, color: T.text,
               overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
             }}>
               {r.summary || "Séance sans titre"}
             </div>
             {!!dateLabel(r.start) && (
-              <div style={{ fontSize: 11, color: T.textMut }}>{dateLabel(r.start)}</div>
+              <div style={{ ...TYPE.caption, color: T.textMut }}>{dateLabel(r.start)}</div>
             )}
           </div>
           <button
@@ -1247,10 +1184,10 @@ function HiddenCoursesCard() {
             style={{
               background: "transparent", border: "none", cursor: "pointer",
               padding: 6, color: T.textSub, display: "inline-flex", alignItems: "center",
-              gap: 6, borderRadius: 6, fontFamily: "inherit", fontSize: 12, flexShrink: 0,
+              gap: 6, borderRadius: 6, fontFamily: "inherit", ...TYPE.label, flexShrink: 0,
               transition: "background 120ms ease, color 120ms ease",
             }}
-            onMouseEnter={(e) => { e.currentTarget.style.background = T.panel; e.currentTarget.style.color = T.text; }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = FIELD_BG; e.currentTarget.style.color = T.text; }}
             onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = T.textSub; }}
           >
             <Eye size={14} strokeWidth={1.75} /> Réafficher
@@ -1258,17 +1195,9 @@ function HiddenCoursesCard() {
         </div>
       ))}
       {rows.length > 1 && (
-        <button
-          type="button"
-          onClick={showAllEvents}
-          style={{
-            ...BTN.sm, marginTop: 12, alignSelf: "flex-start",
-            background: "transparent", border: `1px solid ${T.border}`,
-            fontFamily: "inherit", color: T.textSub, cursor: "pointer",
-          }}
-        >
-          Tout réafficher
-        </button>
+        <div style={{ marginTop: 12 }}>
+          <SecondaryButton onClick={showAllEvents}>Tout réafficher</SecondaryButton>
+        </div>
       )}
     </Card>
   );
@@ -1291,7 +1220,7 @@ function CourseColorsCard() {
       />
       <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 20px" }}>
         {legendKinds.map((kind) => (
-          <span key={kind} style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12, color: T.textSub }}>
+          <span key={kind} style={{ display: "inline-flex", alignItems: "center", gap: 7, ...TYPE.label, color: T.textSub }}>
             <button
               type="button"
               onClick={(e) => {
@@ -1340,9 +1269,9 @@ function CourseColorsCard() {
                 type="button"
                 onClick={() => { setKindColor(open, null); setOpen(null); }}
                 style={{
-                  border: `1px solid ${T.border}`, background: "transparent", cursor: "pointer",
-                  borderRadius: 999, padding: "0 12px", minHeight: 26, fontFamily: "inherit",
-                  fontSize: 12, color: T.textSub,
+                  ...TYPE.label, border: "none", background: FIELD_BG, cursor: "pointer",
+                  borderRadius: 999, padding: "0 12px", minHeight: 28, fontFamily: "inherit",
+                  color: T.textSub,
                 }}
               >
                 Couleur d’origine
@@ -1413,10 +1342,10 @@ function CalendarsSection() {
           style={{ ...DA_FIELD, width: "100%" }}
         />
         {error && (
-          <div style={{ fontSize: 12, color: T.red, marginTop: 10 }}>{error}</div>
+          <div style={{ ...TYPE.label, color: T.red, marginTop: 10 }}>{error}</div>
         )}
         {added !== null && (
-          <div style={{ fontSize: 12, color: T.green, marginTop: 10 }}>
+          <div style={{ ...TYPE.label, color: T.green, marginTop: 10 }}>
             Agenda ajouté — {added} séance{added > 1 ? "s" : ""} lue{added > 1 ? "s" : ""}.
           </div>
         )}
@@ -1437,7 +1366,7 @@ function CalendarsSection() {
               key={f.id}
               style={{
                 display: "flex", alignItems: "center", gap: 12, padding: "12px 0",
-                borderTop: i === 0 ? "none" : `1px solid ${T.border}`,
+                borderTop: i === 0 ? "none" : `1px solid ${HAIRLINE}`,
               }}
             >
               <button
@@ -1461,7 +1390,7 @@ function CalendarsSection() {
                     color: f.enabled ? T.text : T.textMut,
                   }}
                 />
-                <div style={{ fontSize: 11, color: T.textMut, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <div style={{ ...TYPE.caption, color: T.textMut, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {f.url}
                 </div>
               </div>
@@ -1484,7 +1413,7 @@ function CalendarsSection() {
                 style={{
                   display: "flex", alignItems: "center", gap: 12, width: "100%",
                   padding: "12px 0", border: "none", background: "transparent",
-                  borderTop: i === 0 ? "none" : `1px solid ${T.border}`,
+                  borderTop: i === 0 ? "none" : `1px solid ${HAIRLINE}`,
                   cursor: "pointer", textAlign: "left", fontFamily: "inherit",
                 }}
               >
@@ -1494,14 +1423,14 @@ function CalendarsSection() {
                   border: `1.5px solid ${c.color || T.textMut}`,
                 }} />
                 <span style={{
-                  flex: 1, minWidth: 0, fontSize: 13, fontWeight: 500,
+                  flex: 1, minWidth: 0, ...TYPE.body, fontWeight: 500,
                   color: visible ? T.text : T.textMut,
                   overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
                 }}>
                   {c.title}
                 </span>
                 {c.readOnly && (
-                  <span style={{ fontSize: 11, color: T.textMut, flexShrink: 0 }}>lecture seule</span>
+                  <span style={{ ...TYPE.caption, color: T.textMut, flexShrink: 0 }}>lecture seule</span>
                 )}
               </button>
             );
@@ -1517,7 +1446,7 @@ function CalendarsSection() {
         <Card>
           <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
             <AlertTriangle size={16} strokeWidth={1.75} color={T.amber} style={{ flexShrink: 0, marginTop: 1 }} />
-            <p style={{ fontSize: 12, color: T.textSub, margin: 0, lineHeight: 1.6 }}>
+            <p style={{ ...TYPE.label, color: T.textSub, margin: 0, lineHeight: 1.6 }}>
               Aucun agenda pour le moment. Ajoute un lien iCal ci-dessus, ou connecte
               ton compte Google depuis la page Agenda pour retrouver tes agendas.
             </p>
@@ -1602,26 +1531,26 @@ function ImportHistorySection() {
   return (
     <Card>
       <CardHeader title={t("settings.import.cardTitle")} subtitle={t("settings.import.cardSub")} />
-      <div style={{ height: 1, background: T.border, margin: "0 -20px 0" }} />
+      <div style={{ height: 1, background: HAIRLINE, margin: "0 -20px 0" }} />
 
       {loading ? (
         <div aria-busy="true" style={{ padding: "8px 0" }}><SkeletonList rows={3} avatar={false} /></div>
       ) : history.length === 0 ? (
-        <div style={{ padding: "32px 0", textAlign: "center", color: T.textMut, fontSize: 13 }}>{t("settings.import.empty")}</div>
+        <div style={{ padding: "32px 0", textAlign: "center", color: T.textMut, ...TYPE.body }}>{t("settings.import.empty")}</div>
       ) : (
         history.map((h, i) => (
           <div key={h.id} style={{
             display: "flex", alignItems: "center", gap: 14, padding: "14px 0",
-            borderBottom: i < history.length - 1 ? `1px solid ${T.border}` : "none",
+            borderBottom: i < history.length - 1 ? `1px solid ${HAIRLINE}` : "none",
           }}>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-                <span style={{ fontSize: 13, fontWeight: 600, color: T.text }}>{h.name}</span>
-                <span style={{ display: "inline-flex", alignItems: "center", padding: "2px 8px", borderRadius: 999, background: T.greenBg, border: `1px solid ${T.greenBd}`, color: T.green, fontSize: 10, fontWeight: 500 }}>
+                <span style={{ ...TYPE.callout, color: T.text }}>{h.name}</span>
+                <span style={{ ...TYPE.caption2, display: "inline-flex", alignItems: "center", padding: "2px 8px", borderRadius: 999, background: T.greenBg, color: T.green }}>
                   {t("settings.import.success")}
                 </span>
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 11, color: T.textMut, marginTop: 4 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, ...TYPE.caption, color: T.textMut, marginTop: 4 }}>
                 <span>{h.account}</span>
                 <span>·</span>
                 <span>{h.broker || "—"}</span>
@@ -1654,8 +1583,7 @@ function DataExportSection() {
 
   /* Ce que l'import sait remettre. Plus étroit que l'export : ces lignes
      gardent leur id, et réimportées dans un AUTRE compte alors que l'original
-     existe encore, elles heurteraient la clé primaire. Pour déménager, c'est
-     la Fusion de comptes qui sert. */
+     existe encore, elles heurteraient la clé primaire. */
   const TABLES = [
     "trading_accounts",
     "apex_trades",
@@ -1791,22 +1719,17 @@ function DataExportSection() {
   return (
     <Card>
       <CardHeader title={t("settings.data.cardTitle")} subtitle={t("settings.data.cardSub")} />
-      <div style={{ height: 1, background: T.border, margin: "0 -20px 0" }} />
+      <div style={{ height: 1, background: HAIRLINE, margin: "0 -20px 0" }} />
 
       {/* Export */}
       <div style={{
         display: "flex", alignItems: "center", gap: 14, padding: "16px 0",
-        borderBottom: `1px solid ${T.border}`,
+        borderBottom: `1px solid ${HAIRLINE}`,
       }}>
-        <div style={{
-          width: 36, height: 36, borderRadius: 10, background: T.panel,
-          display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
-        }}>
-          <Download size={16} strokeWidth={1.75} color={T.text} />
-        </div>
+        <RowIcon Icon={Download} />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: T.text }}>{t("settings.data.exportTitle")}</div>
-          <div style={{ fontSize: 12, color: T.textMut, marginTop: 2 }}>{t("settings.data.exportDesc")}</div>
+          <div style={{ ...TYPE.callout, color: T.text }}>{t("settings.data.exportTitle")}</div>
+          <div style={{ ...TYPE.label, color: T.textMut, marginTop: 2 }}>{t("settings.data.exportDesc")}</div>
         </div>
         <PrimaryButton onClick={handleExport} disabled={exporting} icon={Download}>
           {exporting ? t("settings.data.exporting") : t("settings.data.exportBtn")}
@@ -1817,15 +1740,10 @@ function DataExportSection() {
       <div style={{
         display: "flex", alignItems: "center", gap: 14, padding: "16px 0",
       }}>
-        <div style={{
-          width: 36, height: 36, borderRadius: 10, background: T.panel,
-          display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
-        }}>
-          <Upload size={16} strokeWidth={1.75} color={T.text} />
-        </div>
+        <RowIcon Icon={Upload} />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: T.text }}>{t("settings.data.importTitle")}</div>
-          <div style={{ fontSize: 12, color: T.textMut, marginTop: 2 }}>{t("settings.data.importDesc")}</div>
+          <div style={{ ...TYPE.callout, color: T.text }}>{t("settings.data.importTitle")}</div>
+          <div style={{ ...TYPE.label, color: T.textMut, marginTop: 2 }}>{t("settings.data.importDesc")}</div>
         </div>
         <input
           ref={fileInputRef}
@@ -1844,10 +1762,9 @@ function DataExportSection() {
 
       {msg.text && (
         <div style={{
-          marginTop: 4, padding: "10px 12px", borderRadius: "var(--radius-card)", fontSize: 12, fontWeight: 500,
+          ...TYPE.label, marginTop: 4, padding: "10px 14px", borderRadius: 12,
           background: msg.kind === "error" ? T.redBg : T.greenBg,
           color: msg.kind === "error" ? T.red : T.green,
-          border: `1px solid ${msg.kind === "error" ? T.redBd : T.greenBd}`,
         }}>
           {msg.text}
         </div>
@@ -1856,190 +1773,11 @@ function DataExportSection() {
   );
 }
 
-/* =================== FUSION DE COMPTES =================== */
-
-/* Ce que le récapitulatif nomme. Les tables de liaison (tags, stratégies par
-   trade, suivi de discipline) suivent leurs trades : les compter à part
-   noierait les deux chiffres qui comptent. */
-const MERGE_SUMMARY = [
-  ["trading_accounts", "compte(s) de trading"],
-  ["apex_trades", "trade(s)"],
-  ["prop_firms", "firme(s)"],
-  ["strategies", "stratégie(s)"],
-  ["daily_session_notes", "note(s) de session"],
-  ["bank_connections", "banque(s) liée(s)"],
-  ["bank_transactions", "opération(s) bancaire(s)"],
-  ["drive_projects", "projet(s) Drive"],
-  ["ai_conversations", "conversation(s) IA"],
-  // Une ligne par module (habitudes, objectifs, agenda, sport…).
-  ["user_productivity", "module(s) perso"],
-];
-
-const MERGE_SCOPES = [
-  { id: "trading", label: "Trading seulement" },
-  { id: "all", label: "Tout" },
-];
-
-/* La source n'est jamais celle où l'on est connecté : il faudrait sinon se
-   déconnecter pour prouver l'autre compte, et perdre la cible au passage. Le
-   code fait le trajet entre les deux sessions. */
-async function callMergeApi(supabase, body) {
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session?.access_token) throw new Error("Non connecté.");
-  const res = await fetch("/api/user/merge-trading", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
-    body: JSON.stringify(body),
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.error || `Erreur ${res.status}`);
-  return json;
-}
-
-function MergeAccountsSection() {
-  useLang();
-  const supabase = createClient();
-  const [code, setCode] = useState("");
-  const [scope, setScope] = useState("trading");
-  const [merging, setMerging] = useState(false);
-  const [msg, setMsg] = useState({ kind: "idle", text: "" });
-  const [issued, setIssued] = useState(null);
-  const [issuing, setIssuing] = useState(false);
-  const [copied, setCopied] = useState(false);
-
-  const handleMerge = async () => {
-    if (!code.trim()) return;
-    const ok = window.confirm(scope === "all"
-      ? "TOUTES les données de l'autre compte vont être déplacées ici : trading, banques liées, habitudes, objectifs, agenda, sport, patrimoine, Drive, IA…\n\nL'autre compte ne gardera que son identité (nom, connexion). Continuer ?"
-      : "Tout le trading de l'autre compte (comptes, trades, firmes, stratégies, discipline, notes de session) va être déplacé ici.\n\nL'autre compte garde le reste (agenda, sport, patrimoine…) mais n'aura plus ces données. Continuer ?"
-    );
-    if (!ok) return;
-    setMerging(true);
-    setMsg({ kind: "idle", text: "" });
-    try {
-      const { moved, sourceEmail } = await callMergeApi(supabase, { code: code.trim(), scope });
-      const parts = MERGE_SUMMARY
-        .filter(([table]) => moved?.[table] > 0)
-        .map(([table, label]) => `${moved[table]} ${label}`);
-      const from = sourceEmail ? ` depuis ${sourceEmail}` : "";
-      setMsg({
-        kind: "success",
-        text: parts.length
-          ? `Fusion terminée${from} : ${parts.join(", ")}.${scope === "all" ? " Recharge l'app pour tout voir." : ""}`
-          : `Rien à rapatrier${from} : l'autre compte était vide.`,
-      });
-      setCode("");
-      // Sans ça les pages reliraient l'ancien cache local.
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) await refreshTradesCache(user.id);
-      notifyAccountsChanged();
-    } catch (e) {
-      setMsg({ kind: "error", text: e?.message || "La fusion a échoué." });
-    } finally {
-      setMerging(false);
-    }
-  };
-
-  const handleIssue = async () => {
-    setIssuing(true);
-    setCopied(false);
-    try {
-      setIssued(await callMergeApi(supabase, { action: "code" }));
-    } catch (e) {
-      setIssued(null);
-      setMsg({ kind: "error", text: e?.message || "Impossible de générer le code." });
-    } finally {
-      setIssuing(false);
-    }
-  };
-
-  const handleCopy = async () => {
-    if (!issued?.code) return;
-    try { await navigator.clipboard.writeText(issued.code); setCopied(true); } catch {}
-  };
-
-  const expiresAt = issued?.expiresAt
-    ? new Date(issued.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-    : null;
-
-  return (
-    <>
-      <Card>
-        <CardHeader
-          title="Rapatrier les données d'un autre compte"
-          subtitle={scope === "all"
-            ? "Tout vient ici : trading, banques liées, habitudes, objectifs, agenda, sport, patrimoine, Drive, IA. L'autre compte n'en garde que son identité."
-            : "Comptes, trades, firmes, stratégies, discipline et notes de session viennent ici. Le reste de l'autre compte n'est pas touché."}
-        />
-        <div style={{ marginBottom: 16 }}>
-          <PeriodPills value={scope} onChange={setScope} options={MERGE_SCOPES} rail />
-        </div>
-        <ol style={{ margin: "0 0 16px", paddingLeft: 18, fontSize: 13, color: T.textSub, lineHeight: 1.6 }}>
-          <li>Connecte-toi à l’autre compte, ouvre Paramètres → Fusion de comptes et génère un code.</li>
-          <li>Reviens sur ce compte-ci et colle le code ci-dessous.</li>
-        </ol>
-        <SectionLabel><label htmlFor="tao-merge-code">Code de transfert</label></SectionLabel>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <input
-            id="tao-merge-code"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            placeholder="tao-…"
-            autoComplete="off"
-            spellCheck={false}
-            style={{ ...inputStyle(), flex: "1 1 240px", minWidth: 0, fontFamily: "var(--font-mono, monospace)" }}
-          />
-          <PrimaryButton icon={IconMerge} onClick={handleMerge} disabled={merging || !code.trim()}>
-            {merging ? "Fusion…" : "Fusionner"}
-          </PrimaryButton>
-        </div>
-
-        {msg.text && (
-          <div style={{
-            marginTop: 12, padding: "10px 12px", borderRadius: "var(--radius-card)", fontSize: 12, fontWeight: 500,
-            background: msg.kind === "error" ? T.redBg : T.greenBg,
-            color: msg.kind === "error" ? T.red : T.green,
-            border: `1px solid ${msg.kind === "error" ? T.redBd : T.greenBd}`,
-          }}>
-            {msg.text}
-          </div>
-        )}
-      </Card>
-
-      <Card>
-        <CardHeader
-          title="Envoyer les données de ce compte ailleurs"
-          subtitle="Génère un code ici, colle-le dans le compte qui doit tout recevoir. Valable 15 minutes."
-        />
-        {issued?.code ? (
-          <>
-            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              <code style={{
-                flex: "1 1 240px", minWidth: 0, padding: "8px 12px", borderRadius: "var(--radius-card)",
-                background: T.panel, color: T.text, fontSize: 12, wordBreak: "break-all",
-              }}>
-                {issued.code}
-              </code>
-              <SecondaryButton icon={IconCopy} onClick={handleCopy}>{copied ? "Copié" : "Copier"}</SecondaryButton>
-            </div>
-            <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 10, fontSize: 12, color: T.amber }}>
-              <AlertTriangle size={14} strokeWidth={1.75} />
-              Expire à {expiresAt}. Quiconque a ce code peut prendre ton trading : ne le partage pas.
-            </div>
-          </>
-        ) : (
-          <SecondaryButton onClick={handleIssue}>{issuing ? "Génération…" : "Générer un code"}</SecondaryButton>
-        )}
-      </Card>
-    </>
-  );
-}
-
 /* =================== HELPERS =================== */
 function FooterHelp() {
   useLang();
   return (
-    <div style={{ paddingTop: 8, paddingBottom: 16, fontSize: 12, color: T.textMut }}>
+    <div style={{ paddingTop: 8, paddingBottom: 16, ...TYPE.label, color: T.textMut }}>
       {t("settings.helpFull")} <a href="mailto:support@taotrade.com" style={{ color: T.text, fontWeight: 500, textDecoration: "underline" }}>{t("settings.helpContact")}</a>
     </div>
   );
@@ -2089,45 +1827,27 @@ function AlertsSection() {
     setTimeout(() => setTesting(false), 1200);
   };
 
+  /* Une carte comme les autres sections : l'en-tête posé à nu sur le fond et
+     l'encadré à contour qui suivait étaient les seuls de la page. */
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+    <Card>
       <CardHeader title={t("settings.alerts.cardTitle")} subtitle={t("settings.alerts.cardSub")} />
-
-      {/* Permission */}
-      <div style={{
-        background: T.bg, border: `1px solid ${T.border}`, borderRadius: "var(--radius-card)",
-        padding: 16, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap",
-      }}>
+      <div style={{ height: 1, background: HAIRLINE, margin: "0 -20px 0" }} />
+      <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "16px 0 0", flexWrap: "wrap" }}>
+        <RowIcon Icon={IconBell} />
         <div style={{ flex: 1, minWidth: 200 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: T.text }}>{t("settings.alerts.notifTitle")}</div>
-          <div style={{ fontSize: 12, color: T.textSub, marginTop: 2 }}>
+          <div style={{ ...TYPE.callout, color: T.text }}>{t("settings.alerts.notifTitle")}</div>
+          <div style={{ ...TYPE.label, fontWeight: 400, color: T.textSub, marginTop: 2 }}>
             {t("settings.alerts.statusLabel")} {permission === "granted" ? t("settings.alerts.statusGranted") : permission === "denied" ? t("settings.alerts.statusDenied") : t("settings.alerts.statusDefault")}
           </div>
         </div>
         {permission !== "granted" && permission !== "denied" && (
-          <button onClick={requestPermission} style={primaryBtn()}>{t("settings.alerts.activate")}</button>
+          <PrimaryButton onClick={requestPermission}>{t("settings.alerts.activate")}</PrimaryButton>
         )}
-        <button onClick={fireTest} disabled={testing} style={secondaryBtn(testing)}>
+        <SecondaryButton onClick={fireTest} disabled={testing}>
           {testing ? t("settings.alerts.tested") : t("settings.alerts.test")}
-        </button>
+        </SecondaryButton>
       </div>
-    </div>
+    </Card>
   );
-}
-
-function primaryBtn() {
-  return {
-    padding: "8px 16px", minHeight: 34, borderRadius: 999, border: `1px solid ${T.text}`,
-    background: T.text, color: T.white,
-    fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit",
-  };
-}
-// Secondaire = fond T.white, bordure T.border (comme SecondaryButton).
-function secondaryBtn(disabled) {
-  return {
-    padding: "8px 16px", minHeight: 34, borderRadius: 999, border: `1px solid ${T.border}`,
-    background: T.white, color: T.text,
-    fontSize: 12, fontWeight: 500, cursor: disabled ? "default" : "pointer",
-    opacity: disabled ? 0.7 : 1, fontFamily: "inherit",
-  };
 }

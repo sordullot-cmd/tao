@@ -5,6 +5,7 @@ import { parseCSV, calculateStats } from "@/lib/csvParsers";
 import { createClient } from "@/lib/supabase/client";
 import { getLocalDateString } from "@/lib/dateUtils";
 import { useAuth } from "@/lib/auth/supabaseAuthProvider";
+import { isDemoMode, DEMO_ACCOUNTS } from "@/lib/devDemo";
 import { useTrades } from "@/lib/hooks/useTradeData";
 import { useStrategies, useUserPreferences } from "@/lib/hooks/useUserData";
 import { useCloudState } from "@/lib/hooks/useCloudState";
@@ -348,6 +349,12 @@ export default function App() {
   // Charger les comptes au démarrage
   useEffect(() => {
     const loadAccounts = async () => {
+      // Démo locale (lib/devDemo.ts) : les comptes vont avec les trades inventés.
+      if (isDemoMode()) {
+        setAccounts(DEMO_ACCOUNTS);
+        setAccountsLoading(false);
+        return;
+      }
       try {
         const supabase = createClient();
         const userId = user?.id;

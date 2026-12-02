@@ -11,6 +11,7 @@ import {
 import { clearBankAccountsCache, primeBankAccounts } from "@/lib/bank/useBankAccounts";
 import { clearBankTransactionsCache } from "@/lib/bank/useBankTransactions";
 import type { Session, User } from "@supabase/supabase-js";
+import { isDemoMode, DEMO_USER } from "@/lib/devDemo";
 
 interface AuthContextType {
   user: User | null;
@@ -39,6 +40,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Initialize auth state — l'effect ne se ré-exécute qu'au montage.
   useEffect(() => {
+    /* Mode démo local (lib/devDemo.ts) : un utilisateur fictif, et surtout
+       aucun appel à Supabase — la session réelle éventuellement présente dans
+       le storage ne doit pas se mêler aux données inventées. */
+    if (isDemoMode()) {
+      setUser(DEMO_USER);
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     const getSession = async () => {
       try {
