@@ -9,9 +9,12 @@
  * succès — l'appelant garde son état « en cours » jusqu'au départ de la page.
  */
 
+import { isDemoMode } from "@/lib/devDemo";
 import { t } from "@/lib/i18n";
 
 export async function startBankConnection(institutionId: string): Promise<void> {
+  // Démo : aucune banque derrière, et la redirection ferait quitter l'app.
+  if (isDemoMode()) throw new Error(t("patrimoine.bank.connectFailed"));
   const resp = await fetch("/api/bank/connect", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

@@ -360,6 +360,8 @@ const FR: Dict = {
   "trades.sort.date_asc": "Plus anciens",
   "trades.sort.pnl_desc": "Meilleur P&L",
   "trades.sort.pnl_asc": "Pire P&L",
+  "trades.sort.rating_desc": "Meilleure note",
+  "trades.sort.rating_asc": "Moins bonne note",
   "trades.colAsset": "Actif",
   "trades.colSide": "Sens",
   "trades.filterSymbols": "Rechercher des symbols",
@@ -468,6 +470,7 @@ const FR: Dict = {
   "tag.followed": "Plan suivi",
   "tag.boredom": "Trade ennui",
   "tag.earlyexit": "Sortie anticipée",
+  "tag.earlyentry": "Entrée trop tôt",
   // Error tags
   "errtag.poorentry": "Mauvaise entrée",
   "errtag.poorexit": "Mauvaise sortie",
@@ -2133,6 +2136,8 @@ const EN: Dict = {
   "trades.sort.date_asc": "Oldest",
   "trades.sort.pnl_desc": "Best P&L",
   "trades.sort.pnl_asc": "Worst P&L",
+  "trades.sort.rating_desc": "Best grade",
+  "trades.sort.rating_asc": "Worst grade",
   "trades.colAsset": "Asset",
   "trades.colSide": "Side",
   "trades.filterSymbols": "Search symbols",
@@ -2240,6 +2245,7 @@ const EN: Dict = {
   "tag.followed": "Plan followed",
   "tag.boredom": "Bored trade",
   "tag.earlyexit": "Early exit",
+  "tag.earlyentry": "Entered too early",
   // Error tags
   "errtag.poorentry": "Poor entry",
   "errtag.poorexit": "Poor exit",

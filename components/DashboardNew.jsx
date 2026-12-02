@@ -5,7 +5,7 @@ import { parseCSV, calculateStats } from "@/lib/csvParsers";
 import { createClient } from "@/lib/supabase/client";
 import { getLocalDateString } from "@/lib/dateUtils";
 import { useAuth } from "@/lib/auth/supabaseAuthProvider";
-import { isDemoMode, DEMO_ACCOUNTS } from "@/lib/devDemo";
+import { isDemoMode, exitDemo, DEMO_ACCOUNTS } from "@/lib/devDemo";
 import { useTrades } from "@/lib/hooks/useTradeData";
 import { useStrategies, useUserPreferences } from "@/lib/hooks/useUserData";
 import { useCloudState } from "@/lib/hooks/useCloudState";
@@ -402,6 +402,12 @@ export default function App() {
 
   // Fonction pour se déconnecter
   const handleLogout = async () => {
+    // Compte démo : on en sort sans toucher à la vraie session ni au storage.
+    if (isDemoMode()) {
+      exitDemo();
+      window.location.href = '/login';
+      return;
+    }
     try {
       const supabase = createClient();
       await supabase.auth.signOut();

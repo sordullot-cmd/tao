@@ -43,6 +43,7 @@ import {
 } from "@/lib/tradeAnalysis";
 import { useAuth } from "@/lib/auth/supabaseAuthProvider";
 import { createClient } from "@/lib/supabase/client";
+import { isDemoMode } from "@/lib/devDemo";
 import { useTradeNotes } from "@/lib/hooks/useTradeNotes";
 import { useTradeScreenshots } from "@/lib/hooks/useTradeScreenshots";
 import { useCloudState } from "@/lib/hooks/useCloudState";
@@ -55,6 +56,7 @@ import { Modal as DAModal, PillButton as DAPillButton, PreviewLine, PreviewRule 
 import TradesFilterBar from "@/components/ui/TradesFilterBar";
 import { TYPE } from "@/lib/ui/type";
 import { EMPTY_FILTERS, filterTrades } from "@/lib/tradeFilters";
+import { clearTradesIntent, peekTradesIntent } from "@/lib/tradesIntent";
 
 /* Tailles de page proposées sous le tableau. Le choix est mémorisé en local
    (clé tao_trades_page_size). */
@@ -217,6 +219,7 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
     { id: "symbol",   label: "Symbole" },
     { id: "strategy", label: "Stratégie" },
     { id: "pnl",      label: "P&L" },
+    { id: "rating",   label: "Note" },
     { id: "side",     label: "Sens" },
     { id: "lots",     label: "Lots" },
   ];
@@ -224,7 +227,19 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
   const [sortDir, setSortDir] = useCloudState("tao_trades_sort_dir", "trades_sort_dir", "desc");
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   // Filtres de la barre au-dessus du tableau (cf. components/ui/TradesFilterBar).
-  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  /* Arrivée depuis la fiche d'un compte (cf. lib/tradesIntent) : la page
+     s'ouvre filtrée sur ce compte. Seulement si le compte a des trades ici —
+     un compte archivé n'est pas dans la liste, et un filtre posé dessus
+     afficherait un tableau vide sans dire pourquoi. Les modes embarqués ne
+     consomment rien : ils ne sont pas « la » page Trades. */
+  const [intent] = useState(() => {
+    if (embedded || panelOnly) return null;
+    const it = peekTradesIntent();
+    if (!it?.account || !(trades || []).some(tr => tr.account_id === it.account)) return null;
+    return it;
+  });
+  const [filters, setFilters] = useState(() => (intent ? { ...EMPTY_FILTERS, account: intent.account } : EMPTY_FILTERS));
+  React.useEffect(() => { if (!embedded && !panelOnly) clearTradesIntent(); }, [embedded, panelOnly]);
   // Mode embarqué (journal) : "voir plus" pour dépasser la limite maxRows.
   const [embeddedShowAll, setEmbeddedShowAll] = useState(false);
   const [dragColId, setDragColId] = useState(null);
@@ -477,6 +492,17 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
       volSum: children.reduce((s, x) => s + (volOf(x) || 0), 0),
     }));
 
+  /* Un trade cliqué sur la fiche du compte s'ouvre dans son panneau, sous la
+     forme qu'a sa ligne dans le tableau — avec ses exécutions (`_children`)
+     s'il en a plusieurs, pour que le recap se propage à toutes. */
+  React.useEffect(() => {
+    if (!intent?.tradeId) return;
+    const group = buildGroups((trades || []).filter(tr => tr.account_id === intent.account))
+      .find(g => g.children.some(c => c.id === intent.tradeId));
+    if (group) setSelectedTrade(group.children.length > 1 ? { ...group.parent, _children: group.children } : group.parent);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- une seule fois, à l'arrivée
+  }, []);
+
   // Propage une opération à tous les trades enfants d'un groupe (si applicable)
   const childrenOf = (selected) => Array.isArray(selected?._children) && selected._children.length > 1
     ? selected._children
@@ -688,7 +714,8 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
   // Charger les assignments trade↔strategy depuis Supabase (source de vérité).
   // Refetch sur focus pour synchroniser entre navigateurs.
   React.useEffect(() => {
-    if (!user?.id) return;
+    // Démo : sans session, la table répond vide et effaçait les liens des seeds.
+    if (!user?.id || isDemoMode()) return;
     const supabase = createClient();
     let cancelled = false;
 
@@ -728,7 +755,7 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
       try { localStorage.setItem("tao_trade_strategies", JSON.stringify(tradeStrategies)); } catch {}
     }
 
-    if (!user?.id) return;
+    if (!user?.id || isDemoMode()) return;
     const snapshot = JSON.stringify(tradeStrategies);
     if (snapshot === lastSyncedRef.current) return;
 
@@ -876,6 +903,17 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
      Le regroupement des exécutions et le tri vivaient dans le JSX ; ils sont
      hissés ici pour que la barre de pagination (rendue sous le tableau)
      connaisse le nombre total de lignes. */
+  /* Rang de la note d'une ligne : F = 0 … A = 4, `null` sans note. La note
+     se pose sur toutes les exécutions d'un groupe, mais un ancien recap n'en
+     a parfois noté qu'une : la première note trouvée fait foi. */
+  const gradeRank = (g) => {
+    for (const c of g.children) {
+      const i = GRADES.indexOf(tradeRatings[c.id]);
+      if (i >= 0) return i;
+    }
+    return null;
+  };
+
   const sortedGroups = React.useMemo(() => {
     const groups = buildGroups(filteredTrades, 60);
     const sortVal = (g) => {
@@ -886,6 +924,7 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
         case "pnl":      return g.netSum != null ? g.netSum : netPnlOf(p);
         case "side":     return String(p.direction || "").toUpperCase();
         case "lots":     return g.qtySum != null && g.qtySum > 0 ? g.qtySum : (qtyOf(p) || 0);
+        case "rating":   return gradeRank(g);
         case "date":
         default: {
           const d = String(p.date || "").slice(0, 10);
@@ -897,6 +936,12 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
     const sortMul = sortDir === "asc" ? 1 : -1;
     groups.sort((a, b) => {
       const va = sortVal(a), vb = sortVal(b);
+      /* Un trade sans note n'est ni le meilleur ni le pire : il passe en fin
+         de liste dans les deux sens, sinon « Moins bonne note » ouvrirait
+         sur tous les trades jamais notés au lieu des F. */
+      if (va === null || vb === null) {
+        if (va !== vb) return va === null ? 1 : -1;
+      }
       let cmp;
       if (typeof va === "number" && typeof vb === "number") cmp = va - vb;
       else cmp = String(va).localeCompare(String(vb), "fr", { numeric: true });
@@ -908,7 +953,7 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
     });
     return groups;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filteredTrades, sortBy, sortDir, tradeStrategies]);
+  }, [filteredTrades, sortBy, sortDir, tradeStrategies, tradeRatings]);
 
   /* ─── Pagination ───────────────────────────────────────────────────────
      On pagine les GROUPES, pas les lignes aplaties : déplier un lot
@@ -1589,7 +1634,7 @@ export default function TradesPage({ trades = [], strategies = [], accounts = []
             onChange={setFilters}
             accountOptions={accountOptions}
             strategyOptions={strategyOptions}
-            sort={`${sortBy === "pnl" ? "pnl" : "date"}:${sortDir === "asc" ? "asc" : "desc"}`}
+            sort={`${sortBy === "pnl" || sortBy === "rating" ? sortBy : "date"}:${sortDir === "asc" ? "asc" : "desc"}`}
             onSort={(id) => { const [by, dir] = id.split(":"); setSortBy(by); setSortDir(dir); }}
             onImport={onImportClick}
           />

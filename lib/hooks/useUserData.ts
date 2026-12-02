@@ -1,6 +1,14 @@
 import { useAuth } from "@/lib/auth/supabaseAuthProvider";
 import { createClient } from "@/lib/supabase/client";
+import { isDemoMode, demoKey } from "@/lib/devDemo";
+import { DEMO_STRATEGY_PREFIX } from "@/lib/demo/seeds/trading";
 import { useState, useEffect, useCallback } from "react";
+
+/* En démo, le cache vit sous `demo:tao_strategies` (posé par les seeds) et
+   rien ne part vers la table : l'utilisateur démo n'a pas de session, la RLS
+   refuserait tout. Lu à chaque appel — le mode peut changer sans rechargement
+   du module (entrée/sortie de la démo). */
+const strategiesCacheKey = () => demoKey("tao_strategies");
 
 /**
  * Hook pour gérer les stratégies liées au compte utilisateur
@@ -18,8 +26,15 @@ export function useStrategies() {
     try {
       // ✅ Vérifier qu'on est en client-side
       if (typeof window !== "undefined" && typeof localStorage !== "undefined") {
-        const stored = localStorage.getItem("tao_strategies");
-        const cachedStrategies = stored ? JSON.parse(stored) : [];
+        const stored = localStorage.getItem(strategiesCacheKey());
+        const parsed = stored ? JSON.parse(stored) : [];
+        /* Hors démo, on écarte les stratégies démo : des pages recopient la
+           liste dans `tao_strategies` sans passer par ce hook, et la fusion
+           avec Supabase plus bas les garderait sinon pour toujours dans le
+           vrai compte. */
+        const cachedStrategies = isDemoMode() || !Array.isArray(parsed)
+          ? parsed
+          : parsed.filter((s: { id?: unknown }) => !String(s?.id ?? "").startsWith(DEMO_STRATEGY_PREFIX));
         setStrategies(cachedStrategies);
         console.log("⚡ Stratégies chargées depuis localStorage:", cachedStrategies.length);
       }
@@ -30,8 +45,8 @@ export function useStrategies() {
       setLoading(false);
     }
 
-    // ✅ Si pas d'utilisateur, arrêter ici
-    if (!user?.id) {
+    // ✅ Si pas d'utilisateur (ou compte démo), arrêter ici
+    if (!user?.id || isDemoMode()) {
       console.log("⏸️  No user, skipping Supabase sync");
       return;
     }
@@ -112,8 +127,8 @@ export function useStrategies() {
 
         console.log("➕ Adding strategy with data:", JSON.stringify(newStrategy, null, 2));
 
-        // Essayer Supabase d'abord
-        try {
+        // Essayer Supabase d'abord (jamais en démo : on tombe sur le cache local)
+        if (!isDemoMode()) try {
           const { data, error: err } = await supabase
             .from("strategies")
             .insert([newStrategy])
@@ -151,7 +166,7 @@ export function useStrategies() {
         console.log("💾 Sauvegarde stratégie dans localStorage");
         const updated = [...strategies, newStrategy];
         setStrategies(updated);
-        localStorage.setItem("tao_strategies", JSON.stringify(updated));
+        localStorage.setItem(strategiesCacheKey(), JSON.stringify(updated));
         console.log("✅ Strategy saved to localStorage:", newStrategy);
         return newStrategy;
       } catch (err) {
@@ -173,8 +188,8 @@ export function useStrategies() {
       if (!user?.id) return;
 
       try {
-        // Essayer Supabase d'abord
-        try {
+        // Essayer Supabase d'abord (jamais en démo)
+        if (!isDemoMode()) try {
           const { data, error: err } = await supabase
             .from("strategies")
             .update({ ...updates, updated_at: new Date().toISOString() })
@@ -202,7 +217,7 @@ export function useStrategies() {
           s.id === id ? { ...s, ...updates, updated_at: new Date().toISOString() } : s
         );
         setStrategies(updated);
-        localStorage.setItem("tao_strategies", JSON.stringify(updated));
+        localStorage.setItem(strategiesCacheKey(), JSON.stringify(updated));
         return updated.find((s) => s.id === id);
       } catch (err) {
         console.error("❌ Erreur mise à jour stratégie:", err);
@@ -218,8 +233,8 @@ export function useStrategies() {
       if (!user?.id) return;
 
       try {
-        // Essayer Supabase d'abord
-        try {
+        // Essayer Supabase d'abord (jamais en démo)
+        if (!isDemoMode()) try {
           const { error: err } = await supabase
             .from("strategies")
             .delete()
@@ -239,7 +254,7 @@ export function useStrategies() {
         console.log("🗑️ Suppression stratégie depuis localStorage");
         const updated = strategies.filter((s) => s.id !== id);
         setStrategies(updated);
-        localStorage.setItem("tao_strategies", JSON.stringify(updated));
+        localStorage.setItem(strategiesCacheKey(), JSON.stringify(updated));
       } catch (err) {
         console.error("❌ Erreur suppression stratégie:", err);
         throw err;

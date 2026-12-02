@@ -2,6 +2,8 @@ import { useAuth } from "@/lib/auth/supabaseAuthProvider";
 import { createClient } from "@/lib/supabase/client";
 import { getErrorMessage } from "@/lib/utils/errorUtils";
 import { useState, useEffect, useCallback } from "react";
+import { isDemoMode, demoKey } from "@/lib/devDemo";
+import { DEMO_CUSTOM_RULES_KEY } from "@/lib/demo/seeds/trading";
 
 interface CustomRule {
   id: string;
@@ -10,6 +12,22 @@ interface CustomRule {
   text: string;
   time?: string;
   amount?: string;
+}
+
+/* Démo : la table n'a pas de version locale, alors les règles vivent dans
+   une clé à part (`demo:tao_custom_discipline_rules`, posée par les seeds).
+   Hors démo, cette clé n'est jamais lue. */
+function readDemoRules(): CustomRule[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(demoKey(DEMO_CUSTOM_RULES_KEY)) || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeDemoRules(rules: CustomRule[]) {
+  try { localStorage.setItem(demoKey(DEMO_CUSTOM_RULES_KEY), JSON.stringify(rules)); } catch {}
 }
 
 /**
@@ -24,6 +42,11 @@ export function useCustomDisciplineRules() {
 
   // Charger les règles depuis Supabase
   useEffect(() => {
+    if (isDemoMode()) {
+      setCustomRules(readDemoRules());
+      setLoading(false);
+      return;
+    }
     if (!user?.id) {
       setLoading(false);
       return;
@@ -83,6 +106,15 @@ export function useCustomDisciplineRules() {
   // Ajouter une nouvelle règle
   const addRule = useCallback(
     async (type: "texte" | "horaire" | "argent", text: string, time?: string, amount?: string) => {
+      if (isDemoMode()) {
+        const rule_id = `rule_${Date.now()}`;
+        setCustomRules(prev => {
+          const next = [...prev, { id: rule_id, rule_id, type, text, time, amount }];
+          writeDemoRules(next);
+          return next;
+        });
+        return;
+      }
       if (!user?.id) return;
 
       try {
@@ -155,6 +187,14 @@ export function useCustomDisciplineRules() {
   // Supprimer une règle
   const deleteRule = useCallback(
     async (ruleId: string) => {
+      if (isDemoMode()) {
+        setCustomRules(prev => {
+          const next = prev.filter(r => r.id !== ruleId);
+          writeDemoRules(next);
+          return next;
+        });
+        return;
+      }
       if (!user?.id) return;
 
       try {

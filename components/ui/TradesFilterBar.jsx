@@ -19,7 +19,7 @@ import { TableFilter } from "@/components/ui/da";
    d'où son retrait négatif. */
 const INSET = 28;
 
-export const SORTS = ["date:desc", "date:asc", "pnl:desc", "pnl:asc"];
+export const SORTS = ["date:desc", "date:asc", "pnl:desc", "pnl:asc", "rating:desc", "rating:asc"];
 
 export default function TradesFilterBar({
   filters, onChange, accountOptions = [], strategyOptions = [],

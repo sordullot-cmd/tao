@@ -10,7 +10,7 @@
 
 export const EMOTION_SENTIMENT: Record<string, number> = {
   calm: 1, followed: 1,
-  fomo: -1, revenge: -1, overconfident: -1, hesitation: -1, boredom: -1, earlyexit: -1,
+  fomo: -1, revenge: -1, overconfident: -1, hesitation: -1, boredom: -1, earlyexit: -1, earlyentry: -1,
 };
 
 const DEFAULT_RULE_IDS = ["plan", "signal", "sltp", "exitplan", "rr2"];

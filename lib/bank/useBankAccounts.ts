@@ -29,6 +29,8 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 import type { Asset } from "@/lib/patrimoine";
+import { isDemoMode } from "@/lib/devDemo";
+import { demoBankState } from "@/lib/demo/seeds/finance";
 
 export interface BankAccountDTO {
   id: string;
@@ -170,7 +172,19 @@ const subscribe = (listener: () => void): (() => void) => {
   return () => listeners.delete(listener);
 };
 
-const getSnapshot = (): State => snapshot;
+/* Compte démo : des comptes fictifs, servis À LA PLACE du store sans y toucher.
+   Le module est souvent déjà chargé avec le cache réel quand on entre en démo
+   (la page de connexion importe le fournisseur d'auth, qui importe ce hook) :
+   écraser `snapshot` ferait réapparaître les comptes démo à la sortie, ou les
+   vrais soldes en démo. Construit une seule fois — `useSyncExternalStore` exige
+   une référence stable d'une lecture à l'autre. */
+let demoSnapshot: State | null = null;
+
+const getSnapshot = (): State => {
+  if (!isDemoMode()) return snapshot;
+  demoSnapshot ??= demoBankState();
+  return demoSnapshot;
+};
 const getServerSnapshot = (): State => SERVER_SNAPSHOT;
 
 const isFresh = (): boolean =>
@@ -181,6 +195,8 @@ const isFresh = (): boolean =>
  * au lieu d'en lancer une seconde.
  */
 function refresh(): Promise<void> {
+  // Démo : rien à relire, et surtout pas de cache réel à réécrire.
+  if (isDemoMode()) return Promise.resolve();
   if (inFlight) return inFlight;
 
   // `loading` seulement à vide : sinon on garde les comptes sous les yeux et on
@@ -255,6 +271,7 @@ function refresh(): Promise<void> {
  * fraîcheur, puis requête en vol partagée).
  */
 export function primeBankAccounts(): void {
+  if (isDemoMode()) return;
   if (!isFresh()) void refresh();
 }
 

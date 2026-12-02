@@ -34,6 +34,8 @@ import { device, fetchDays, forgetDevice, pushDay, type CloudDay } from "@/lib/a
 import { mergeSlices } from "@/lib/activity/merge";
 import { frontTab } from "@/lib/focus/native";
 import { phoneDay } from "@/lib/activity/phone";
+import { isDemoMode } from "@/lib/devDemo";
+import { demoActivityDay } from "@/lib/demo/activity";
 
 /* ─── Types ─────────────────────────────────────────────────────────────── */
 
@@ -314,6 +316,18 @@ export function syncNow(): void {
  * Les pages ne l'appellent pas : c'est la lecture qui la déclenche.
  */
 function pull(dates: string[]): void {
+  /* Compte démo : les journées « du compte » sont fabriquées sur place, et
+     SYNCHRONES — servies avant la lecture qui les demande, elles évitent un
+     premier rendu vide que les rapports (recalculés à la minute) garderaient. */
+  if (isDemoMode()) {
+    // Aujourd'hui est refait à chaque lecture : la journée démo avance avec l'heure.
+    const today = getLocalDateString();
+    for (const d of dates) {
+      if (remote.has(d) && d !== today) continue;
+      remote.set(d, demoActivityDay(d) ?? { date: d, devices: {} });
+    }
+    return;
+  }
   if (!cloudOn) return;
   const missing = dates.filter(d => !remote.has(d) && !pulling.has(d));
   if (!missing.length || typeof window === "undefined") return;

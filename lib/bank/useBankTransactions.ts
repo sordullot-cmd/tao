@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { depthOf, type BankTransaction } from "@/lib/bank/transactions";
+import { isDemoMode } from "@/lib/devDemo";
+import { demoBankTransactions } from "@/lib/demo/seeds/finance";
 
 interface State {
   transactions: BankTransaction[];
@@ -90,6 +92,14 @@ function loadTransactions(uid: string, days: number): Promise<LoadResult> {
   const gen = ++sequence;
   const job = (async (): Promise<LoadResult> => {
     try {
+      /* Démo : relevé fictif, sans réseau. Il passe par le cache comme un vrai —
+         les hooks multi-comptes ne lisent que lui —, ce qui est sans danger :
+         les uid démo (`demo-…`) ne croisent jamais ceux d'une vraie banque. */
+      if (isDemoMode()) {
+        const transactions = demoBankTransactions(uid, days);
+        cache.set(uid, { transactions, windowDays: days, at: Date.now() });
+        return { transactions, windowDays: days, error: null };
+      }
       const resp = await fetch(
         `/api/bank/transactions?uid=${encodeURIComponent(uid)}&days=${days}`,
       );

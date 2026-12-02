@@ -33,6 +33,7 @@
  */
 
 import { createClient } from "@/lib/supabase/client";
+import { isDemoMode } from "@/lib/devDemo";
 import { hasNativeTracking } from "@/lib/activity/native";
 import type { DeviceKind } from "@/lib/activity/merge";
 import type { DayLog, Segment } from "@/lib/activity/engine";
@@ -162,6 +163,8 @@ function sane(raw: unknown, date: string): CloudDay {
 
 /** Les journées demandées, telles que le compte les connaît. */
 export async function fetchDays(dates: string[]): Promise<CloudDay[]> {
+  // Compte démo : rien ne part vers Supabase, ni en lecture ni en écriture.
+  if (isDemoMode()) return [];
   if (!dates.length) return [];
   const uid = await userId();
   if (!uid) return [];
@@ -187,6 +190,7 @@ export async function fetchDays(dates: string[]): Promise<CloudDay[]> {
  * journée en même temps, et la fenêtre est celle d'une requête.
  */
 export async function pushDay(day: DayLog): Promise<boolean> {
+  if (isDemoMode()) return true;
   const uid = await userId();
   if (!uid) return false;
   const me = device();
@@ -231,6 +235,7 @@ export async function pushDay(day: DayLog): Promise<boolean> {
  * d'une autre machine.
  */
 export async function forgetDevice(dates: string[]): Promise<void> {
+  if (isDemoMode()) return;
   const uid = await userId();
   if (!uid || !dates.length) return;
   const me = device();

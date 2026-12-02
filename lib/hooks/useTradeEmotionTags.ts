@@ -1,5 +1,5 @@
 import { useAuth } from "@/lib/auth/supabaseAuthProvider";
-import { isDemoMode } from "@/lib/devDemo";
+import { isDemoMode, demoKey } from "@/lib/devDemo";
 import { createClient } from "@/lib/supabase/client";
 import { getErrorMessage } from "@/lib/utils/errorUtils";
 import { useState, useEffect, useCallback } from "react";
@@ -16,6 +16,22 @@ const useTagUser = () => {
   return isDemoMode() ? null : user;
 };
 
+/* …et le jeu de départ se lit sous `demo:<clé>` (seeds), où vont aussi les
+   coches faites en démo : sans cela, chaque rechargement ramènerait les tags
+   d'origine par-dessus ceux qu'on vient de poser. */
+function readDemoTags(key: string): Record<string, string[]> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(demoKey(key)) || "{}");
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeDemoTags(key: string, map: Record<string, string[]>) {
+  try { localStorage.setItem(demoKey(key), JSON.stringify(map)); } catch {}
+}
+
 export function useTradeEmotionTags() {
   const user = useTagUser();
   const supabase = createClient();
@@ -25,6 +41,11 @@ export function useTradeEmotionTags() {
 
   // Charger les emotion tags depuis Supabase
   useEffect(() => {
+    if (isDemoMode()) {
+      setEmotionTags(readDemoTags("tao_emotion_tags"));
+      setLoading(false);
+      return;
+    }
     if (!user?.id) return;
 
     const fetchEmotions = async () => {
@@ -74,6 +95,14 @@ export function useTradeEmotionTags() {
   // Ajouter une emotion à un trade
   const addEmotion = useCallback(
     async (tradeId: string, emotion: string) => {
+      if (isDemoMode()) {
+        setEmotionTags(prev => {
+          const next = { ...prev, [tradeId]: [...(prev[tradeId] || []), emotion] };
+          writeDemoTags("tao_emotion_tags", next);
+          return next;
+        });
+        return;
+      }
       if (!user?.id) return;
 
       try {
@@ -106,6 +135,14 @@ export function useTradeEmotionTags() {
   // Supprimer une emotion d'un trade
   const removeEmotion = useCallback(
     async (tradeId: string, emotion: string) => {
+      if (isDemoMode()) {
+        setEmotionTags(prev => {
+          const next = { ...prev, [tradeId]: (prev[tradeId] || []).filter(e => e !== emotion) };
+          writeDemoTags("tao_emotion_tags", next);
+          return next;
+        });
+        return;
+      }
       if (!user?.id) return;
 
       try {
@@ -156,6 +193,11 @@ export function useTradeErrorTags() {
 
   // Charger les error tags depuis Supabase
   useEffect(() => {
+    if (isDemoMode()) {
+      setErrorTags(readDemoTags("tao_error_tags"));
+      setLoading(false);
+      return;
+    }
     if (!user?.id) return;
 
     const fetchErrors = async () => {
@@ -205,6 +247,14 @@ export function useTradeErrorTags() {
   // Ajouter une erreur à un trade
   const addError = useCallback(
     async (tradeId: string, errorTag: string) => {
+      if (isDemoMode()) {
+        setErrorTags(prev => {
+          const next = { ...prev, [tradeId]: [...(prev[tradeId] || []), errorTag] };
+          writeDemoTags("tao_error_tags", next);
+          return next;
+        });
+        return;
+      }
       if (!user?.id) return;
 
       try {
@@ -237,6 +287,14 @@ export function useTradeErrorTags() {
   // Supprimer une erreur d'un trade
   const removeError = useCallback(
     async (tradeId: string, errorTag: string) => {
+      if (isDemoMode()) {
+        setErrorTags(prev => {
+          const next = { ...prev, [tradeId]: (prev[tradeId] || []).filter(e => e !== errorTag) };
+          writeDemoTags("tao_error_tags", next);
+          return next;
+        });
+        return;
+      }
       if (!user?.id) return;
 
       try {

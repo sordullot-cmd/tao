@@ -34,6 +34,7 @@
  */
 
 import { getLocalDateString } from "@/lib/dateUtils";
+import { demoKey } from "@/lib/devDemo";
 
 export interface RoutineRule {
   id: string;
@@ -307,7 +308,10 @@ export function routineChecksKey(date: string = getLocalDateString()): string {
 
 export function readRoutineChecks(date?: string): RoutineChecks {
   try {
-    const raw = localStorage.getItem(routineChecksKey(date));
+    /* `demoKey` : en démo, les coches des seeds (`demo:…`). Les listes, elles,
+       passent par `useCloudState`, qui fait déjà ce détour — sans lui ici,
+       la démo lirait les coches du vrai compte. */
+    const raw = localStorage.getItem(demoKey(routineChecksKey(date)));
     const parsed = raw ? JSON.parse(raw) : null;
     return parsed && typeof parsed === "object" ? (parsed as RoutineChecks) : {};
   } catch {
@@ -323,7 +327,7 @@ const CHANGE_EVENT = "tao:routine-checklist";
 
 export function writeRoutineChecks(checks: RoutineChecks, date?: string): RoutineChecks {
   try {
-    localStorage.setItem(routineChecksKey(date), JSON.stringify(checks));
+    localStorage.setItem(demoKey(routineChecksKey(date)), JSON.stringify(checks));
   } catch { /* quota ou storage refusé : l'état en mémoire reste juste */ }
   try {
     window.dispatchEvent(new CustomEvent(CHANGE_EVENT, { detail: { date: date ?? getLocalDateString(), checks } }));

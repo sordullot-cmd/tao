@@ -192,7 +192,7 @@ function RulesModal({ open, onClose, funded, contract, objectives, rules, firmNa
             onChange={(v) => onPatch({ target: v })}
           />
           <RuleField
-            label={objectives.trailing ? "Drawdown EOD (suit la clôture)" : "Drawdown maximal"}
+            label={!objectives.trailing ? "Drawdown maximal" : objectives.intraday ? "Drawdown intraday (suit le plus haut en séance)" : "Drawdown EOD (suit la clôture)"}
             value={contract.maxDD} fallback={rules.maxDD}
             onChange={(v) => onPatch({ maxDD: v })}
           />
@@ -219,7 +219,9 @@ function RulesModal({ open, onClose, funded, contract, objectives, rules, firmNa
         {/* Revenir au barème de la firme = repasser à `null`, pas figer sa
             valeur du moment : une grille corrigée plus tard doit s'appliquer. */}
         <CheckChip
-          label="Drawdown EOD trailing — le plancher monte avec chaque clôture"
+          label={rules.intraday
+            ? "Drawdown intraday trailing — le plancher monte avec chaque plus haut"
+            : "Drawdown EOD trailing — le plancher monte avec chaque clôture"}
           checked={objectives.trailing}
           onClick={() => {
             const next = !objectives.trailing;

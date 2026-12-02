@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ComplianceRule, RULE_LOCK_MS } from "@/lib/compliance";
 import { useAuth } from "@/lib/auth/supabaseAuthProvider";
 import { createClient } from "@/lib/supabase/client";
+import { isDemoMode, demoKey } from "@/lib/devDemo";
 
 const RULES_KEY = "tao_compliance_rules";
 const WEBHOOK_KEY = "tao_compliance_webhook";
@@ -13,7 +14,8 @@ const SEED_KEY = "tao_compliance_seeded_v1";
 
 function readRules(): ComplianceRule[] {
   try {
-    const raw = localStorage.getItem(RULES_KEY);
+    // En démo, les règles des seeds (`demo:tao_compliance_rules`).
+    const raw = localStorage.getItem(demoKey(RULES_KEY));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -31,8 +33,8 @@ function readRules(): ComplianceRule[] {
  */
 function seedDefaultRules(current: ComplianceRule[]): ComplianceRule[] {
   try {
-    if (localStorage.getItem(SEED_KEY)) return current;
-    localStorage.setItem(SEED_KEY, "1");
+    if (localStorage.getItem(demoKey(SEED_KEY))) return current;
+    localStorage.setItem(demoKey(SEED_KEY), "1");
     if (current.some(r => r.type === "journaling")) return current;
     const now = new Date();
     const rule: ComplianceRule = {
@@ -53,7 +55,7 @@ function seedDefaultRules(current: ComplianceRule[]): ComplianceRule[] {
 
 function writeRules(rules: ComplianceRule[]) {
   try {
-    localStorage.setItem(RULES_KEY, JSON.stringify(rules));
+    localStorage.setItem(demoKey(RULES_KEY), JSON.stringify(rules));
     // Notifie toutes les instances du hook dans le même onglet (storage event ne fire que cross-tab)
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent(RULES_EVENT));
@@ -73,7 +75,7 @@ export function useComplianceRules() {
     setRules(seedDefaultRules(readRules()));
     setLoaded(true);
     const onStorage = (e: StorageEvent) => {
-      if (e.key === RULES_KEY) setRules(readRules());
+      if (e.key === demoKey(RULES_KEY)) setRules(readRules());
     };
     const onLocal = () => setRules(readRules());
     window.addEventListener("storage", onStorage);
@@ -86,7 +88,8 @@ export function useComplianceRules() {
 
   /** Pousse les règles en ligne (user_preferences.compliance_rules). */
   const pushCloud = useCallback(async (next: ComplianceRule[]) => {
-    if (!user?.id) return;
+    // Démo : l'utilisateur n'a pas de session, la RLS refuserait l'upsert.
+    if (!user?.id || isDemoMode()) return;
     try {
       const supabase = createClient();
       const { error } = await supabase
@@ -104,7 +107,7 @@ export function useComplianceRules() {
   // Charge les règles depuis Supabase dès que l'utilisateur est connu, et
   // resynchronise au retour de focus (cohérence multi-appareils).
   useEffect(() => {
-    if (!user?.id) return;
+    if (!user?.id || isDemoMode()) return;
     let cancelled = false;
     const supabase = createClient();
     const load = async () => {

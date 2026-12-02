@@ -1,27 +1,81 @@
 /**
- * Mode démo local : un faux utilisateur et un faux Google Agenda.
+ * Compte démo local : un faux utilisateur et des données inventées dans toutes
+ * les sections (agenda Google, trades, habitudes, patrimoine…).
  *
  * En local, ni la connexion Supabase ni l'OAuth Google n'aboutissent (les URL
- * de retour enregistrées sont celles du déploiement) : sans ce mode, l'agenda
- * reste un écran « Connecter Google Agenda » qu'on ne peut pas dépasser, et on
- * ne retouche pas un visuel qu'on ne voit pas.
+ * de retour enregistrées sont celles du déploiement) : sans ce compte, on ne
+ * voit que des écrans vides, et on ne retouche pas un visuel qu'on ne voit pas.
  *
- * Deux verrous, et il faut les deux : `NEXT_PUBLIC_DEMO=1` (dans `.env.local`)
- * ET un build de développement. Le second rend le mode inerte en production
- * même si la variable y était posée par erreur — Next remplace `NODE_ENV` à la
- * compilation, le code démo y devient du code mort.
+ * On y entre depuis /login avec `DEMO_CREDENTIALS`, on en sort par le bouton
+ * « Revenir à mon compte » de la coquille. Trois verrous :
+ *  - un build de développement — en production, `NODE_ENV` est remplacé à la
+ *    compilation et tout le code démo devient du code mort ;
+ *  - `NEXT_PUBLIC_DEMO=1` dans `.env.local` ;
+ *  - le drapeau `tao_demo_mode` posé par la connexion démo.
  *
- * Les évènements vivent dans le localStorage (`tao_demo_gcal`) : on peut les
- * glisser, les redimensionner, en créer, et retrouver l'état au rechargement.
- * Le jeu est régénéré chaque nouvelle semaine — un agenda de démo figé sur la
- * semaine où il a été créé finirait par n'afficher qu'une grille vide.
- * Pour repartir du jeu d'origine : `localStorage.removeItem("tao_demo_gcal")`.
+ * Les données démo ne se mêlent jamais aux vraies : `useCloudState` préfixe
+ * ses clés par `demo:` (cf. `demoKey`), et rien ne part vers Supabase. Le jeu
+ * de départ vient de `lib/demo/seeds` ; pour le régénérer, se déconnecter de
+ * la démo — la sortie efface tout ce qui porte le préfixe.
  */
 
 import type { User } from "@supabase/supabase-js";
+import { DEMO_SEEDS } from "@/lib/demo/seeds";
+
+const MODE_KEY = "tao_demo_mode";
+const DEMO_PREFIX = "demo:";
+
+export const DEMO_CREDENTIALS = { email: "demo@tao.local", password: "demo1234" };
+
+/** Le compte démo existe-t-il dans ce build ? (pas : est-on dedans) */
+export function demoAllowed(): boolean {
+  return process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_DEMO === "1";
+}
 
 export function isDemoMode(): boolean {
-  return process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_DEMO === "1";
+  if (!demoAllowed() || typeof window === "undefined") return false;
+  try { return localStorage.getItem(MODE_KEY) === "1"; } catch { return false; }
+}
+
+export function isDemoCredentials(email: string, password: string): boolean {
+  return demoAllowed()
+    && email.trim().toLowerCase() === DEMO_CREDENTIALS.email
+    && password === DEMO_CREDENTIALS.password;
+}
+
+/** Clé localStorage d'une donnée de `useCloudState`, selon le compte. */
+export function demoKey(storageKey: string): string {
+  return isDemoMode() ? DEMO_PREFIX + storageKey : storageKey;
+}
+
+/** Pose le jeu de départ sans écraser ce qui a déjà été modifié en démo. */
+export function seedDemoStores() {
+  if (!isDemoMode()) return;
+  for (const [key, value] of Object.entries(DEMO_SEEDS)) {
+    try {
+      if (localStorage.getItem(DEMO_PREFIX + key) == null) {
+        localStorage.setItem(DEMO_PREFIX + key, JSON.stringify(value));
+      }
+    } catch {}
+  }
+}
+
+export function enterDemo() {
+  if (!demoAllowed()) return;
+  try { localStorage.setItem(MODE_KEY, "1"); } catch {}
+  seedDemoStores();
+}
+
+/** Sortie : on efface la démo entière, pour repartir propre la prochaine fois. */
+export function exitDemo() {
+  try {
+    localStorage.removeItem(MODE_KEY);
+    localStorage.removeItem(STORE_KEY);
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(DEMO_PREFIX)) localStorage.removeItem(k);
+    }
+  } catch {}
 }
 
 export const DEMO_USER = {

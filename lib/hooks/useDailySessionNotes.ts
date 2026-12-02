@@ -2,7 +2,13 @@ import { useAuth } from "@/lib/auth/supabaseAuthProvider";
 import { createClient } from "@/lib/supabase/client";
 import { getErrorMessage } from "@/lib/utils/errorUtils";
 import { getLocalDateString } from "@/lib/dateUtils";
+import { isDemoMode, demoKey } from "@/lib/devDemo";
 import { useState, useEffect, useCallback } from "react";
+
+/* En démo, le cache vit sous `demo:tao_daily_notes` (posé par les seeds) et
+   la table n'est jamais appelée : sans session, elle répondrait vide ou
+   refuserait l'écriture. Lu à chaque appel, le mode pouvant changer. */
+const notesKey = () => demoKey("tao_daily_notes");
 
 /**
  * Hook pour gérer les notes de session journalières
@@ -24,7 +30,7 @@ export function useDailySessionNotes() {
     // 1️⃣ CHARGER localStorage IMMÉDIATEMENT (stale-while-revalidate)
     try {
       console.log("⚡ Chargement rapide depuis localStorage");
-      const stored = localStorage.getItem("tao_daily_notes");
+      const stored = localStorage.getItem(notesKey());
       const notesMap = stored ? JSON.parse(stored) : {};
       setNotes(notesMap);
       setLoading(false); // ✅ Fini le loading immédiatement
@@ -34,6 +40,8 @@ export function useDailySessionNotes() {
       setNotes({});
       setLoading(false);
     }
+
+    if (isDemoMode()) return;
 
     // 2️⃣ CHARGER Supabase EN ARRIÈRE-PLAN (synchronise sans bloquer)
     const syncFromSupabase = async () => {
@@ -105,13 +113,13 @@ export function useDailySessionNotes() {
         }));
 
         // Sauvegarder dans localStorage immédiatement
-        const allNotes = JSON.parse(localStorage.getItem("tao_daily_notes") || "{}");
+        const allNotes = JSON.parse(localStorage.getItem(notesKey()) || "{}");
         allNotes[dateStr] = noteText;
-        localStorage.setItem("tao_daily_notes", JSON.stringify(allNotes));
+        localStorage.setItem(notesKey(), JSON.stringify(allNotes));
         console.log("✅ Sauvegardé dans localStorage");
 
         // Essayer Supabase en arrière-plan (ne pas bloquer si ça échoue)
-        try {
+        if (!isDemoMode()) try {
           // Vérifier si l'entrée existe
           const { data: existing } = await supabase
             .from("daily_session_notes")
@@ -177,13 +185,13 @@ export function useDailySessionNotes() {
         });
 
         // Supprimer de localStorage immédiatement
-        const allNotes = JSON.parse(localStorage.getItem("tao_daily_notes") || "{}");
+        const allNotes = JSON.parse(localStorage.getItem(notesKey()) || "{}");
         delete allNotes[dateStr];
-        localStorage.setItem("tao_daily_notes", JSON.stringify(allNotes));
+        localStorage.setItem(notesKey(), JSON.stringify(allNotes));
         console.log("✅ Supprimé de localStorage");
 
         // Essayer Supabase en arrière-plan
-        try {
+        if (!isDemoMode()) try {
           const { error: err } = await supabase
             .from("daily_session_notes")
             .update({ notes: null })

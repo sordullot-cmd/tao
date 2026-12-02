@@ -6,6 +6,7 @@ import { AuthProvider } from "@/lib/auth/supabaseAuthProvider";
 import { UndoProvider } from "@/lib/contexts/UndoContext";
 import PWAInstall from "@/components/PWAInstall";
 import OfflineBadge from "@/components/OfflineBadge";
+import DemoBadge from "@/components/DemoBadge";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { THEME_KEY } from "@/lib/ui/theme";
 import { LEGACY_STORAGE_SCRIPT } from "@/lib/legacyStorage";
@@ -149,6 +150,7 @@ export default function RootLayout({
         </ErrorBoundary>
         <PWAInstall />
         <OfflineBadge />
+        <DemoBadge />
       </body>
     </html>
   );

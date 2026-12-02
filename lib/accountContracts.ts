@@ -183,6 +183,8 @@ export interface Objectives {
   target: number;
   maxDD: number;
   trailing: boolean;
+  /** Trailing intraday (cf. `AccountRules.intraday`) ; faux si statique. */
+  intraday: boolean;
   minDays: number;
   dailyLoss: number;
   /** Part maximale du profit total attribuable au meilleur jour. 0 = désactivée. */
@@ -230,10 +232,14 @@ export function resolveObjectives(
      nulle) reste celle de l'utilisateur. */
   const consistencyPct = pick(contract.consistencyPct, rules.consistencyPct ?? (funded ? 40 : 50));
   const followsConsistency = !contract.target && consistencyPct > 0;
+  const trailing = contract.trailing ?? (funded ? true : rules.trailing);
   return {
     target: followsConsistency ? rules.target : pick(contract.target, rules.target),
     maxDD: pick(contract.maxDD, rules.maxDD || (funded ? FUNDED_DEFAULT_DD : 0)),
-    trailing: contract.trailing ?? (funded ? true : rules.trailing),
+    trailing,
+    /* Le compte ne choisit qu'entre trailing et statique : repassé en
+       trailing, il reprend la mesure de sa grille, intraday comprise. */
+    intraday: trailing && !!rules.intraday,
     minDays: pick(contract.minDays, rules.minDays),
     dailyLoss: pick(contract.dailyLoss, rules.dailyLoss),
     consistencyPct: pick(contract.consistencyPct, rules.consistencyPct ?? (funded ? 40 : 50)),
@@ -373,6 +379,12 @@ const localDay = (d: Date): string =>
  * on choisit ce type de compte. En revanche le plancher est TOUCHÉ en séance :
  * c'est chaque trade qui se compare à lui, pas la clôture.
  *
+ * Un programme INTRADAY fait l'inverse : le plancher suit le plus haut
+ * atteint en séance. Faute de cours tick par tick, ce plus haut est celui du
+ * cumul après chaque trade clôturé — un pic latent jamais encaissé échappe à
+ * la mesure, qui reste donc un peu optimiste ; c'est la meilleure lecture que
+ * les trades permettent.
+ *
  * Il cesse de monter au capital de départ (plancher à 0 en P&L), comme chez
  * Topstep : sinon un compte à +10 000 aurait un plancher à +7 500, et
  * annoncerait l'échec d'un compte qui, chez la firme, est encore largement
@@ -451,6 +463,7 @@ export function evalProgress(
     dayPnl += pnl;
     if (obj.maxDD > 0 && cum <= floor) fail(day, "drawdown");
     if (obj.dailyLoss > 0 && -dayPnl >= obj.dailyLoss) fail(day, "daily");
+    if (obj.intraday && cum > eodPeak) eodPeak = cum;
   }
   /* La journée en cours n'est pas close : son P&L compte dans le solde, mais
      ne fait PAS monter le pic. La fermer ici faisait grimper le plancher en

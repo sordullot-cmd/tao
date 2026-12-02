@@ -2,6 +2,7 @@ import { useAuth } from "@/lib/auth/supabaseAuthProvider";
 import { createClient } from "@/lib/supabase/client";
 import { getErrorMessage, getErrorCode } from "@/lib/utils/errorUtils";
 import { getLocalDateString } from "@/lib/dateUtils";
+import { isDemoMode, demoKey } from "@/lib/devDemo";
 import { useState, useEffect, useCallback } from "react";
 
 interface DisciplineEntry {
@@ -44,6 +45,25 @@ export function useDisciplineTracking() {
     }
 
     const today = getLocalDateString();
+
+    /* Démo : les 90 derniers jours sous `demo:tao_checked_rules_<date>`
+       (seeds), sans appel à la table — sans session, elle répondrait vide et
+       la heatmap repartirait de zéro. */
+    if (isDemoMode()) {
+      const map: DailyDisciplineState = {};
+      for (let i = 0; i < 90; i++) {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        const date = getLocalDateString(d);
+        try {
+          const raw = localStorage.getItem(demoKey(`tao_checked_rules_${date}`));
+          if (raw) map[date] = JSON.parse(raw);
+        } catch {}
+      }
+      setDisciplineData(map);
+      setLoading(false);
+      return;
+    }
 
     // ⚡ FAST PATH: Charger localStorage IMMÉDIATEMENT pour aujourd'hui (évite le flicker)
     try {
@@ -135,10 +155,12 @@ export function useDisciplineTracking() {
         }));
 
         // Sauvegarder dans localStorage d'abord (synchrone et immédiat)
-        const allRules = JSON.parse(localStorage.getItem(`tao_checked_rules_${dateStr}`) || "{}");
+        const dayKey = demoKey(`tao_checked_rules_${dateStr}`);
+        const allRules = JSON.parse(localStorage.getItem(dayKey) || "{}");
         allRules[ruleId] = completed;
-        localStorage.setItem(`tao_checked_rules_${dateStr}`, JSON.stringify(allRules));
+        localStorage.setItem(dayKey, JSON.stringify(allRules));
         console.log("✅ Sauvegardé dans localStorage");
+        if (isDemoMode()) return;
 
         // Essayer Supabase en arrière-plan (ne pas bloquer)
         try {

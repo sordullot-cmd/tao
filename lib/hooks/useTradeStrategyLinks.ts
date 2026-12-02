@@ -3,13 +3,15 @@
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/lib/auth/supabaseAuthProvider";
+import { isDemoMode, demoKey } from "@/lib/devDemo";
 
 const CACHE_KEY = "tao_trade_strategies";
 
 function readCache(): Record<string, (string | number)[]> {
   if (typeof window === "undefined") return {};
   try {
-    const parsed = JSON.parse(localStorage.getItem(CACHE_KEY) || "{}");
+    // En démo, les liens des seeds (`demo:tao_trade_strategies`).
+    const parsed = JSON.parse(localStorage.getItem(demoKey(CACHE_KEY)) || "{}");
     return parsed && typeof parsed === "object" ? parsed : {};
   } catch {
     return {};
@@ -29,7 +31,8 @@ export function useTradeStrategyLinks(): Record<string, (string | number)[]> {
   const [links, setLinks] = useState(readCache);
 
   useEffect(() => {
-    if (!user?.id) return;
+    // Démo : pas de session, la table répondrait vide et effacerait le cache.
+    if (!user?.id || isDemoMode()) return;
     let cancelled = false;
     (async () => {
       try {

@@ -15,6 +15,7 @@ export const EMOTION_TAGS = [
   { id: "followed", label: "Plan suivi", color: TAG_COLORS.green },
   { id: "boredom", label: "Trade ennui", color: TAG_COLORS.blue },
   { id: "earlyexit", label: "Sortie anticipée", color: TAG_COLORS.purple },
+  { id: "earlyentry", label: "Entrée trop tôt", color: TAG_COLORS.purple },
 ] as const;
 
 export const EMOTION_CACHE_KEY = "tao_emotion_tags";

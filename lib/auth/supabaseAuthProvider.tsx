@@ -11,7 +11,7 @@ import {
 import { clearBankAccountsCache, primeBankAccounts } from "@/lib/bank/useBankAccounts";
 import { clearBankTransactionsCache } from "@/lib/bank/useBankTransactions";
 import type { Session, User } from "@supabase/supabase-js";
-import { isDemoMode, DEMO_USER } from "@/lib/devDemo";
+import { isDemoMode, DEMO_USER, seedDemoStores, exitDemo } from "@/lib/devDemo";
 
 interface AuthContextType {
   user: User | null;
@@ -44,6 +44,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
        aucun appel à Supabase — la session réelle éventuellement présente dans
        le storage ne doit pas se mêler aux données inventées. */
     if (isDemoMode()) {
+      seedDemoStores();
       setUser(DEMO_USER);
       setLoading(false);
       return;
@@ -167,6 +168,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [supabase]);
 
   const logout = async () => {
+    if (isDemoMode()) {
+      exitDemo();
+      setUser(null);
+      return;
+    }
     try {
       const { error } = await supabase.auth.signOut();
       if (error) throw error;

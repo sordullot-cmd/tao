@@ -1,5 +1,6 @@
 import { useAuth } from "@/lib/auth/supabaseAuthProvider";
 import { createClient } from "@/lib/supabase/client";
+import { isDemoMode, demoKey } from "@/lib/devDemo";
 import { useState, useEffect, useCallback } from "react";
 
 /**
@@ -15,6 +16,15 @@ export function useTradeNotes() {
   // Charger les notes depuis Supabase
   useEffect(() => {
     if (!user?.id) {
+      setLoading(false);
+      return;
+    }
+
+    /* Démo : les notes viennent des seeds, sous `demo:tao_trade_notes`.
+       La table `trade_details` répondrait vide (pas de session) et le repli
+       local lirait les notes du VRAI compte. */
+    if (isDemoMode()) {
+      try { setNotes(JSON.parse(localStorage.getItem(demoKey("tao_trade_notes")) || "{}") || {}); } catch { setNotes({}); }
       setLoading(false);
       return;
     }
@@ -89,6 +99,14 @@ export function useTradeNotes() {
           [tradeId]: noteText
         }));
 
+        if (isDemoMode()) {
+          const key = demoKey("tao_trade_notes");
+          const allNotes = JSON.parse(localStorage.getItem(key) || "{}");
+          allNotes[tradeId] = noteText;
+          localStorage.setItem(key, JSON.stringify(allNotes));
+          return;
+        }
+
         // Essayer Supabase via upsert (UNIQUE user_id+trade_id)
         try {
           const { error: err } = await supabase
@@ -124,6 +142,18 @@ export function useTradeNotes() {
 
       try {
         console.log("🗑 Suppression note pour trade:", tradeId);
+        if (isDemoMode()) {
+          const key = demoKey("tao_trade_notes");
+          const allNotes = JSON.parse(localStorage.getItem(key) || "{}");
+          delete allNotes[tradeId];
+          localStorage.setItem(key, JSON.stringify(allNotes));
+          setNotes(prev => {
+            const updated = { ...prev };
+            delete updated[tradeId];
+            return updated;
+          });
+          return;
+        }
         const { error: err } = await supabase
           .from("trade_details")
           .update({ notes: null })

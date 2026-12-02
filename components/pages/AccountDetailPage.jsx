@@ -37,6 +37,7 @@ import { AccountModal, ConfirmModal, firmErrorLabel } from "@/components/modals/
 import { useAuth } from "@/lib/auth/supabaseAuthProvider";
 import { refreshTradesCache } from "@/lib/tradesCache";
 import { PageSkeleton, showSkeleton } from "@/components/ui/Skeleton";
+import { openTrades } from "@/lib/tradesIntent";
 
 /* ---------------------------------------------------------------------------
    Page « détail d'un compte » — portée depuis la maquette Figma
@@ -608,8 +609,10 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
 
           {/* Modification du compte — même modale que la page Comptes et la page
               d'une firme. Absente en vue archivée : un eval passé n'existe plus
-              en base, il n'y a rien à modifier. */}
-          {!isArchivedView && account && (
+              en base, il n'y a rien à modifier. Sur un compte de prop firm, elle
+              passe par la fiche des règles : deux boutons pour le même compte
+              se disputaient la barre. */}
+          {!isArchivedView && account && !showContract && (
             <button
               type="button"
               onClick={() => setEditing(true)}
@@ -810,7 +813,7 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
           <MonthCalendar
             trades={accountTrades}
             title="Performance journalière"
-            onDayClick={!isArchivedView ? () => setPage?.("trades") : undefined}
+            onDayClick={!isArchivedView ? () => openTrades(setPage, { account: accountId }) : undefined}
           />
         }
       />
@@ -819,8 +822,12 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
           largeur, ils ne la bordent plus. */}
       <RecentTradesCard
         trades={sortedTrades}
-        onOpen={() => setPage?.("trades")}
-        onMore={!isArchivedView ? () => setPage?.("trades") : undefined}
+        /* La page Trades s'ouvre filtrée sur CE compte : on venait d'en lire
+           les trades, retomber sur ceux de tous les comptes faisait perdre le
+           fil. Un trade cliqué s'y ouvre en plus dans son panneau. En vue
+           archivée, il n'y a pas un compte mais un agrégat : pas de filtre. */
+        onOpen={(trade) => (isArchivedView ? setPage?.("trades") : openTrades(setPage, { account: accountId, tradeId: trade?.id }))}
+        onMore={!isArchivedView ? () => openTrades(setPage, { account: accountId }) : undefined}
       />
 
       {confirmDelete && account && (
@@ -843,7 +850,7 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
           progress={evalState}
           payout={payout}
           phase={isFunded ? "funded" : "eval"}
-          onSetProgram={(key) => patchContract({ program: key })}
+          onEdit={() => { setShowRules(false); setEditing(true); }}
           onClose={() => setShowRules(false)}
         />
       )}

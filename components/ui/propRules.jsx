@@ -20,12 +20,11 @@ import { TYPE, TABULAR } from "@/lib/ui/type";
 import { t, useLang } from "@/lib/i18n";
 import { getCurrencySymbol } from "@/lib/userPrefs";
 import { LogoTile } from "@/components/ui/accountRows";
-import { Field, PrimaryBtn, GhostBtn, PillGroup } from "@/components/modals/AccountModals";
-import SearchableSelect from "@/components/ui/SearchableSelect";
+import { PrimaryBtn, GhostBtn, PillGroup } from "@/components/modals/AccountModals";
 import { Modal, PreviewLine, PreviewRule } from "@/components/ui/form";
 import { parseAccountSize } from "@/lib/propFirms";
 import {
-  firmCatalog, findProgram, programKey, programPhase, programSize,
+  findProgram, programPhase, programSize,
 } from "@/lib/propCatalog";
 import { platformName } from "@/lib/brokers/platforms";
 import { firmBrandId, firmLogo } from "@/lib/accountBrand";
@@ -52,7 +51,8 @@ export function ruleRows(p, { fmt = money } = {}) {
   const push = (key, label, value, hint) => rows.push({ key, label, value, hint });
 
   if (p.target != null) push("target", t("propRules.target"), fmt(p.target));
-  if (p.maxDD != null) {
+  if (p.maxDD === 0) push("maxDD", t("propRules.maxDD"), t("propRules.none"));
+  else if (p.maxDD != null) {
     const lock = p.ddLockAt != null ? ` · ${t("propRules.ddLock").replace("{n}", money(p.ddLockAt))}` : "";
     push("maxDD", t("propRules.maxDD"), fmt(p.maxDD), `${p.ddKind ? ddKindLabel(p.ddKind) : ""}${lock}` || undefined);
   }
@@ -118,7 +118,7 @@ function objectivesAsPhase(obj, funded) {
   return {
     target: !funded && obj.target > 0 ? obj.target : undefined,
     maxDD: obj.maxDD > 0 ? obj.maxDD : undefined,
-    ddKind: obj.trailing ? "eod" : "static",
+    ddKind: !obj.trailing ? "static" : obj.intraday ? "intraday" : "eod",
     dailyLoss: obj.dailyLoss > 0 ? obj.dailyLoss : null,
     dailyLossKind: obj.dailyLoss > 0 ? "hard" : undefined,
     minDays: !funded && obj.minDays > 0 ? obj.minDays : undefined,
@@ -343,16 +343,21 @@ function rulesSummary({ program, size, phase, fallback }) {
  * @param {object=}  props.progress     `evalProgress` du compte.
  * @param {object=}  props.payout       `payoutState` du compte (financé).
  * @param {string}   props.phase        « eval » ou « funded » — la phase en cours.
- * @param {Function} props.onSetProgram Reçoit la clé choisie (ou null).
+ * @param {Function=} props.onEdit     Ouvre la modale de modification du compte.
+ *
+ * La fiche est la SEULE porte d'entrée d'un compte de prop firm : la barre de
+ * la page portait « Règles » et un crayon côte à côte, deux boutons pour le
+ * même objet. La modification se fait donc d'ici, et le choix du programme
+ * avec elle — la modale de compte le propose déjà, un second sélecteur dans
+ * la fiche n'était qu'un doublon qui pouvait diverger.
  */
 export function AccountRulesSheet({
   account, firm, contract, objectives, progress, payout, phase,
-  onSetProgram, onClose,
+  onEdit, onClose,
 }) {
   useLang();
   const funded = phase === "funded";
   const brand = firmBrandId(firm);
-  const catalog = firmCatalog(brand);
   const ref = findProgram(contract?.program);
   const size = ref ? programSize(ref.program, account?.eval_account_size) : null;
   const phaseRules = ref && size ? programPhase(ref.program, size, phase) : null;
@@ -360,13 +365,6 @@ export function AccountRulesSheet({
   const gridRules = ref ? phaseRules : objectivesAsPhase(objectives, funded);
 
   const [tab, setTab] = React.useState("overview");
-  const [picking, setPicking] = React.useState(false);
-  const [pickId, setPickId] = React.useState(ref?.program.id || catalog?.programs[0]?.id || "");
-  const savePick = () => {
-    if (!brand || !pickId) return;
-    onSetProgram?.(programKey(brand, pickId));
-    setPicking(false);
-  };
 
   const o = objectives || {};
   const p = progress || {};
@@ -655,46 +653,25 @@ export function AccountRulesSheet({
       preview={preview}
       onClose={onClose}
       width={760}
-      footer={picking ? (
+      footer={
         <>
-          <GhostBtn onClick={() => setPicking(false)}>{t("common.cancel")}</GhostBtn>
-          <PrimaryBtn onClick={savePick} disabled={!pickId}>{t("propRules.applyProgram")}</PrimaryBtn>
-        </>
-      ) : (
-        <>
-          {catalog && (
+          {onEdit && (
             <span style={{ marginRight: "auto" }}>
-              <GhostBtn onClick={() => setPicking(true)}>
-                {ref ? t("propRules.changeProgram") : t("propInfo.pickProgram")}
-              </GhostBtn>
+              <GhostBtn onClick={onEdit}>{t("accountModal.editTitle")}</GhostBtn>
             </span>
           )}
           <PrimaryBtn onClick={onClose}>{t("common.close")}</PrimaryBtn>
         </>
-      )}
+      }
     >
-      {picking && catalog ? (
-        <Field label={t("propRules.program")} hint={t("propRules.pickHint")}>
-          <SearchableSelect
-            value={pickId}
-            onChange={setPickId}
-            options={catalog.programs.map((x) => ({ id: x.id, label: x.name }))}
-            searchable={false}
-            placeholder={t("propRules.noProgram")}
-          />
-        </Field>
-      ) : (
-        <>
-          {/* Les onglets des modales de compte (soulignés sur un filet) : le
-              rail de pastilles est celui des PÉRIODES, il se lisait ici comme
-              un filtre de dates. */}
-          <PillGroup ariaLabel={account?.name || t("accountsPage.account")} value={tab} onChange={setTab} options={tabs} />
-          {tab === "overview" && overview}
-          {tab === "consistency" && consistency}
-          {tab === "payouts" && payouts}
-          {tab === "rules" && rulesTab}
-        </>
-      )}
+      {/* Les onglets des modales de compte (soulignés sur un filet) : le
+          rail de pastilles est celui des PÉRIODES, il se lisait ici comme
+          un filtre de dates. */}
+      <PillGroup ariaLabel={account?.name || t("accountsPage.account")} value={tab} onChange={setTab} options={tabs} />
+      {tab === "overview" && overview}
+      {tab === "consistency" && consistency}
+      {tab === "payouts" && payouts}
+      {tab === "rules" && rulesTab}
     </Modal>
   );
 }

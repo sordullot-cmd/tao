@@ -36,6 +36,12 @@ export interface AccountRules {
    * 2 500 de DD trailing, il ne reste pas 4 500 de marge, il en reste 2 500.
    */
   trailing: boolean;
+  /**
+   * Le trailing suit le plus haut atteint EN SÉANCE et non la clôture : un
+   * gain rendu avant la fin de journée a déjà fait monter le plancher. Absent
+   * = EOD, le cas des comptes sans programme.
+   */
+  intraday?: boolean;
   /** Jours de trading minimum avant de pouvoir valider l'évaluation. */
   minDays: number;
   /** Perte maximale sur une seule journée. 0 = la firme n'en impose pas. */
@@ -262,6 +268,7 @@ export function resolveProgramRules(
     target: funded ? 0 : (p.target ?? Math.round(sz.capital * (DEFAULT_TARGET_PCT / 100))),
     maxDD: p.maxDD ?? PROP_MAX_DD,
     trailing: p.ddKind !== "static",
+    intraday: p.ddKind === "intraday",
     minDays: funded ? 0 : (p.minDays ?? 0),
     dailyLoss: p.dailyLossKind === "hard" && p.dailyLoss ? p.dailyLoss : 0,
     payoutMin: p.payoutMin ?? 0,

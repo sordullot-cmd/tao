@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { isDemoMode, isDemoCredentials, enterDemo, demoAllowed, DEMO_CREDENTIALS } from "@/lib/devDemo";
 import {
   createClient,
   clearStaleSession,
@@ -34,6 +35,8 @@ export default function LoginPage() {
   const supabase = createClient();
 
   useEffect(() => {
+    // Déjà dans le compte démo (lib/devDemo.ts) : la session Supabase n'y compte pas.
+    if (isDemoMode()) { router.push("/dashboard"); return; }
     const checkAuth = async () => {
       const { data, error } = await supabase.auth.getSession();
       // Sur la page de login, un token périmé doit simplement laisser
@@ -138,6 +141,11 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
+      if (isLogin && isDemoCredentials(email, password)) {
+        enterDemo();
+        router.push("/dashboard");
+        return;
+      }
       if (isLogin) {
         const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
         if (signInError) throw signInError;
@@ -257,6 +265,22 @@ export default function LoginPage() {
             {isLogin ? "Se connecter" : "Créer mon compte"}
           </Button>
         </form>
+
+        {/* Compte démo : n'existe qu'en développement (lib/devDemo.ts). */}
+        {demoAllowed() && isLogin && (
+          <div style={{
+            marginTop: 16, padding: "10px 12px", borderRadius: 8, fontSize: 12,
+            background: "color-mix(in srgb, var(--color-text, #0D0D0D) 4%, transparent)", color: "var(--color-text-sub, #5C5C5C)",
+          }}>
+            Compte démo (local) : <strong>{DEMO_CREDENTIALS.email}</strong> / <strong>{DEMO_CREDENTIALS.password}</strong>
+            {" · "}
+            <button type="button"
+              onClick={() => { enterDemo(); router.push("/dashboard"); }}
+              style={{ border: "none", background: "none", padding: 0, cursor: "pointer", font: "inherit", fontWeight: 600, color: "var(--color-text, #0D0D0D)", textDecoration: "underline" }}>
+              Entrer
+            </button>
+          </div>
+        )}
 
         {/* Divider */}
         <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "20px 0" }}>

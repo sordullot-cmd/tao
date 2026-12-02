@@ -60,11 +60,12 @@ export function bucketStats<T extends InsightTrade>(
   });
 }
 
-/* Partage des émotions de TradesPage. « Sortie anticipée » et « ennui » sont
-   rangés du côté négatif : ce ne sont pas des erreurs de marché, mais ce sont
-   des écarts au plan — exactement ce que la comparaison doit isoler. */
+/* Partage des émotions de TradesPage. « Sortie anticipée », « entrée trop
+   tôt » et « ennui » sont rangés du côté négatif : ce ne sont pas des erreurs
+   de marché, mais ce sont des écarts au plan — exactement ce que la
+   comparaison doit isoler. */
 export const POSITIVE_EMOTIONS = ["calm", "followed"] as const;
-export const NEGATIVE_EMOTIONS = ["fomo", "revenge", "overconfident", "hesitation", "boredom", "earlyexit"] as const;
+export const NEGATIVE_EMOTIONS = ["fomo", "revenge", "overconfident", "hesitation", "boredom", "earlyexit", "earlyentry"] as const;
 
 export type Valence = "positive" | "negative";
 

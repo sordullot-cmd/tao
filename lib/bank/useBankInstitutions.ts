@@ -19,6 +19,8 @@
 import { useEffect, useState } from "react";
 
 import { bankLogo, bankMatchKey } from "@/lib/bank/bankLogos";
+import { isDemoMode } from "@/lib/devDemo";
+import { DEMO_INSTITUTIONS } from "@/lib/demo/seeds/finance";
 
 export interface InstitutionDTO {
   id: string;
@@ -86,16 +88,22 @@ export function resetInstitutionsCache(): void {
   inflight = null;
 }
 
+/* Démo : un catalogue réduit, servi sans passer par le cache de module — il y
+   resterait une demi-heure après la sortie de la démo, à la place du vrai. */
+const DEMO_SNAPSHOT = { institutions: DEMO_INSTITUTIONS, configured: true, error: null, loading: false };
+
 export function useBankInstitutions(): Snapshot & { loading: boolean } {
   const [state, setState] = useState<Snapshot & { loading: boolean }>(() =>
-    isFresh(cache)
+    isDemoMode()
+      ? DEMO_SNAPSHOT
+      : isFresh(cache)
       ? { institutions: cache.institutions, configured: cache.configured, error: cache.error, loading: false }
       : { institutions: [], configured: false, error: null, loading: true },
   );
 
   useEffect(() => {
     // Le cache a déjà servi l'état initial : rien à charger, rien à écrire.
-    if (isFresh(cache)) return;
+    if (isDemoMode() || isFresh(cache)) return;
     let cancelled = false;
     /* L'écriture n'est pas un rendu en cascade : elle a lieu à la RÉPONSE, pas
        au montage — c'est le cas d'usage même d'un effet. */

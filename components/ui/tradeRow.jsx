@@ -62,8 +62,11 @@ export default function TradeRow({ trade, onOpen, showDate = false }) {
       role="button"
       tabIndex={0}
       data-no-press
-      onClick={onOpen}
-      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(); } }}
+      /* La ligne passe son trade : la fiche d'un compte s'en sert pour
+         ouvrir la page Trades directement dessus. Les autres appelants
+         ignorent l'argument. */
+      onClick={() => onOpen?.(trade)}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen?.(trade); } }}
       style={{display:"flex",flexDirection:"column",gap:4,padding:"9px 8px",margin:"0 -8px",borderRadius:10,borderBottom:`1px solid ${T.border}`,cursor:"pointer",transition:"background 120ms ease"}}
       onMouseEnter={e => { e.currentTarget.style.background = T.rowHighlight; }}
       onMouseLeave={e => { e.currentTarget.style.background = "transparent"; }}

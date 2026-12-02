@@ -39,7 +39,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/lib/auth/supabaseAuthProvider";
-import { isDemoMode } from "@/lib/devDemo";
+import { isDemoMode, demoKey } from "@/lib/devDemo";
 
 /* Relais entre les instances qui partagent une clé.
    Une modale et la page qui l'a ouverte appellent le hook chacune de son côté :
@@ -86,7 +86,7 @@ function broadcast(key: string, value: unknown, from: Listener): void {
 }
 
 export function useCloudState<T>(
-  storageKey: string,
+  rawStorageKey: string,
   cloudKey: string,
   defaultValue: T
 ): [T, (updater: T | ((prev: T) => T)) => void, boolean] {
@@ -94,6 +94,8 @@ export function useCloudState<T>(
   // sans connexion, plutôt que d'empiler des écritures que Supabase refusera.
   const { user: authUser } = useAuth();
   const user = isDemoMode() ? null : authUser;
+  // …et sous une clé à part : les vraies données locales restent intactes.
+  const storageKey = demoKey(rawStorageKey);
   const supabase = createClient();
 
   const [value, setLocalValue] = useState<T>(() => {

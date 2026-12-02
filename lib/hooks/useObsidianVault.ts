@@ -33,6 +33,7 @@ import {
   type VaultFs,
   type VaultMode,
 } from "@/lib/notes/vaultFs";
+import { isDemoMode } from "@/lib/devDemo";
 
 const INDEX_KEY = "tao_obsidian_index";
 const AUTO_KEY = "tao_obsidian_autosync";
@@ -123,6 +124,11 @@ export function useObsidianVault({ notes, setNotes, hydrated }: UseObsidianVault
 
   // -------------------------------------------------- reprise du dossier lié
   useEffect(() => {
+    /* Compte démo : le dossier lié est celui du VRAI compte (handle gardé dans
+       IndexedDB `tr4de-vault`). Le reprendre écrirait les notes fictives dans
+       le vrai vault et ramènerait les vraies notes dans la démo. On se déclare
+       donc sans accès disque — statut « unsupported », aucun bouton de liaison. */
+    if (isDemoMode()) return;
     let cancelled = false;
     setMode(vaultMode());
     indexRef.current = loadIndex();
@@ -224,6 +230,7 @@ export function useObsidianVault({ notes, setNotes, hydrated }: UseObsidianVault
   }, []);
 
   const link = useCallback(async () => {
+    if (isDemoMode()) return;
     setError(null);
     try {
       const fs = await pickVault();

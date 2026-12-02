@@ -29,6 +29,7 @@ import { FUNDEDNEXT } from "./fundednext";
 import { THE5ERS } from "./the5ers";
 import { UPCOMERS } from "./upcomers";
 import { EARN2TRADE } from "./earn2trade";
+import { applyFill, completePhase } from "./fill";
 
 export type { FirmCatalog, PhaseRules, ProgramSize, PropProgram, DrawdownKind, ProgramVariant } from "./types";
 
@@ -47,7 +48,7 @@ const RAW_CATALOGS: FirmCatalog[] = [
 
 export const FIRM_CATALOGS: FirmCatalog[] = RAW_CATALOGS.map((c) => ({
   ...c,
-  programs: c.programs.flatMap(expandOptions),
+  programs: c.programs.map((p) => applyFill(c.brand, p)).flatMap(expandOptions),
 }));
 
 const BY_BRAND = new Map(FIRM_CATALOGS.map((c) => [c.brand, c]));
@@ -109,6 +110,15 @@ export type Phase = "eval" | "funded";
  * l'appelant doit distinguer « pas de règle » de « règles vides ».
  */
 export function programPhase(program: PropProgram, size: ProgramSize | null, phase: Phase): PhaseRules | null {
+  const merged = mergePhase(program, size, phase);
+  if (!merged) return null;
+  /* Le financé complète ce qu'il tait avec l'évaluation : il faut donc la
+     lire brute, avant ses propres défauts. */
+  const evalRules = phase === "funded" ? mergePhase(program, size, "eval") : null;
+  return completePhase(merged, phase, { program, size, evalRules });
+}
+
+function mergePhase(program: PropProgram, size: ProgramSize | null, phase: Phase): PhaseRules | null {
   const common = program.common?.[phase];
   const own = size?.[phase];
   if (phase === "eval" && program.direct) return null;
