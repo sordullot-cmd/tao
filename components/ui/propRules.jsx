@@ -14,14 +14,14 @@
  */
 
 import React from "react";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, Pencil } from "lucide-react";
 import { T, HAIRLINE } from "@/lib/ui/tokens";
 import { TYPE, TABULAR } from "@/lib/ui/type";
 import { t, useLang } from "@/lib/i18n";
 import { getCurrencySymbol } from "@/lib/userPrefs";
 import { LogoTile } from "@/components/ui/accountRows";
-import { PrimaryBtn, GhostBtn, PillGroup } from "@/components/modals/AccountModals";
-import { Modal, PreviewLine, PreviewRule } from "@/components/ui/form";
+import { PrimaryBtn, PillGroup } from "@/components/modals/AccountModals";
+import { Modal, PreviewLine, PreviewRule, IconButton } from "@/components/ui/form";
 import { parseAccountSize } from "@/lib/propFirms";
 import {
   findProgram, programPhase, programSize,
@@ -480,12 +480,21 @@ export function AccountRulesSheet({
   const ceilingNext = limit && total > 0 ? L * total / (1 - L) : 0;
   const oneDayFix = ceilingNext > best;
   const maxNext = oneDayFix ? Math.ceil(ceilingNext * 100) / 100 - 0.01 : 0;
+  /* Règle déjà hors d'atteinte en un jour : « pas en 1 jour » laissait sans
+     consigne. Le plafond utile devient alors le meilleur jour lui-même — en
+     deçà, la part baisse et le profit exigé ne bouge pas ; au-delà, ce jour
+     devient le nouveau meilleur et la cible remonte avec lui (÷ L). On aurait
+     pu viser le gain qui garde seulement le POURCENTAGE stable, mais il est
+     bien plus haut (infini à 100 %) et ferait monter la cible : un mauvais
+     conseil sous couvert d'exactitude. */
+  const holdNext = !oneDayFix && total > 0 && best > 0 ? best : 0;
+  const capNext = maxNext > 0 ? maxNext : holdNext;
   /* Course large : le curseur sert aussi à voir ce qu'un GROS jour coûterait
      (au-delà du trait), pas seulement à trouver le plafond. */
   const sliderMax = Math.max(2000, Math.ceil(Math.max(maxNext, best) * 3 / 500) * 500);
   /* Position de départ : franchement sous le plafond, jamais pile dessus
      (le curseur avance de 50 en 50, et un arrondi tombait sur la limite). */
-  const [tomorrow, setTomorrow] = React.useState(() => Math.min(sliderMax, Math.max(50, Math.floor(maxNext * 0.8 / 50) * 50 || 500)));
+  const [tomorrow, setTomorrow] = React.useState(() => Math.min(sliderMax, Math.max(50, Math.floor(capNext * 0.8 / 50) * 50 || 500)));
   const simBest = Math.max(best, tomorrow);
   const simTotal = total + tomorrow;
   const simPct = simTotal > 0 ? (simBest / simTotal) * 100 : 0;
@@ -513,7 +522,11 @@ export function AccountRulesSheet({
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 16, padding: "4px 0 12px", borderBottom: `1px solid ${HAIRLINE}` }}>
         <Kpi label={t("propInfo.bestDay")} value={best > 0 ? money(best) : "–"} />
         <Kpi label={t("propInfo.countedProfit")} value={money(total)} />
-        <Kpi label={t("propInfo.biggestNext")} value={maxNext > 0 ? money(Math.floor(maxNext)) : total > 0 ? t("propInfo.notInOneDay") : "–"} />
+        <Kpi
+          label={t("propInfo.biggestNext")}
+          value={capNext > 0 ? money(Math.floor(capNext)) : total > 0 ? t("propInfo.notInOneDay") : "–"}
+          sub={holdNext > 0 ? t("propInfo.holdSub") : undefined}
+        />
         <Kpi label={t("propInfo.toFixProfit")} value={!inProfit || p.consistencyMet ? t("propInfo.nothingToDo") : money(p.consistencyRemaining)} />
       </div>
 
@@ -546,14 +559,15 @@ export function AccountRulesSheet({
           <DaySlider
             value={tomorrow}
             max={sliderMax}
-            mark={maxNext > 0 ? maxNext : null}
-            markLabel={maxNext > 0 ? fill("propInfo.markMax", { n: money(Math.floor(maxNext)) }) : null}
+            mark={capNext > 0 ? capNext : null}
+            markLabel={capNext > 0 ? fill("propInfo.markMax", { n: money(Math.floor(capNext)) }) : null}
             onChange={setTomorrow}
             label={t("propInfo.ifTomorrow")}
           />
           <span style={{ ...TYPE.label, color: simOk ? T.textSub : T.red, lineHeight: 1.5 }}>
             {fill(simOk ? "propInfo.simOk" : "propInfo.simOver", { pct: simPct.toFixed(1), n: limit })}
             {maxNext > 0 ? ` ${fill("propInfo.simKeep", { n: money(Math.floor(maxNext)) })}` : ""}
+            {holdNext > 0 ? ` ${fill("propInfo.simHold", { n: money(Math.floor(holdNext)) })}` : ""}
           </span>
         </div>
       </Lines>
@@ -657,7 +671,17 @@ export function AccountRulesSheet({
         <>
           {onEdit && (
             <span style={{ marginRight: "auto" }}>
-              <GhostBtn onClick={onEdit}>{t("accountModal.editTitle")}</GhostBtn>
+              {/* Icône seule : à côté de « Fermer », deux libellés en pied se
+                  disputaient l'œil. Le nom reste en infobulle et pour les
+                  lecteurs d'écran. */}
+              <IconButton
+                onClick={onEdit}
+                aria-label={t("accountModal.editTitle")}
+                title={t("accountModal.editTitle")}
+                style={{ width: 34, height: 34 }}
+              >
+                <Pencil size={15} strokeWidth={1.75} />
+              </IconButton>
             </span>
           )}
           <PrimaryBtn onClick={onClose}>{t("common.close")}</PrimaryBtn>
