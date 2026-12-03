@@ -5,7 +5,7 @@ import { PLATFORMS } from "@/lib/brokers/platforms";
 describe("brandColors", () => {
   it("reconnaît une marque par son id, son nom et une saisie libre", () => {
     expect(brandColor("topstep")).toBe("#44E0F5");
-    expect(brandColor("Alpha Futures")).toBe("#1B5DFC");
+    expect(brandColor("Alpha Futures")).toBe("#10B981");
     expect(brandColor("mon compte FTMO n°2")).toBe("#0781FE");
     expect(brandColor("courtier inconnu")).toBeNull();
   });
@@ -24,7 +24,7 @@ describe("brandColors", () => {
   it("fait toujours passer la prop firm avant la plateforme", () => {
     const firm = { name: "Topstep", platform: "tradovate" };
     expect(accountBrandColor({ broker: "Tradovate", account_type: "funded" }, firm)).toBe("#44E0F5");
-    expect(accountBrandColor({ name: "Lucid 50k", broker: "Tradovate" }, null)).toBe("#FF7A1A");
+    expect(accountBrandColor({ name: "Lucid 50k", broker: "Tradovate" }, null)).toBe("#00D98B");
     expect(accountBrandColor({ name: "Compte 3", broker: "Apex Trader Funding" }, null)).toBe("#0026FF");
   });
 
