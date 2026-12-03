@@ -5,7 +5,7 @@ import { T, HAIRLINE } from "@/lib/ui/tokens";
 import { TYPE, TABULAR } from "@/lib/ui/type";
 import { TAG_COLORS } from "@/lib/ui/tradingColors";
 import { CARD, downsampleLTTB, sparklineBudget } from "@/components/ui/da";
-import { brandColor, accountBrandColor, firmBrandColor } from "@/lib/ui/brandColors";
+import { brandColor, accountBrandColor, firmBrandColor, resolveAccountBrandKey } from "@/lib/ui/brandColors";
 import {
   LogoTile, PassFundedButton,
 } from "@/components/ui/accountRows";
@@ -449,11 +449,23 @@ export default function AccountsPage({ accountsLoading = false, accounts = [], t
     { id: "live", label: "Live", count: liveAccounts.filter((a) => typeOf(a) === "live" || typeOf(a) === "demo").length },
     { id: "failed", label: "Échoués", count: failedAccounts.length },
   ].filter((f) => f.id === "all" || f.count > 0);
-  const shownAccounts = (accountFilter === "failed" ? failedAccounts
+  /* Les comptes d'une même firme se suivent : éparpillés par le tri
+     d'activité, deux comptes Lucid se retrouvaient aux deux bouts de la
+     grille. Le regroupement garde pourtant l'activité comme boussole — une
+     firme prend la place de son compte le plus actif, et ses comptes la
+     suivent dans leur ordre d'activité. Sans firme rattachée, la maison
+     reconnue dans le nom ou le broker (« Lucid 50k ») sert de clé ; à défaut,
+     le compte reste seul. */
+  const firmKeyOf = (a) => a.firm_id || resolveAccountBrandKey(a, null) || `solo:${a.id}`;
+  const byActivitySorted = (accountFilter === "failed" ? failedAccounts
     : accountFilter === "all" ? liveAccounts
     : accountFilter === "live" ? liveAccounts.filter((a) => typeOf(a) === "live" || typeOf(a) === "demo")
     : liveAccounts.filter((a) => typeOf(a) === accountFilter)
   ).slice().sort(byActivity);
+  const groupRank = new Map();
+  byActivitySorted.forEach((a) => { const k = firmKeyOf(a); if (!groupRank.has(k)) groupRank.set(k, groupRank.size); });
+  // Array#sort est stable : l'ordre d'activité survit à l'intérieur d'un groupe.
+  const shownAccounts = byActivitySorted.sort((a, b) => groupRank.get(firmKeyOf(a)) - groupRank.get(firmKeyOf(b)));
 
   /* Comptes et firmes arrivent de Supabase après l'authentification. L'état
      vide de cette page est une invitation à créer un premier compte : la
