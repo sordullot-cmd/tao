@@ -66,6 +66,8 @@ import MerchantAvatar from "@/components/ui/MerchantAvatar";
 import { findMerchant, findTransferBank } from "@/lib/bank/merchants";
 import { useBankAccounts } from "@/lib/bank/useBankAccounts";
 import { useBankTransactionsAll } from "@/lib/bank/useBankTransactions";
+import { mergeWithoutInternalTransfers, ownedBankSlugs } from "@/lib/bank/internalTransfers";
+import { usePatrimoine } from "@/lib/patrimoine";
 import {
   categorizeTransaction, categoryColor, categoryLabelKey, parentOfSub,
   spendingByCategory, subLabelKey, subcategorizeTransaction,
@@ -297,16 +299,21 @@ export default function CashflowPage({ setPage }) {
   const uids = React.useMemo(() => bank.accounts.map((a) => a.uid), [bank.accounts]);
   const { byUid, loading } = useBankTransactionsAll(uids, depth);
 
-  /* Les relevés de tous les comptes mis bout à bout. Le cache peut contenir plus
-     profond que ce qu'on affiche : le recadrage se fait ici, pas à la requête. */
-  const all = React.useMemo(() => {
-    const list = [];
-    for (const uid of uids) {
-      const rows = byUid[uid];
-      if (rows) list.push(...rows);
-    }
-    return list;
-  }, [byUid, uids]);
+  /* Banques où l'on détient un actif, agrégé ou saisi : un virement vers l'une
+     d'elles déplace de l'argent, il ne le dépense pas. */
+  const [patrimoine] = usePatrimoine();
+  const owned = React.useMemo(
+    () => ownedBankSlugs([...patrimoine.assets, ...bank.accounts]),
+    [patrimoine.assets, bank.accounts],
+  );
+
+  /* Les relevés de tous les comptes mis bout à bout, virements internes retirés
+     (cf. `lib/bank/internalTransfers`). Le cache peut contenir plus profond que
+     ce qu'on affiche : le recadrage se fait ici, pas à la requête. */
+  const all = React.useMemo(
+    () => mergeWithoutInternalTransfers(byUid, uids, owned),
+    [byUid, uids, owned],
+  );
 
   const txs = React.useMemo(() => withinRange(all, range.from, range.to), [all, range]);
 

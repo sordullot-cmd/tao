@@ -55,6 +55,7 @@ import {
 } from "@/lib/patrimoine";
 import { bankAccountToAsset, useBankAccounts } from "@/lib/bank/useBankAccounts";
 import { useBankTransactionsAll } from "@/lib/bank/useBankTransactions";
+import { mergeWithoutInternalTransfers, ownedBankSlugs } from "@/lib/bank/internalTransfers";
 import { depthOf, withinDays, ALL_DAYS } from "@/lib/bank/transactions";
 import { categoryLabelKey, spendingByCategory, spendingPalette } from "@/lib/bank/categories";
 import { reconstructHistory } from "@/lib/patrimoineHistory";
@@ -400,7 +401,7 @@ export default function PatrimoinePage({ setPage, setSelectedAssetId, setSelecte
           alignItems: "stretch",
         }}
       >
-        <SpendingByCategory accounts={bank.accounts} />
+        <SpendingByCategory accounts={bank.accounts} assets={store.assets} />
         <BudgetSummary onOpen={() => setPage?.("budget")} />
       </div>
 
@@ -478,7 +479,7 @@ function PeriodChange({ change, period }) {
  * Rien ne s'affiche sans compte agrégé : la répartition des dépenses n'a pas de
  * saisie manuelle derrière elle, un état vide serait un contrôle sans matière.
  */
-function SpendingByCategory({ accounts }) {
+function SpendingByCategory({ accounts, assets = [] }) {
   /* Le MOIS EN COURS, et rien d'autre : la carte d'à côté montre un budget
      mensuel, et deux fenêtres différentes côte à côte donnaient deux chiffres
      qu'on croyait comparables. Les pastilles qui la réglaient sont donc parties
@@ -491,16 +492,18 @@ function SpendingByCategory({ accounts }) {
   const uids = React.useMemo(() => accounts.map((a) => a.uid), [accounts]);
   const { byUid, loading } = useBankTransactionsAll(uids, depth);
 
-  /* Les relevés de tous les comptes mis bout à bout, puis recadrés sur la
-     fenêtre : le cache peut contenir plus profond que ce qu'on affiche. */
-  const txs = React.useMemo(() => {
-    const all = [];
-    for (const uid of uids) {
-      const list = byUid[uid];
-      if (list) all.push(...list);
-    }
-    return withinDays(all, days);
-  }, [byUid, uids, days]);
+  /* Les relevés de tous les comptes mis bout à bout, virements entre ses propres
+     comptes retirés (cf. `lib/bank/internalTransfers`), puis recadrés sur la
+     fenêtre. Le retrait passe AVANT le recadrage : une paire débit/crédit peut
+     enjamber le bord du mois. */
+  const owned = React.useMemo(
+    () => ownedBankSlugs([...assets, ...accounts]),
+    [assets, accounts],
+  );
+  const txs = React.useMemo(
+    () => withinDays(mergeWithoutInternalTransfers(byUid, uids, owned), days),
+    [byUid, uids, owned, days],
+  );
 
   const { slices, total } = React.useMemo(() => spendingByCategory(txs), [txs]);
 

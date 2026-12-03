@@ -597,6 +597,20 @@ export function findTransferBank(tx: BankTransaction | null | undefined): Mercha
 }
 
 /**
+ * Banque désignée par un NOM libre — l'établissement d'un actif saisi à la main
+ * (« Boursorama », « Revolut Ltd »), pas un libellé d'opération.
+ *
+ * Même table, même clé de recherche que `findTransferBank` : c'est ce qui permet
+ * de dire qu'un virement « VIR VERS BOURSOBANK » et un actif « Boursorama »
+ * désignent le même établissement, sans maintenir une seconde liste d'alias.
+ */
+export function findBankByName(name: string | null | undefined): Merchant | null {
+  const key = merchantSearchKey(String(name || ""));
+  if (!key) return null;
+  return MERCHANTS.find((m) => m.merchant.bank && m.match.test(key))?.merchant ?? null;
+}
+
+/**
  * Encre lisible sur une couleur de marque. Calculée plutôt que saisie : la
  * table porte une soixantaine de couleurs, et un couple à maintenir par entrée
  * finirait par comporter un blanc sur jaune.
