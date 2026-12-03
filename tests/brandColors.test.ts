@@ -24,7 +24,7 @@ describe("brandColors", () => {
   it("fait toujours passer la prop firm avant la plateforme", () => {
     const firm = { name: "Topstep", platform: "tradovate" };
     expect(accountBrandColor({ broker: "Tradovate", account_type: "funded" }, firm)).toBe("#44E0F5");
-    expect(accountBrandColor({ name: "Lucid 50k", broker: "Tradovate" }, null)).toBe("#00D98B");
+    expect(accountBrandColor({ name: "Lucid 50k", broker: "Tradovate" }, null)).toBe("#A7B0BC");
     expect(accountBrandColor({ name: "Compte 3", broker: "Apex Trader Funding" }, null)).toBe("#0026FF");
   });
 

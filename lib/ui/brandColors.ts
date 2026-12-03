@@ -47,8 +47,11 @@ export const BRAND_COLORS: Record<string, BrandPalette> = {
   },
   lucid: {
     aliases: ["lucid trading"],
-    primary: "#00D98B",
-    secondary: ["#61F8AB", "#6D8CCD"],
+    /* L'argent du logo (une sphère aux reflets gris-blanc). Un blanc pur
+       disparaîtrait sur le fond clair : ce gris argenté reste lisible dans les
+       deux thèmes. Secondaires : un argent plus clair puis un gris acier. */
+    primary: "#A7B0BC",
+    secondary: ["#D3D9E0", "#6E7886"],
     propFirm: true,
   },
   topstep: {
