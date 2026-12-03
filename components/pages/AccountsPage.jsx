@@ -35,6 +35,7 @@ import { getLocalDateString } from "@/lib/dateUtils";
 import { refreshTradesCache } from "@/lib/tradesCache";
 import { resolvePlatformIcon, platformName, platformById } from "@/lib/brokers/platforms";
 import { firmLogo } from "@/lib/accountBrand";
+import { accountColor, AGGREGATE_CURVE_COLOR } from "@/lib/ui/accountTypes";
 import { FIELD_BG as DA_FIELD_BG } from "@/lib/ui/tokens";
 import { Modal as DAModal, PillButton as DAPillButton, PreviewLine, PreviewRule } from "@/components/ui/form";
 import { SkeletonScreen, SkeletonCard, SkeletonList, SkeletonHero, SkeletonToolbar, Skeleton, showSkeleton } from "@/components/ui/Skeleton";
@@ -853,9 +854,12 @@ function LiveAccountCard({ account, firm, firmName, view, series, canPass, passi
   /* Badge de tête : le type du compte avec sa taille, ou « Prop firm » pour une
      carte de firme — dont le type n'a pas de sens, ses comptes pouvant être de
      types différents. */
-  /* La carte reste neutre : courbe et montant utilisent l'encre du thème,
-     sans reprendre les couleurs de la firme ni celles du gain/perte. */
-  const curveColor = T.text;
+  /* La courbe prend la couleur du type du compte — la même que ses pastilles
+     ailleurs dans l'app, pour qu'on le reconnaisse d'un coup d'œil. Une carte
+     de firme ou de groupe agrège des comptes de types mêlés : aucun type ne
+     s'y applique, elle prend l'accent réservé aux agrégats. Le montant, lui,
+     reste à l'encre du thème. */
+  const curveColor = isFirm || groupBadge ? AGGREGATE_CURVE_COLOR : accountColor(account);
   const pnlColor = T.text;
   /* Montant principal : valeur des comptes, ou P&L seul quand la firme est
      réglée ainsi (« Paramètres de la firme »). Le même réglage pilote le
