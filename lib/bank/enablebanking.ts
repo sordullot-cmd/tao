@@ -278,6 +278,23 @@ function pickBalance(
   return balances[0]?.balance_amount;
 }
 
+/**
+ * Un compte-CARTE n'est pas un compte : c'est une vue sur le compte courant
+ * qu'elle débite. Certaines banques (BoursoBank en tête) l'exposent pourtant
+ * comme un compte à part, avec ses propres opérations — les MÊMES que celles du
+ * compte courant. Le garder doublait chaque paiement par carte dans les
+ * dépenses, et ajoutait au patrimoine un « solde » qui n'est qu'un encours.
+ *
+ * `CARD` est le code ISO 20022 ; le nom sert de repli pour les banques qui ne
+ * renseignent pas le type. Le motif exige un mot de carte EN TÊTE ou un réseau
+ * (Visa, Mastercard) : « Compte chèque carte » ne doit pas disparaître.
+ */
+export function isCardAccount(details: { cash_account_type?: string; name?: string; product?: string }): boolean {
+  if (details.cash_account_type === "CARD") return true;
+  const label = `${details.name ?? ""} ${details.product ?? ""}`.toLowerCase();
+  return /^\s*(carte|card|cb)\b|\b(visa|mastercard|master card|american express|amex)\b/.test(label);
+}
+
 function mapAccountType(cashAccountType?: string): "checking" | "savings" {
   return cashAccountType === "SVGS" ? "savings" : "checking";
 }
@@ -316,18 +333,23 @@ async function fetchOneAccount(
   uid: string,
   aspspName: string,
   psu?: PsuContext,
-): Promise<BankAccount | { error: string }> {
+): Promise<BankAccount | { error: string } | { skipped: true }> {
   try {
     const [balResp, detResp] = await Promise.all([
       ebFetch(`/accounts/${uid}/balances`, undefined, psu),
       ebFetch(`/accounts/${uid}/details`, undefined, psu),
     ]);
+    /* Les détails d'abord : un compte-carte est écarté avant même de regarder
+       son solde — une carte en échec ne doit pas produire de message d'erreur
+       pour un compte qu'on n'aurait de toute façon pas affiché. */
+    const details = detResp.ok ? await detResp.json() : {};
+    if (isCardAccount(details)) return { skipped: true };
+
     if (!balResp.ok) return { error: (await ebError(balResp, `${aspspName} (soldes)`)).message };
     const balances = (await balResp.json()).balances ?? [];
     const amount = pickBalance(balances);
     if (!amount) return { error: `${aspspName} : aucun solde rendu pour ce compte.` };
 
-    const details = detResp.ok ? await detResp.json() : {};
     return {
       id: `enablebanking-${uid}`,
       uid,
@@ -381,6 +403,7 @@ export async function fetchAccounts(
 
   const accounts: BankAccount[] = [];
   for (const r of results) {
+    if ("skipped" in r) continue;
     if ("error" in r) errors.push(r.error);
     else accounts.push({ ...r, logo: logos.get(r.institution) ?? null });
   }

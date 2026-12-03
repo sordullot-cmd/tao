@@ -68,7 +68,7 @@ function formatBalanceTime(iso) {
 export default function PatrimoineBankPage({ setPage }) {
   useLang();
   const {
-    configured, connections, accounts, error, reload, revalidating, updatedAt, loading,
+    configured, connections, accounts, error, warning, reload, revalidating, updatedAt, loading,
   } = useBankAccounts();
   /* Le choix de l'établissement et la redirection DSP2 vivent dans la modale
      (components/modals/PatrimoineModals.jsx) : la page n'a plus qu'à l'ouvrir. */
@@ -334,11 +334,15 @@ export default function PatrimoineBankPage({ setPage }) {
               <span style={{ fontWeight: 600, color: T.text, fontVariantNumeric: "tabular-nums" }}>{fmt(total)}</span>
             </div>
 
-            {error && (
-              <div role="alert" style={{ fontSize: 13, color: T.pnlNeg }}>
-                {t("patrimoine.bank.balancesError")} {error}
-              </div>
-            )}
+          </div>
+        )}
+
+        {/* HORS de la liste des comptes : c'est précisément quand elle est vide —
+            la seule banque connectée ne répond pas — qu'il y a le plus besoin de
+            lire pourquoi. Dans la liste, le message n'apparaissait jamais. */}
+        {(error || warning) && (
+          <div role="alert" style={{ fontSize: 13, color: T.pnlNeg }}>
+            {t("patrimoine.bank.balancesError")} {error || warning}
           </div>
         )}
 

@@ -62,6 +62,9 @@ interface State {
   /** Relecture en cours par-dessus des comptes déjà affichés. */
   revalidating: boolean;
   error: string | null;
+  /** Banques en échec alors que d'autres ont répondu — rien n'est perdu de ce
+   *  qui s'affiche, mais il faut savoir qu'il en manque. */
+  warning: string | null;
   /** ISO de la dernière agrégation réussie — `null` si aucune. */
   updatedAt: string | null;
 }
@@ -73,6 +76,7 @@ const EMPTY: State = {
   loading: true,
   revalidating: false,
   error: null,
+  warning: null,
   updatedAt: null,
 };
 
@@ -232,6 +236,7 @@ function refresh(): Promise<void> {
         loading: false,
         revalidating: false,
         error,
+        warning: typeof data.warning === "string" ? data.warning : null,
         // L'horodatage ne bouge que sur une agrégation réussie : il doit dater
         // les SOLDES affichés, pas la dernière tentative.
         updatedAt: keepAccounts || error ? snapshot.updatedAt : new Date().toISOString(),

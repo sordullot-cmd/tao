@@ -69,3 +69,20 @@ describe("chargement de la clé", () => {
     expect(() => loadPrivateKey(b64(fake))).toThrow(/Clé privée Enable Banking illisible/);
   });
 });
+
+describe("Comptes-carte", () => {
+  it("écarte la carte que la banque expose comme un compte à part", async () => {
+    /* Chez BoursoBank, la carte remonte avec les mêmes opérations que le compte
+       courant : la garder doublait chaque paiement dans les dépenses. */
+    const { isCardAccount } = await import("@/lib/bank/enablebanking");
+    expect(isCardAccount({ cash_account_type: "CARD" })).toBe(true);
+    expect(isCardAccount({ name: "CB VISA ULTIM" })).toBe(true);
+    expect(isCardAccount({ name: "Carte Welcome" })).toBe(true);
+  });
+
+  it("garde les comptes dont le nom parle de carte sans en être une", async () => {
+    const { isCardAccount } = await import("@/lib/bank/enablebanking");
+    expect(isCardAccount({ cash_account_type: "CACC", name: "Compte chèque carte" })).toBe(false);
+    expect(isCardAccount({ cash_account_type: "SVGS", name: "Livret A" })).toBe(false);
+  });
+});

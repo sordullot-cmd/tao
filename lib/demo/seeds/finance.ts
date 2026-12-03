@@ -153,6 +153,7 @@ export function demoBankState() {
     loading: false,
     revalidating: false,
     error: null as string | null,
+    warning: null as string | null,
     updatedAt: new Date().toISOString(),
   };
 }

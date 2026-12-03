@@ -36,16 +36,23 @@ export async function GET(request: NextRequest) {
 
   try {
     const { accounts, errors } = await fetchAccounts(rows, psuFromRequest(request.headers));
-    /* Des échecs partiels restent silencieux : les comptes obtenus suffisent à
-       la page. Mais AUCUN compte obtenu doit se lire comme une erreur — sinon la
-       page reçoit une liste vide « réussie » et n'a rien à expliquer. */
+    /* AUCUN compte obtenu se lit comme une erreur — sinon la page reçoit une
+       liste vide « réussie » et n'a rien à expliquer. Un échec PARTIEL n'en est
+       pas une (les comptes obtenus s'affichent), mais il doit se dire aussi :
+       une banque qui échoue à côté d'une autre qui répond disparaissait
+       simplement de la page, sans qu'on sache qu'elle avait été interrogée. */
     if (accounts.length === 0 && errors.length > 0) {
       return NextResponse.json(
         { configured: true, connections: rows, accounts, error: errors.join(" · ") },
         { status: 502 },
       );
     }
-    return NextResponse.json({ configured: true, connections: rows, accounts });
+    return NextResponse.json({
+      configured: true,
+      connections: rows,
+      accounts,
+      warning: errors.length > 0 ? errors.join(" · ") : null,
+    });
   } catch (err) {
     /* Les connexions sont rendues même quand les soldes échouent : la page peut
        alors proposer de reconnecter la banque, ce qu'une liste vide ne
