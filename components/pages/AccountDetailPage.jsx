@@ -10,7 +10,8 @@ import { t, useLang } from "@/lib/i18n";
 import { ARCHIVED_VIEW_ID } from "@/lib/utils/archivedAccounts";
 import { parseAccountSize, deleteTradingAccount, passAccountToFunded } from "@/lib/propFirms";
 import { resolvePlatformIcon } from "@/lib/brokers/platforms";
-import { accountColor, AGGREGATE_CURVE_COLOR } from "@/lib/ui/accountTypes";
+import { AGGREGATE_CURVE_COLOR } from "@/lib/ui/accountTypes";
+import { accountBrandColor } from "@/lib/ui/brandColors";
 import {
   CARD, BackLink,
   PeriodPills, PERIODS, windowSeries,
@@ -780,11 +781,13 @@ export default function AccountDetailPage({ accountsLoading = false, accountId, 
             points={curve}
             guides={chartGuides}
             valueOffset={capital || 0}
-            /* Même couleur que la courbe de la carte du compte, pour qu'on le
-               reconnaisse en passant de la liste au détail. La vue « eval
-               passés » agrégée porte plusieurs comptes, donc pas de type
-               unique : elle prend l'accent des agrégats. */
-            color={aggregatedAll || !account ? AGGREGATE_CURVE_COLOR : accountColor(account)}
+            /* Même couleur que la courbe de la carte du compte — celle de sa
+               maison —, pour qu'on le reconnaisse en passant de la liste au
+               détail. La vue « eval passés » agrégée porte plusieurs comptes,
+               donc pas de maison unique : elle prend l'accent des agrégats. */
+            color={aggregatedAll || !account
+              ? AGGREGATE_CURVE_COLOR
+              : accountBrandColor(account, firmById.get(account.firm_id) || null)}
           />
         </div>
       </div>

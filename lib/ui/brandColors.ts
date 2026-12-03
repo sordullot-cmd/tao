@@ -47,8 +47,11 @@ export const BRAND_COLORS: Record<string, BrandPalette> = {
   },
   lucid: {
     aliases: ["lucid trading"],
-    primary: "#00D98B",
-    secondary: ["#61F8AB", "#6D8CCD"],
+    /* L'orange de la marque. Le logo embarqué, une sphère sombre, ne donne
+       aucune teinte exploitable : le menthe retenu auparavant n'était pas le
+       sien. Secondaires : un ambre clair puis un orange brûlé. */
+    primary: "#FF7A1A",
+    secondary: ["#FFB066", "#C2540A"],
     propFirm: true,
   },
   topstep: {
@@ -66,11 +69,13 @@ export const BRAND_COLORS: Record<string, BrandPalette> = {
   },
   alphafutures: {
     aliases: ["alpha futures"],
-    /* Un émeraude, dans la famille du nouveau logo sans en reprendre le vert
-       sapin (#00774C), jugé trop terne en courbe : le bleu de l'ancien SVG ne
-       correspondait plus à la vignette affichée à côté. */
-    primary: "#10B981",
-    secondary: ["#00774C", "#34D399"],
+    /* Le bleu de la marque, relevé dans le SVG (`alpha futur.svg`). La vignette
+       PNG verte n'est pas l'identité de la maison : l'émeraude qu'on en avait
+       tiré faisait lire Alpha comme une autre firme. Le marine du SVG
+       (#06246C) se confondrait avec l'encre du graphique : il est éclairci en
+       secondaire. */
+    primary: "#1B5DFC",
+    secondary: ["#5B8CFF", "#2A3F9E"],
     propFirm: true,
   },
   tradeday: {
