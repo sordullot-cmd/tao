@@ -143,7 +143,7 @@ async function getJwt(): Promise<string> {
  *  type DOM global, que le lint ne résout pas dans un module serveur. */
 type FetchInit = NonNullable<Parameters<typeof fetch>[1]>;
 
-async function ebFetch(path: string, init?: FetchInit): Promise<Response> {
+async function ebFetch(path: string, init?: FetchInit, psu?: PsuContext): Promise<Response> {
   const token = await getJwt();
   return fetch(`${BASE_URL}${path}`, {
     ...init,
@@ -151,9 +151,42 @@ async function ebFetch(path: string, init?: FetchInit): Promise<Response> {
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
       Accept: "application/json",
+      ...psuHeaders(psu),
       ...(init?.headers ?? {}),
     },
   });
+}
+
+/**
+ * Présence de l'utilisateur derrière la requête.
+ *
+ * Les banques françaises (norme STET : Crédit Agricole, LCL, Société Générale…)
+ * appliquent à la lettre la règle DSP2 des QUATRE consultations par jour quand
+ * l'utilisateur n'est pas là. Sans ces en-têtes, chaque appel compte comme une
+ * consultation en son absence — et l'application relit les soldes à chaque
+ * retour sur l'onglet : le quota tombe dans la matinée, la banque répond 429,
+ * et Patrimoine comme Cashflow restent vides. Transmettre l'IP et l'agent de
+ * l'utilisateur signale une consultation qu'il a lui-même déclenchée, qui
+ * n'est pas plafonnée.
+ */
+export interface PsuContext {
+  ip?: string | null;
+  userAgent?: string | null;
+}
+
+function psuHeaders(psu?: PsuContext): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (psu?.ip) headers["Psu-Ip-Address"] = psu.ip;
+  if (psu?.userAgent) headers["Psu-User-Agent"] = psu.userAgent;
+  return headers;
+}
+
+/** Contexte PSU d'une requête entrante. Derrière Vercel, l'IP du client est la
+ *  PREMIÈRE de `x-forwarded-for` ; les suivantes sont des relais. */
+export function psuFromRequest(headers: { get(name: string): string | null }): PsuContext {
+  const forwarded = headers.get("x-forwarded-for");
+  const ip = forwarded?.split(",")[0]?.trim() || headers.get("x-real-ip") || null;
+  return { ip, userAgent: headers.get("user-agent") };
 }
 
 /** Enable Banking rend `{ code, message, error, detail }` : on remonte le message
@@ -276,17 +309,23 @@ async function getLogoMap(): Promise<Map<string, string>> {
   }
 }
 
-/** Un compte en échec rend `null` : il ne doit pas faire tomber toute l'agrégation. */
-async function fetchOneAccount(uid: string, aspspName: string): Promise<BankAccount | null> {
+/** Un compte en échec rend la RAISON de l'échec plutôt que `null` : il ne doit
+ *  pas faire tomber toute l'agrégation, mais si TOUS échouent, l'utilisateur
+ *  doit lire pourquoi au lieu de contempler une page vide. */
+async function fetchOneAccount(
+  uid: string,
+  aspspName: string,
+  psu?: PsuContext,
+): Promise<BankAccount | { error: string }> {
   try {
     const [balResp, detResp] = await Promise.all([
-      ebFetch(`/accounts/${uid}/balances`),
-      ebFetch(`/accounts/${uid}/details`),
+      ebFetch(`/accounts/${uid}/balances`, undefined, psu),
+      ebFetch(`/accounts/${uid}/details`, undefined, psu),
     ]);
-    if (!balResp.ok) return null;
+    if (!balResp.ok) return { error: (await ebError(balResp, `${aspspName} (soldes)`)).message };
     const balances = (await balResp.json()).balances ?? [];
     const amount = pickBalance(balances);
-    if (!amount) return null;
+    if (!amount) return { error: `${aspspName} : aucun solde rendu pour ce compte.` };
 
     const details = detResp.ok ? await detResp.json() : {};
     return {
@@ -299,9 +338,15 @@ async function fetchOneAccount(uid: string, aspspName: string): Promise<BankAcco
       institution: aspspName,
       logo: null, // rempli par `fetchAccounts`, qui a la table des logos
     };
-  } catch {
-    return null;
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : String(err) };
   }
+}
+
+export interface AccountsResult {
+  accounts: BankAccount[];
+  /** Raisons des échecs, une par compte (ou par connexion sans compte). */
+  errors: string[];
 }
 
 /**
@@ -309,22 +354,37 @@ async function fetchOneAccount(uid: string, aspspName: string): Promise<BankAcco
  *
  * Les comptes sont interrogés EN PARALLÈLE : la latence totale est celle du
  * compte le plus lent, pas la somme de tous.
+ *
+ * Une connexion sans aucun compte est signalée comme une erreur : chez les
+ * banques STET, c'est l'utilisateur qui coche les comptes partagés pendant le
+ * consentement, et n'en cocher aucun donne une session valide mais muette.
  */
 export async function fetchAccounts(
   connections: { aspsp_name: string; account_uids: unknown }[],
-): Promise<BankAccount[]> {
+  psu?: PsuContext,
+): Promise<AccountsResult> {
+  const errors: string[] = [];
   const jobs = connections.flatMap((conn) => {
     const uids = Array.isArray(conn.account_uids) ? (conn.account_uids as string[]) : [];
-    return uids.map((uid) => fetchOneAccount(uid, conn.aspsp_name));
+    if (uids.length === 0) {
+      errors.push(
+        `${conn.aspsp_name} : aucun compte partagé lors du consentement. ` +
+          "Reconnecte la banque en cochant tes comptes.",
+      );
+    }
+    return uids.map((uid) => fetchOneAccount(uid, conn.aspsp_name, psu));
   });
 
   // La table des logos se charge PENDANT les soldes, pas après : elle ne doit
   // rien ajouter au temps d'attente.
   const [results, logos] = await Promise.all([Promise.all(jobs), getLogoMap()]);
 
-  return results
-    .filter((a): a is BankAccount => a !== null)
-    .map((a) => ({ ...a, logo: logos.get(a.institution) ?? null }));
+  const accounts: BankAccount[] = [];
+  for (const r of results) {
+    if ("error" in r) errors.push(r.error);
+    else accounts.push({ ...r, logo: logos.get(r.institution) ?? null });
+  }
+  return { accounts, errors };
 }
 
 /* ── Mouvements ────────────────────────────────────────────────────────────
@@ -380,6 +440,7 @@ const TRANSACTIONS_MAX_ROWS = 5000;
 export async function fetchTransactions(
   uid: string,
   days: number = TRANSACTIONS_WINDOW_DAYS,
+  psu?: PsuContext,
 ): Promise<BankTransaction[]> {
   const raw: RawTransaction[] = [];
   let continuationKey: string | null = null;
@@ -394,7 +455,7 @@ export async function fetchTransactions(
     if (continuationKey) params.set("continuation_key", continuationKey);
 
     const query = params.toString();
-    const resp = await ebFetch(`/accounts/${uid}/transactions${query ? `?${query}` : ""}`);
+    const resp = await ebFetch(`/accounts/${uid}/transactions${query ? `?${query}` : ""}`, undefined, psu);
     if (!resp.ok) throw await ebError(resp, "Enable Banking (mouvements du compte)");
 
     const data = await resp.json();

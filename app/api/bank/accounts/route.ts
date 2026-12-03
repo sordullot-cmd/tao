@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { requireAuth, isAuthSuccess } from "@/lib/auth/apiAuth";
 import { createClient } from "@/lib/supabase/server";
-import { fetchAccounts, isBankConfigured } from "@/lib/bank/enablebanking";
+import { fetchAccounts, isBankConfigured, psuFromRequest } from "@/lib/bank/enablebanking";
 
 /**
  * GET /api/bank/accounts — soldes en direct des banques connectées.
@@ -35,7 +35,16 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const accounts = await fetchAccounts(rows);
+    const { accounts, errors } = await fetchAccounts(rows, psuFromRequest(request.headers));
+    /* Des échecs partiels restent silencieux : les comptes obtenus suffisent à
+       la page. Mais AUCUN compte obtenu doit se lire comme une erreur — sinon la
+       page reçoit une liste vide « réussie » et n'a rien à expliquer. */
+    if (accounts.length === 0 && errors.length > 0) {
+      return NextResponse.json(
+        { configured: true, connections: rows, accounts, error: errors.join(" · ") },
+        { status: 502 },
+      );
+    }
     return NextResponse.json({ configured: true, connections: rows, accounts });
   } catch (err) {
     /* Les connexions sont rendues même quand les soldes échouent : la page peut

@@ -7,6 +7,7 @@ import { archiveTransactions, readArchivedTransactions } from "@/lib/bank/archiv
 import {
   fetchTransactions,
   isBankConfigured,
+  psuFromRequest,
   TRANSACTIONS_DEPTHS,
   TRANSACTIONS_WINDOW_DAYS,
 } from "@/lib/bank/enablebanking";
@@ -66,7 +67,7 @@ export async function GET(request: NextRequest) {
   if (!owned) return NextResponse.json({ error: "Compte introuvable." }, { status: 404 });
 
   try {
-    const fresh = await fetchTransactions(uid, days);
+    const fresh = await fetchTransactions(uid, days, psuFromRequest(request.headers));
 
     /* Ce que la banque rend AUJOURD'HUI est le passé inaccessible de demain :
        chaque lecture alimente donc l'archive au passage. C'est ce qui fait que

@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, isAuthSuccess } from "@/lib/auth/apiAuth";
 import { createClient } from "@/lib/supabase/server";
 import { archiveTransactions, readArchivedTransactions } from "@/lib/bank/archiveStore";
-import { fetchTransactions, isBankConfigured } from "@/lib/bank/enablebanking";
+import { fetchTransactions, isBankConfigured, psuFromRequest } from "@/lib/bank/enablebanking";
 import { ALL_DAYS, oldestDate } from "@/lib/bank/transactions";
 
 /**
@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
 
   for (const uid of uids) {
     try {
-      const transactions = await fetchTransactions(uid, ALL_DAYS);
+      const transactions = await fetchTransactions(uid, ALL_DAYS, psuFromRequest(request.headers));
       saved += await archiveTransactions(supabase, auth.user.id, uid, transactions);
     } catch {
       /* Une banque qui refuse ses opérations ne doit pas interrompre les
